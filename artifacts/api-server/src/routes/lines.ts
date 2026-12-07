@@ -5,8 +5,10 @@ import { visibleNames, ownRecordsUserId } from "../lib/visibility";
 import { BUSINESS_LINES, lineById, type BusinessLine, type LineField } from "../lib/businessLines";
 import { insertCompany, insertPerson } from "./ib";
 import { nextDealCode } from "./deals";
+import { DESK_TABLE, deskSelect, deskValues, writeDesk } from "../lib/deskStore";
 
-// Business-line desks (IB first): one pipeline per desk, BRD fields kept in leads.details, every change in lead_events.
+// Business-line desks (IB first): one pipeline per desk. Common fields in leads; desk fields in the desk's own table
+// (ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities) + ib_deal_lenders / ib_disbursements; every change in lead_events.
 const router = Router();
 const UUID = /^[0-9a-f-]{36}$/i;
 const MANAGER = /(super admin|admin|head|manager|director|ceo)/i;
@@ -83,19 +85,21 @@ const show = (f: LineField | undefined, v: any): string | null => {
 /** Read one record the user may see. */
 async function loadRecord(req: any, id: string) {
   if (!UUID.test(id)) throw Object.assign(new Error("Invalid id"), { status: 400 });
+  const bl = (await query("SELECT business_line FROM leads WHERE id=$1 AND stage <> 'deleted'", [id])).rows[0]?.business_line;
+  if (!bl) throw Object.assign(new Error("Not found"), { status: 404 });
+  const line = await withOptions(await lineFor(req, bl));
   const r = (await query(
-    `SELECT l.*, c.name AS company_name, c.client_code, c.sector AS company_sector, c.hq_city AS company_city, c.website AS company_website,
+    `SELECT l.*, ${deskSelect(line)}, c.name AS company_name, c.client_code, c.sector AS company_sector, c.hq_city AS company_city, c.website AS company_website,
             u.name AS owner_name, (SELECT row_to_json(x) FROM (SELECT d.id, d.deal_code, d.stage FROM deals d WHERE d.lead_id=l.id AND d.stage <> 'deleted' ORDER BY d.created_at LIMIT 1) x) AS mandate
        FROM leads l LEFT JOIN clients c ON c.id=l.client_id LEFT JOIN users u ON u.id=l.assigned_rm_id WHERE l.id=$1 AND l.stage <> 'deleted'`, [id])).rows[0];
-  if (!r || !r.business_line) throw Object.assign(new Error("Not found"), { status: 404 });
-  const line = await withOptions(await lineFor(req, r.business_line));
+  if (!r) throw Object.assign(new Error("Not found"), { status: 404 });
   const own = ownRecordsUserId();
   if (own && r.assigned_rm_id !== own && r.created_by !== own) throw Object.assign(new Error("Not found, or not one of your records"), { status: 404 });
   return { r, line };
 }
-/** Desk fields as the client sees them: details + the core columns mapped back. */
+/** Desk fields as the client sees them: the desk table's columns + the core columns mapped back. */
 function toFields(line: BusinessLine, r: any) {
-  const d = { ...(r.details || {}) };
+  const d: Record<string, any> = deskValues(line, r);
   for (const f of line.fields) {
     if (f.core === "value") d[f.k] = d[f.k] ?? num(String(r.value_estimate || "").replace(/[^\d.]/g, ""));
     if (f.core === "priority") d[f.k] = r.priority;
@@ -177,7 +181,7 @@ async function deskRows(req: any, line: BusinessLine): Promise<any[]> {
   const own = ownRecordsUserId();
   if (own) { p.push(own); w += ` AND (l.assigned_rm_id=$${p.length} OR l.created_by=$${p.length})`; }
   return (await query(
-    `SELECT l.*, c.name AS company_name, u.name AS owner_name,
+    `SELECT l.*, ${deskSelect(line)}, c.name AS company_name, u.name AS owner_name,
             (SELECT MAX(i.occurred_at) FROM interactions i WHERE i.lead_id=l.id) AS last_activity,
             (SELECT row_to_json(x) FROM (SELECT d.id, d.deal_code FROM deals d WHERE d.lead_id=l.id AND d.stage <> 'deleted' ORDER BY d.created_at LIMIT 1) x) AS mandate
        FROM leads l LEFT JOIN clients c ON c.id=l.client_id LEFT JOIN users u ON u.id=l.assigned_rm_id WHERE ${w}`, p)).rows.map((r: any) => row(line, r));
@@ -318,7 +322,7 @@ router.post("/:line/records", async (req, res) => {
     if ((st.hold || st.lost) && !clean(req.body?.reason)) return res.status(400).json({ error: `Pick a reason for "${st.label}"` });
     const { cols, details } = splitFields(line, input);
     if (details.mandate_ref) {
-      const dup = (await query("SELECT lead_code FROM leads WHERE business_line=$1 AND details->>'mandate_ref' ILIKE $2 AND stage <> 'deleted' LIMIT 1", [line.id, details.mandate_ref])).rows[0];
+      const dup = (await query(`SELECT l.lead_code FROM ${DESK_TABLE[line.id]} x JOIN leads l ON l.id=x.lead_id WHERE lower(x.mandate_ref)=lower($1) AND l.stage <> 'deleted' LIMIT 1`, [details.mandate_ref])).rows[0];
       if (dup) return res.status(409).json({ error: `Mandate reference ${details.mandate_ref} is already used on ${dup.lead_code}` });
     }
     const comp = await resolveCompany(line, input[companyField.k], details, req.user);
@@ -336,8 +340,9 @@ router.post("/:line/records", async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20,$21,$22,NOW(),$23,$24,'{}'::jsonb) RETURNING *`,
       [code, name, line.verticalName, line.id, stage, statusFor(line, stage), cols.priority || "Medium", cols.value_estimate ?? null, cols.source ?? null,
        cols.assigned_rm_id || req.user?.id || null, comp!.id, cols.notes ?? null, cols.next_action ?? null, cols.next_action_date ?? null, cols.expected_close ?? null,
-       cols.probability ?? null, feeRupees(line, details), details.transaction_type || details.facility_type || details.type_of_deal || null, JSON.stringify(details),
+       cols.probability ?? null, feeRupees(line, details), details.transaction_type || details.facility_type || details.type_of_deal || null, "{}",
        st.hold ? clean(req.body?.reason) : null, st.lost ? clean(req.body?.reason) : null, st.lost ? clean(req.body?.comment) : null, req.user?.id || null, req.user?.name || null])).rows[0];
+    await writeDesk(line, r.id, details, details.lenders, details.tranches);
     await logEvent(r.id, req.user, "created", { to: st.label, comment: clean(req.body?.comment) });
     await logAudit({ entityType: "lead", entityId: r.id, entityCode: code, action: "CREATE", userId: req.user?.id, userName: req.user?.name, userRole: req.user?.role,
       recordDisplay: `${name} (${code}) — ${line.label}`, after: r });
@@ -369,9 +374,9 @@ router.patch("/records/:id", async (req, res) => {
     let changed = 0;
     // fields
     if (b.fields && typeof b.fields === "object") {
-      const { cols, details } = splitFields(line, b.fields, r.details || {});
-      if (details.mandate_ref && details.mandate_ref !== r.details?.mandate_ref) {
-        const dup = (await query("SELECT lead_code FROM leads WHERE business_line=$1 AND details->>'mandate_ref' ILIKE $2 AND id<>$3 AND stage <> 'deleted' LIMIT 1", [line.id, details.mandate_ref, r.id])).rows[0];
+      const { cols, details } = splitFields(line, b.fields, before);
+      if (details.mandate_ref && details.mandate_ref !== before.mandate_ref) {
+        const dup = (await query(`SELECT l.lead_code FROM ${DESK_TABLE[line.id]} x JOIN leads l ON l.id=x.lead_id WHERE lower(x.mandate_ref)=lower($1) AND x.lead_id<>$2 AND l.stage <> 'deleted' LIMIT 1`, [details.mandate_ref, r.id])).rows[0];
         if (dup) return res.status(409).json({ error: `Mandate reference ${details.mandate_ref} is already used on ${dup.lead_code}` });
       }
       const companyField = line.fields.find(f => f.kind === "company");
@@ -380,9 +385,12 @@ router.patch("/records/:id", async (req, res) => {
         if (comp && comp.id !== r.client_id) { set("client_id", comp.id); await logEvent(r.id, user, "edited", { field: companyField.k, label: companyField.label, from: r.company_name, to: b.fields[companyField.k].name || "" }); changed++; }
       }
       for (const [col, v] of Object.entries(cols)) set(col, v);
-      set("details", JSON.stringify(details), "::jsonb");
       set("expected_fee", feeRupees(line, details));
-      const after = { ...before, ...toFields(line, { ...r, ...cols, details, next_action_date: cols.next_action_date ?? r.next_action_date }) };
+      await writeDesk(line, r.id, details, "lenders" in b.fields ? details.lenders : undefined, "tranches" in b.fields ? details.tranches : undefined);
+      // after = core columns as they will be + desk values as they will be (desk table / lenders / tranches)
+      const coreAfter = toFields(line, { ...r, ...cols, next_action_date: "next_action_date" in cols ? cols.next_action_date : r.next_action_date });
+      const after: Record<string, any> = { ...before };
+      for (const f of line.fields) after[f.k] = f.core && f.core !== "value" || f.kind === "company" ? coreAfter[f.k] : details[f.k];
       for (const f of line.fields) {
         if (!(f.k in b.fields) || f.kind === "company" || f.computed) continue;
         const a = JSON.stringify(before[f.k] ?? null), z = JSON.stringify(after[f.k] ?? null);
@@ -406,7 +414,7 @@ router.patch("/records/:id", async (req, res) => {
       const reason = clean(b.reason), comment = clean(b.comment);
       if ((st.hold || st.lost) && !reason) return res.status(400).json({ error: `Pick a reason for "${st.label}"` });
       if (st.won && line.countsOn === "first_disbursement") {
-        const d = { ...(r.details || {}), ...(b.fields || {}) };
+        const d = { ...before, ...(b.fields || {}) };
         if (!(Array.isArray(d.tranches) && d.tranches.some((t: any) => num(t?.amount_cr)))) return res.status(400).json({ error: "Record the first disbursement (date and amount) before marking it disbursed" });
       }
       set("stage", st.id); set("status", statusFor(line, st.id));
@@ -443,7 +451,7 @@ router.post("/records/:id/convert", async (req, res) => {
     if (line.convertTo !== "mandate") return res.status(400).json({ error: "This desk tracks the mandate on the record itself" });
     if (r.mandate) return res.status(409).json({ error: `Already has mandate ${r.mandate.deal_code}`, deal_id: r.mandate.id });
     if (stageIdx(line, r.stage) < stageIdx(line, "mandate")) return res.status(400).json({ error: "Move it to \"Mandate signed\" first" });
-    const d = r.details || {};
+    const d = toFields(line, r);
     const k = KIND_BY_TYPE.find(([re]) => re.test(String(d.transaction_type || r.opportunity_type || "")));
     const code = await nextDealCode(r.vertical);
     const stage = (await query("SELECT label FROM pipeline_stages WHERE entity='deal' AND vertical='ib' AND is_active ORDER BY sort_order LIMIT 1")).rows[0]?.label || "Active";
