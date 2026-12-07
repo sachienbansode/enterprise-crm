@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { X, CheckCircle2, RotateCcw, CalendarClock, Pencil, MessageSquare, UserCheck, PlusCircle, RefreshCw, ExternalLink, AlertTriangle, Bell, ClipboardList } from "lucide-react";
+import { X, CheckCircle2, RotateCcw, CalendarClock, Pencil, MessageSquare, UserCheck, PlusCircle, RefreshCw, ExternalLink, AlertTriangle, Bell, ClipboardList, Video, XCircle, UserX, PlayCircle } from "lucide-react";
+import { MeetingView } from "./MeetingView";
 import { appToast } from "../lib/dialog";
 import { openRecord } from "../lib/openRecord";
 
@@ -160,7 +161,7 @@ export function TaskDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                   <span className={`absolute -left-[9px] w-[18px] h-[18px] rounded-full bg-white dark:bg-gray-950 flex items-center justify-center ${E.tone}`}><E.icon className="w-4 h-4" /></span>
                   <div className="text-[12px] text-gray-500">{stamp(e.at)}{e.by_name ? ` · ${e.by_name}` : ""}</div>
                   <div className="text-[13px] text-gray-900 dark:text-gray-100"><b>{E.label}</b>
-                    {e.from_value || e.to_value ? <span className="text-gray-600 dark:text-gray-300"> {e.from_value ? `${fmtVal(e.from_value)} → ` : ""}{fmtVal(e.to_value)}</span> : null}</div>
+                    {e.from_value || e.to_value ? <span className="text-gray-600 dark:text-gray-300"> {e.from_value ? (e.to_value ? `${fmtVal(e.from_value)} → ` : `was ${fmtVal(e.from_value)}`) : ""}{fmtVal(e.to_value)}</span> : null}</div>
                   {e.comment && <div className="text-[13px] text-gray-700 dark:text-gray-300 whitespace-pre-wrap">“{e.comment}”</div>}
                 </li>
               );
@@ -175,6 +176,135 @@ export function TaskDetail({ id, onClose, onChanged }: { id: string; onClose: ()
         )}
       </div>}
       {complete && t && <TaskCompleteDialog task={t} onClose={() => setComplete(false)} onDone={() => { setComplete(false); changed(); }} />}
+    </Overlay>
+  );
+}
+
+// ─── Meetings (My Workspace): close as Held / Cancelled / Client did not join (comment required), reschedule, reopen ─────
+export async function patchMeeting(id: string, body: any) {
+  const r = await fetch(`/api/workspace/meetings/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Could not save");
+  return d;
+}
+const OUTCOMES = [
+  { id: "held", label: "Held", icon: CheckCircle2, tone: "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", ph: "e.g. Discussed IPO timeline with the CFO; they will share audited numbers by Friday" },
+  { id: "cancelled", label: "Cancelled", icon: XCircle, tone: "border-red-500 bg-red-500/10 text-red-700 dark:text-red-300", ph: "e.g. Client cancelled — board meeting clash" },
+  { id: "no_show", label: "Client did not join", icon: UserX, tone: "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300", ph: "e.g. Waited 15 min, no response on call" },
+  { id: "reschedule", label: "Reschedule", icon: CalendarClock, tone: "border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300", ph: "e.g. Client asked to move to next week" },
+];
+const OUT_LABEL: Record<string, string> = { held: "Held", cancelled: "Cancelled", no_show: "Client did not join" };
+const localDT = (iso?: string | null) => { const d = iso ? new Date(iso) : new Date(Date.now() + 86400000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+
+/** Close a meeting (Held / Cancelled / Client did not join — comment required), reschedule it, or reopen a closed one (reason required). */
+export function MeetingCloseDialog({ meeting, onClose, onDone }: { meeting: any; onClose: () => void; onDone: (m: any, action: string) => void }) {
+  const closed = !!meeting.outcome;
+  const [pick, setPick] = useState<string>(closed ? "reopen" : ""); const [comment, setComment] = useState("");
+  const [when, setWhen] = useState(localDT(meeting.time || meeting.start_at)); const [busy, setBusy] = useState(false);
+  const O = OUTCOMES.find(o => o.id === pick);
+  const ok = pick && comment.trim().length >= 3 && (pick !== "reschedule" || !!when);
+  const go = async () => {
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const body = pick === "reopen" ? { action: "reopen", comment: comment.trim() } : pick === "reschedule" ? { action: "reschedule", start_at: new Date(when).toISOString(), comment: comment.trim() } : { action: "close", outcome: pick, comment: comment.trim() };
+      const m = await patchMeeting(meeting.id, body);
+      appToast(pick === "reopen" ? "Meeting reopened" : pick === "reschedule" ? "Meeting rescheduled" : `Meeting closed — ${OUT_LABEL[pick]}`, "success"); onDone(m, pick);
+    } catch (e: any) { appToast(e.message, "error"); } finally { setBusy(false); }
+  };
+  return (
+    <Overlay onClose={onClose}>
+      <div className="flex items-start gap-3 p-4 border-b border-gray-200 dark:border-gray-800">
+        <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 bg-teal-500/15 text-teal-600"><Video className="w-4 h-4" /></div>
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold text-gray-900 dark:text-white">{closed ? "Reopen this meeting?" : "How did this meeting go?"}</div>
+          <div className="text-sm text-gray-800 dark:text-gray-200 mt-0.5">{meeting.title}</div>
+          <div className="text-[11px] text-gray-500">{[stamp(meeting.time || meeting.start_at), meeting.lead_code && `${meeting.lead_code} ${meeting.lead_name || ""}`, meeting.client_name].filter(Boolean).join(" · ")}</div>
+          {closed && <div className="text-[11px] text-gray-500 mt-0.5">Closed as <b>{OUT_LABEL[meeting.outcome] || meeting.outcome}</b>{meeting.outcome_note ? ` — “${meeting.outcome_note}”` : ""}</div>}
+        </div>
+        <button onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-500/10"><X className="w-4 h-4" /></button>
+      </div>
+      <div className="p-4 space-y-3">
+        {!closed && <div className="grid grid-cols-2 gap-2">
+          {OUTCOMES.map(o => <button key={o.id} onClick={() => setPick(o.id)} className={`text-sm px-3 py-2 rounded-lg border flex items-center gap-2 ${pick === o.id ? o.tone : "border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200"}`}><o.icon className="w-4 h-4" />{o.label}</button>)}
+        </div>}
+        {pick === "reschedule" && <div><label className="block text-[11px] font-medium text-gray-500 mb-1">New date and time *</label><input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} className={inputCls} /></div>}
+        {pick && <div>
+          <label className="block text-[11px] font-medium text-gray-500 mb-1">{pick === "held" ? "What was discussed / agreed? *" : pick === "reopen" ? "Why is it being reopened? *" : pick === "reschedule" ? "Why is it being moved? *" : "Why didn't it happen? *"}</label>
+          <textarea autoFocus rows={3} value={comment} onChange={e => setComment(e.target.value)} className={inputCls} placeholder={O?.ph || "e.g. Closed by mistake"} />
+        </div>}
+        {pick === "held" && meeting.lead_id && <div className="text-[11px] text-gray-500">Tip: use Record update on the opportunity afterwards to set the next action.</div>}
+        <div className="text-[11px] text-gray-400">Saved in the meeting's history with your name and the time.</div>
+      </div>
+      <div className="p-3 border-t border-gray-200 dark:border-gray-800 flex justify-end gap-2">
+        <button onClick={onClose} className="text-sm px-4 py-2 rounded-lg text-gray-500">Cancel</button>
+        <button onClick={go} disabled={busy || !ok} className={`text-sm px-4 py-2 rounded-lg text-white font-semibold disabled:opacity-50 flex items-center gap-1.5 ${closed ? "bg-amber-600" : "bg-teal-600"}`}>
+          {busy && <RefreshCw className="w-4 h-4 animate-spin" />}{closed ? "Reopen meeting" : pick === "reschedule" ? "Reschedule" : "Close meeting"}</button>
+      </div>
+    </Overlay>
+  );
+}
+
+/** A meeting in full: when, who, linked records, outcome and its history; close / reschedule / reopen, recording and transcript. */
+export function MeetingDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged?: () => void }) {
+  const [m, setM] = useState<any>(null); const [err, setErr] = useState(""); const [closeDlg, setCloseDlg] = useState(false);
+  const [rec, setRec] = useState(false); const [note, setNote] = useState("");
+  const load = () => fetch(`/api/workspace/meetings/${id}`).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || "Not found"); setM(d); }).catch(e => setErr(e.message));
+  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changed = () => { load(); onChanged?.(); };
+  const addNote = async () => { if (!note.trim()) return; try { await patchMeeting(id, { action: "comment", comment: note.trim() }); setNote(""); changed(); } catch (e: any) { appToast(e.message, "error"); } };
+  const people = (m?.attendees || []).map((a: any) => a.name).filter(Boolean);
+  const EVM: Record<string, any> = { ...EV, created: { label: "Scheduled", icon: PlusCircle, tone: "text-blue-500" }, completed: { label: "Closed", icon: CheckCircle2, tone: "text-emerald-500" } };
+  return (
+    <Overlay onClose={onClose} wide>
+      <div className="flex items-start gap-3 p-4 border-b border-gray-200 dark:border-gray-800">
+        <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 bg-teal-500/15 text-teal-600"><Video className="w-4 h-4" /></div>
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold text-gray-900 dark:text-white">{m ? m.title || "Meeting" : err || "Loading…"}</div>
+          {m && <div className="text-[11px] text-gray-500"><span className={`font-semibold ${m.outcome === "held" ? "text-emerald-600" : m.outcome ? "text-red-600" : "text-blue-600"}`}>{m.outcome ? OUT_LABEL[m.outcome] || m.outcome : new Date(m.start_at) < new Date() ? "Not closed yet" : "Upcoming"}</span>
+            {" · "}{m.source === "teams" ? "Teams meeting" : "Meeting"}</div>}
+        </div>
+        <button onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-500/10"><X className="w-4 h-4" /></button>
+      </div>
+      {m && <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+          {([
+            ["When", `${stamp(m.start_at)}${m.end_at ? ` – ${new Date(m.end_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : ""}`],
+            ["Organiser", m.organizer_name || m.created_by_name],
+            people.length ? ["Attendees", people.join(", ")] : null,
+            m.outcome ? ["Closed", `${stamp(m.closed_at)}${m.closed_by_name ? ` · ${m.closed_by_name}` : ""}`] : null,
+            m.outcome_note ? [m.outcome === "held" ? "Discussed" : "Reason", m.outcome_note] : null,
+            m.vertical ? ["Vertical", m.vertical] : null,
+          ].filter(Boolean) as [string, string][]).map(([k, v]) => <><span key={`k${k}`} className="text-gray-500">{k}</span><span key={`v${k}`} className="text-gray-900 dark:text-gray-100 whitespace-pre-wrap">{v || "—"}</span></>)}
+          {(m.lead_id || m.client_name) && <><span className="text-gray-500">Linked to</span><span className="flex flex-wrap gap-2">
+            {m.lead_id && <button onClick={() => { openRecord("lead", { id: m.lead_id, vertical: m.lead_vertical || m.vertical }); onClose(); }} className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1">{m.lead_code} {m.lead_name}<ExternalLink className="w-3 h-3" /></button>}
+            {m.client_name && <span className="text-gray-700 dark:text-gray-300">{m.client_name}</span>}
+          </span></>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {m.can_edit && <button onClick={() => setCloseDlg(true)} className={`text-xs px-3 py-1.5 rounded-lg text-white font-semibold flex items-center gap-1.5 ${m.outcome ? "bg-amber-600" : "bg-teal-600"}`}>{m.outcome ? <><RotateCcw className="w-3.5 h-3.5" /> Reopen</> : <><CheckCircle2 className="w-3.5 h-3.5" /> Close / reschedule</>}</button>}
+          {m.join_url && !m.outcome && <a href={m.join_url} target="_blank" rel="noreferrer" className="text-xs px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 flex items-center gap-1.5"><Video className="w-3.5 h-3.5" /> Join</a>}
+          {(m.has_audio || m.has_summary) && <button onClick={() => setRec(true)} className="text-xs px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 flex items-center gap-1.5"><PlayCircle className="w-3.5 h-3.5" /> Recording / transcript</button>}
+        </div>
+        <div>
+          <div className="text-xs font-semibold text-gray-700 dark:text-gray-200 mb-2">History</div>
+          <ol className="relative border-l border-gray-200 dark:border-gray-800 ml-2 space-y-3">
+            {m.trail.map((e: any, i: number) => { const E = EVM[e.action] || EV.comment; return (
+              <li key={i} className="ml-4">
+                <span className={`absolute -left-[9px] w-[18px] h-[18px] rounded-full bg-white dark:bg-gray-950 flex items-center justify-center ${E.tone}`}><E.icon className="w-4 h-4" /></span>
+                <div className="text-[12px] text-gray-500">{stamp(e.at)}{e.by_name ? ` · ${e.by_name}` : ""}</div>
+                <div className="text-[13px] text-gray-900 dark:text-gray-100"><b>{E.label}</b>{e.from_value || e.to_value ? <span className="text-gray-600 dark:text-gray-300"> {e.from_value ? (e.to_value ? `${fmtVal(e.from_value)} → ` : `was ${fmtVal(e.from_value)}`) : ""}{fmtVal(e.to_value)}</span> : null}</div>
+                {e.comment && <div className="text-[13px] text-gray-700 dark:text-gray-300 whitespace-pre-wrap">“{e.comment}”</div>}
+              </li>); })}
+          </ol>
+        </div>
+        {m.can_edit && <div className="flex gap-2">
+          <input value={note} onChange={e => setNote(e.target.value)} onKeyDown={e => e.key === "Enter" && addNote()} placeholder="Add a comment to the history…" className={inputCls} />
+          <button onClick={addNote} disabled={!note.trim()} className="text-xs px-3 rounded-lg bg-blue-600 text-white disabled:opacity-40">Add</button>
+        </div>}
+      </div>}
+      {closeDlg && m && <MeetingCloseDialog meeting={m} onClose={() => setCloseDlg(false)} onDone={() => { setCloseDlg(false); changed(); }} />}
+      {rec && <MeetingView id={id} onClose={() => setRec(false)} />}
     </Overlay>
   );
 }

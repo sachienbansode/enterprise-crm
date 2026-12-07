@@ -4,7 +4,7 @@ import { ClipboardList, Plus, Bell, PhoneCall, Search, X, RefreshCw, CheckCircle
 import { appToast } from "../lib/dialog";
 import { openRecord } from "../lib/openRecord";
 import { MList, MCard } from "./MobileCard";
-import { TaskCompleteDialog, TaskDetail } from "./TaskDialogs";
+import { TaskCompleteDialog, TaskDetail, MeetingCloseDialog, MeetingDetail, patchMeeting } from "./TaskDialogs";
 
 // My Workspace — each representative's daily page: everything to do (tasks, opportunity follow-ups, reminders, meetings),
 // their open opportunities with the latest update, and one place to record a new update.
@@ -122,6 +122,17 @@ function TodoTab({ t, q, rev, onChanged, onUpdate }: { t: any; q: string; rev: n
   const [showF, setShowF] = useState(false);
   const [confirmT, setConfirmT] = useState<any>(null);   // task / reminder waiting for "Mark complete?" confirmation
   const [detailId, setDetailId] = useState<string | null>(null); // phones: priority / vertical / status / type behind a "Filters" button
+  const [meetDlg, setMeetDlg] = useState<any>(null); const [meetId, setMeetId] = useState<string | null>(null);
+  const [undo, setUndo] = useState<{ kind: string; id: string; title: string } | null>(null);   // "Undo" bar for 12 s after completing
+  useEffect(() => { if (!undo) return; const h = setTimeout(() => setUndo(null), 12000); return () => clearTimeout(h); }, [undo]);
+  const doUndo = async () => {
+    const u = undo; if (!u) return; setUndo(null);
+    try {
+      if (u.kind === "meeting") await patchMeeting(u.id, { action: "reopen", comment: "Undone right after closing" });
+      else await api(`/tasks/${u.id}`, "PATCH", { status: "Open", comment: "Undone right after completing" });
+      appToast("Undone — back in your to-do list", "success"); onChanged();
+    } catch (e: any) { appToast(e.message, "error"); }
+  };
 
   useEffect(() => { const h = (e: any) => { setPreset(e.detail); setStatus("open"); }; window.addEventListener("ws:preset", h); return () => window.removeEventListener("ws:preset", h); }, []);
   const range = useMemo(() => {
@@ -162,7 +173,7 @@ function TodoTab({ t, q, rev, onChanged, onUpdate }: { t: any; q: string; rev: n
 
   const toggleDone = async (it: any) => {
     if (it.kind === "follow_up") return onUpdate({ kind: "lead", id: it.lead_id, name: it.lead_name, code: it.lead_code, vertical: it.vertical, client_name: it.client_name, next_action: it.title });
-    if (it.kind === "meeting") return;
+    if (it.kind === "meeting") return setMeetDlg(it);   // Held / Cancelled / Client did not join / Reschedule — comment required
     // tasks and reminders: confirm in the app, with a comment (completing) or a reason (reopening) — kept in the task's history
     setConfirmT({ ...it, status: it.done ? "Done" : "Open", due_date: it.date });
   };
@@ -226,7 +237,7 @@ function TodoTab({ t, q, rev, onChanged, onUpdate }: { t: any; q: string; rev: n
               const K = KIND[it.kind]; const late = !it.done && it.date && it.date < today;
               return (
                 <div key={it.key} className={`px-3 py-2.5 flex items-start gap-3 ${it.done ? "opacity-60" : ""}`}>
-                  <button onClick={() => toggleDone(it)} disabled={it.kind === "meeting"} title={it.kind === "follow_up" ? "Record what happened and the next step" : it.done ? "Reopen" : "Mark done"} className="pt-0.5 disabled:opacity-30">
+                  <button onClick={() => toggleDone(it)} title={it.kind === "follow_up" ? "Record what happened and the next step" : it.kind === "meeting" ? (it.done ? "Reopen meeting" : "Close meeting") : it.done ? "Reopen" : "Mark done"} className="pt-0.5 disabled:opacity-30">
                     {it.done ? <CheckCircle2 className="w-5 h-5 text-emerald-500" /> : <Circle className={`w-5 h-5 ${t.textMuted} hover:text-blue-500`} />}
                   </button>
                   <div className="min-w-0 flex-1">
@@ -234,7 +245,9 @@ function TodoTab({ t, q, rev, onChanged, onUpdate }: { t: any; q: string; rev: n
                       <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold flex items-center gap-1 ${K.tone}`}><K.icon className="w-3 h-3" />{K.label}</span>
                       {it.kind === "task" || it.kind === "reminder"
                         ? <button onClick={() => setDetailId(it.id)} title="Details and history" className={`text-sm text-left ${t.text} hover:text-blue-600 hover:underline ${it.done ? "line-through" : ""}`}>{it.title}</button>
-                        : <span className={`text-sm ${t.text} ${it.done ? "line-through" : ""}`}>{it.title}</span>}
+                        : <button onClick={() => it.kind === "meeting" ? setMeetId(it.id) : toggleDone(it)} title={it.kind === "meeting" ? "Details, outcome and history" : "Record what happened and the next step"}
+                            className={`text-sm text-left ${t.text} hover:text-blue-600 hover:underline ${it.done ? "line-through" : ""}`}>{it.title}</button>}
+                      {it.kind === "meeting" && it.outcome && <span className={`text-[10px] font-semibold ${it.outcome === "held" ? "text-emerald-600" : "text-red-600"}`}>{it.outcome === "held" ? "Held" : it.outcome === "cancelled" ? "Cancelled" : "Client did not join"}</span>}
                       {it.priority && it.priority !== "Medium" && <span className={`text-[10px] font-semibold ${PRI_TONE[it.priority]}`}>{it.priority}</span>}
                     </div>
                     <div className={`text-[11px] ${t.textMuted} flex flex-wrap gap-x-2`}>
@@ -273,8 +286,16 @@ function TodoTab({ t, q, rev, onChanged, onUpdate }: { t: any; q: string; rev: n
         </div>
       ))}
       {confirmT && <TaskCompleteDialog task={confirmT} onClose={() => setConfirmT(null)} onDone={() => { const was = confirmT; setConfirmT(null); onChanged();
+        if (!was.done) setUndo({ kind: "task", id: was.id, title: was.title });
         if (!was.done && was.lead_id) setTimeout(() => appToast("Tip: use Record update to note the outcome and the next step for this opportunity", "info"), 400); }} />}
       {detailId && <TaskDetail id={detailId} onClose={() => setDetailId(null)} onChanged={onChanged} />}
+      {meetDlg && <MeetingCloseDialog meeting={meetDlg} onClose={() => setMeetDlg(null)} onDone={(_m, action) => { const was = meetDlg; setMeetDlg(null); onChanged();
+        if (action !== "reopen" && action !== "reschedule") setUndo({ kind: "meeting", id: was.id, title: was.title }); }} />}
+      {meetId && <MeetingDetail id={meetId} onClose={() => setMeetId(null)} onChanged={onChanged} />}
+      {undo && <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] bg-gray-900 text-white text-sm rounded-xl shadow-2xl px-4 py-2.5 flex items-center gap-3 max-w-[92vw]">
+        <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" /><span className="truncate">{undo.kind === "meeting" ? "Meeting closed" : "Completed"}: {undo.title}</span>
+        <button onClick={doUndo} className="font-semibold text-amber-300 hover:text-amber-200">Undo</button>
+        <button onClick={() => setUndo(null)} aria-label="Dismiss" className="text-gray-400"><X className="w-3.5 h-3.5" /></button></div>}
     </div>
   );
 }

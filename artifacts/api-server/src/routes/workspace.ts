@@ -66,7 +66,7 @@ workspaceRouter.get("/summary", async (req, res) => {
               COUNT(*) AS open
          FROM leads l WHERE (l.assigned_rm_id=$1 OR (l.assigned_rm_id IS NULL AND l.created_by=$1)) AND l.vertical = ANY($2) AND ${OPEN_LEAD}`, [who.id, names])).rows[0];
     const m = (await query(
-      `SELECT COUNT(*) AS n FROM meetings WHERE (organizer_id=$1 OR created_by=$1) AND start_at::date = CURRENT_DATE AND COALESCE(status,'') <> 'cancelled'`, [who.id])).rows[0];
+      `SELECT COUNT(*) AS n FROM meetings WHERE (organizer_id=$1 OR created_by=$1) AND start_at::date = CURRENT_DATE AND COALESCE(status,'') <> 'cancelled' AND COALESCE(outcome,'') <> 'cancelled'`, [who.id])).rows[0];
     const n = (x: any) => Number(x) || 0;
     res.json({
       user: { id: who.id, name: who.name, self: who.self },
@@ -123,16 +123,20 @@ async function buildTodo(who: { id: string }, names: string[], q: Record<string,
         stage: l.stage, value: l.value_estimate, last_update: l.last_update,
       });
     }
-    if (want("meeting") && status !== "done") {
+    if (want("meeting")) {
       const p: any[] = [who.id]; const w = ["(m.organizer_id=$1 OR m.created_by=$1)", "COALESCE(m.status,'') <> 'cancelled'"];
-      p.push(from || new Date(Date.now() - 86400000).toISOString().slice(0, 10)); w.push(`m.start_at::date >= $${p.length}::date`);
+      if (status === "open") w.push("m.outcome IS NULL"); else if (status === "done") w.push("m.outcome IS NOT NULL");
+      p.push(from || new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
+      // meetings not closed stay in the list (as overdue) for 30 days
+      w.push(`m.start_at::date >= $${p.length}::date`);
       if (to) { p.push(to); w.push(`m.start_at::date <= $${p.length}::date`); }
       const r = await query(
-        `SELECT m.id, m.title, m.start_at, m.end_at, m.join_url, m.client_id, c.name AS client_name, m.lead_id, l.name AS lead_name, l.lead_code, m.vertical
+        `SELECT m.id, m.title, m.start_at, m.end_at, m.join_url, m.client_id, c.name AS client_name, m.lead_id, l.name AS lead_name, l.lead_code, m.vertical,
+                m.outcome, m.outcome_note
            FROM meetings m LEFT JOIN clients c ON c.id=m.client_id LEFT JOIN leads l ON l.id=m.lead_id WHERE ${w.join(" AND ")} ORDER BY m.start_at LIMIT 200`, p);
       for (const m of r.rows) items.push({
         key: `mt:${m.id}`, kind: "meeting", id: m.id, title: m.title || "Meeting", date: new Date(m.start_at).toISOString().slice(0, 10), time: new Date(m.start_at).toISOString(),
-        end: m.end_at, join_url: m.join_url, priority: "Medium", done: false, vertical: m.vertical, client_id: m.client_id, client_name: m.client_name,
+        end: m.end_at, join_url: m.join_url, priority: "Medium", done: !!m.outcome, outcome: m.outcome, outcome_note: m.outcome_note, vertical: m.vertical, client_id: m.client_id, client_name: m.client_name,
         lead_id: m.lead_id, lead_name: m.lead_name, lead_code: m.lead_code,
       });
     }
@@ -413,5 +417,66 @@ workspaceRouter.get("/team", async (req, res) => {
     if (!MANAGER.test(String(req.user!.role || ""))) return res.json({ data: [] });
     const r = await query("SELECT id, name, role, vertical FROM users WHERE COALESCE(status,'Active')='Active' ORDER BY name");
     res.json({ data: r.rows });
+  } catch (e) { fail(res, e); }
+});
+
+
+// ── Meetings in My Workspace: details, and close as Held / Cancelled (comment required), reschedule or reopen ──
+const MEETING_OUTCOME: Record<string, string> = { held: "Held", cancelled: "Cancelled", no_show: "Client did not join" };
+async function loadMeeting(id: string) {
+  return (await query(
+    `SELECT m.id, m.title, m.source, m.start_at, m.end_at, m.join_url, m.status, m.attendees, m.organizer_id, m.organizer_name, m.created_by, m.created_by_name,
+            m.created_at, m.vertical, m.client_id, c.name AS client_name, c.client_code, m.lead_id, l.name AS lead_name, l.lead_code, l.vertical AS lead_vertical,
+            m.outcome, m.outcome_note, m.closed_at, m.closed_by_name, COALESCE(m.outcome_log,'[]'::jsonb) AS outcome_log, (m.summary IS NOT NULL) AS has_summary,
+            (m.audio_path IS NOT NULL) AS has_audio
+       FROM meetings m LEFT JOIN clients c ON c.id=m.client_id LEFT JOIN leads l ON l.id=m.lead_id WHERE m.id=$1`, [id])).rows[0];
+}
+const canEditMeeting = (m: any, user: any) => m.organizer_id === user.id || m.created_by === user.id || MANAGER.test(String(user.role || ""));
+workspaceRouter.get("/meetings/:id", async (req, res) => {
+  try {
+    if (!UUID.test(req.params.id)) return res.status(400).json({ error: "Invalid id" });
+    const m = await loadMeeting(req.params.id);
+    if (!m) return res.status(404).json({ error: "Not found" });
+    const names = await visibleNames();
+    if (!canEditMeeting(m, req.user) && m.vertical && !names.includes(m.vertical)) return res.status(404).json({ error: "Not found" });
+    const firstMove = (m.outcome_log || []).find((e: any) => e.action === "rescheduled");   // show the originally scheduled time
+    const trail = [{ action: "created", at: m.created_at, by_name: m.created_by_name || m.organizer_name, to_value: firstMove?.from_value || (m.start_at ? new Date(m.start_at).toISOString() : null) }, ...(m.outcome_log || [])];
+    res.json({ ...m, can_edit: canEditMeeting(m, req.user), trail });
+  } catch (e) { fail(res, e); }
+});
+workspaceRouter.patch("/meetings/:id", async (req, res) => {
+  try {
+    if (!UUID.test(req.params.id)) return res.status(400).json({ error: "Invalid id" });
+    const m = await loadMeeting(req.params.id);
+    if (!m) return res.status(404).json({ error: "Not found" });
+    if (!canEditMeeting(m, req.user)) return res.status(403).json({ error: "Only the organiser or a manager can change this meeting" });
+    const b = req.body || {}; const comment = clean(b.comment); const action = String(b.action || "");
+    const log = (entry: any) => ({ ...entry, comment: comment ? String(comment).slice(0, 2000) : null, by_id: req.user!.id, by_name: req.user!.name, at: new Date().toISOString() });
+    if (action === "close") {
+      const outcome = String(b.outcome || "");
+      if (!MEETING_OUTCOME[outcome]) return res.status(400).json({ error: "Pick how the meeting went" });
+      if (m.outcome) return res.status(409).json({ error: "This meeting is already closed — reopen it first" });
+      if (!comment || comment.length < 3) return res.status(400).json({ error: outcome === "held" ? "Add a short note on what was discussed" : "Say why the meeting did not happen" });
+      await query(`UPDATE meetings SET outcome=$2, outcome_note=$3, closed_at=NOW(), closed_by_name=$4, outcome_log=COALESCE(outcome_log,'[]'::jsonb) || $5::jsonb, updated_at=NOW() WHERE id=$1`,
+        [m.id, outcome, comment, req.user!.name, JSON.stringify([log({ action: "completed", to_value: MEETING_OUTCOME[outcome] })])]);
+    } else if (action === "reopen") {
+      if (!m.outcome) return res.status(400).json({ error: "The meeting is not closed" });
+      if (!comment || comment.length < 3) return res.status(400).json({ error: "Say why the meeting is being reopened" });
+      await query(`UPDATE meetings SET outcome=NULL, outcome_note=NULL, closed_at=NULL, closed_by_name=NULL, outcome_log=COALESCE(outcome_log,'[]'::jsonb) || $2::jsonb, updated_at=NOW() WHERE id=$1`,
+        [m.id, JSON.stringify([log({ action: "reopened", from_value: MEETING_OUTCOME[m.outcome] || m.outcome })])]);
+    } else if (action === "reschedule") {
+      const start = new Date(String(b.start_at || ""));
+      if (isNaN(start.getTime())) return res.status(400).json({ error: "Pick the new date and time" });
+      if (!comment || comment.length < 3) return res.status(400).json({ error: "Say why the meeting is being moved" });
+      const dur = m.start_at && m.end_at ? new Date(m.end_at).getTime() - new Date(m.start_at).getTime() : 30 * 60000;
+      await query(`UPDATE meetings SET start_at=$2, end_at=$3, outcome=NULL, outcome_note=NULL, closed_at=NULL, closed_by_name=NULL,
+                     outcome_log=COALESCE(outcome_log,'[]'::jsonb) || $4::jsonb, updated_at=NOW() WHERE id=$1`,
+        [m.id, start.toISOString(), new Date(start.getTime() + Math.max(dur, 5 * 60000)).toISOString(),
+         JSON.stringify([log({ action: "rescheduled", from_value: m.start_at ? new Date(m.start_at).toISOString() : null, to_value: start.toISOString() })])]);
+    } else if (action === "comment") {
+      if (!comment) return res.status(400).json({ error: "Write a comment" });
+      await query(`UPDATE meetings SET outcome_log=COALESCE(outcome_log,'[]'::jsonb) || $2::jsonb, updated_at=NOW() WHERE id=$1`, [m.id, JSON.stringify([log({ action: "comment" })])]);
+    } else return res.status(400).json({ error: "Unknown action" });
+    res.json(await loadMeeting(m.id));
   } catch (e) { fail(res, e); }
 });

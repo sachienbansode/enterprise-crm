@@ -1,0 +1,216 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus, SlidersHorizontal, Download, RefreshCw, AlertTriangle, Briefcase, CalendarClock, ChevronLeft, ChevronRight, Settings2 } from "lucide-react";
+import { useOpenRequest } from "../../lib/openRecord";
+import { appToast } from "../../lib/dialog";
+import { DeskForm } from "./DeskForm";
+import { DeskRecord } from "./DeskRecord";
+import { Sheet, SearchBox, inputCls, cr, fmtDate, showValue } from "./DeskFields";
+
+// IB opportunities, one desk at a time: Equity Fundraising · Debt Syndication · Real Estate Debt · ECM & Merchant Banking.
+// Phone: desk chips → view chips → search + Filters → cards; "+" button bottom-right. Desktop: same, with a table.
+const LS = "niytri_desk";
+const read = (k: string, d: string) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
+const today = () => new Date().toISOString().slice(0, 10);
+
+function Chip({ on, onClick, children, count }: { on: boolean; onClick: () => void; children: any; count?: number }) {
+  return (
+    <button onClick={onClick} className={`flex-shrink-0 h-9 px-3.5 rounded-full text-[13px] font-medium border flex items-center gap-1.5 transition ${on ? "bg-slate-900 border-slate-900 text-white dark:bg-white dark:border-white dark:text-slate-900" : "bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300"}`}>
+      {children}{count != null && <span className={`text-[11px] ${on ? "opacity-70" : "text-slate-400"}`}>{count}</span>}
+    </button>
+  );
+}
+
+function OptionsAdmin({ cfg, onClose, onSaved }: { cfg: any; onClose: () => void; onSaved: () => void }) {
+  const editable = cfg.fields.filter((f: any) => ["select", "multi"].includes(f.kind));
+  const [k, setK] = useState(editable[0]?.k); const f = editable.find((x: any) => x.k === k);
+  const [text, setText] = useState((f?.options || []).join("\n"));
+  useEffect(() => { setText((f?.options || []).join("\n")); }, [k]); // eslint-disable-line
+  const save = async () => {
+    const r = await fetch(`/api/lines/${cfg.id}/options/${k}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ options: text.split("\n") }) });
+    const d = await r.json().catch(() => ({})); if (!r.ok) return appToast(d.error || "Could not save", "error");
+    appToast("Dropdown updated", "success"); onSaved();
+  };
+  return (
+    <Sheet title="Dropdown values" sub={cfg.label} onClose={onClose} footer={<button onClick={save} className="w-full h-12 rounded-xl bg-blue-600 text-white font-semibold">Save values</button>}>
+      <div className="p-4 space-y-3">
+        <select value={k} onChange={e => setK(e.target.value)} className={inputCls}>{editable.map((x: any) => <option key={x.k} value={x.k}>{x.section} — {x.label}</option>)}</select>
+        <textarea value={text} onChange={e => setText(e.target.value)} rows={12} className={inputCls.replace("h-11", "py-2")} />
+        <div className="text-xs text-slate-500">One value per line. Records keep the value they already have.</div>
+      </div>
+    </Sheet>
+  );
+}
+
+export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: string; loggedUser?: any }) {
+  const [desks, setDesks] = useState<any[] | null>(null);
+  const [desk, setDeskState] = useState(read(LS, "ib_ecm"));
+  const [cfg, setCfg] = useState<any>(null);
+  const [view, setView] = useState(""); const [stage, setStage] = useState(""); const [q, setQ] = useState("");
+  const [owner, setOwner] = useState(""); const [priority, setPriority] = useState(""); const [due, setDue] = useState(""); const [sort, setSort] = useState("next");
+  const [page, setPage] = useState(1); const [data, setData] = useState<any>(null); const [loading, setLoading] = useState(false);
+  const [showFilters, setShowFilters] = useState(false); const [creating, setCreating] = useState(false); const [openId, setOpenId] = useState<string | null>(null);
+  const [admin, setAdmin] = useState(false); const [rev, setRev] = useState(0);
+  const setDesk = (id: string) => { setDeskState(id); write(LS, id); setView(""); setStage(""); setPage(1); };
+
+  const loadDesks = useCallback(() => fetch(`/api/lines?vertical=${vertical}`).then(r => r.json()).then(d => {
+    const list = Array.isArray(d) ? d : []; setDesks(list);
+    if (list.length && !list.some((x: any) => x.id === desk)) setDesk(list[0].id);
+  }).catch(() => setDesks([])), [vertical]); // eslint-disable-line
+  useEffect(() => { loadDesks(); }, [loadDesks, rev]);
+  useEffect(() => { setCfg(null); fetch(`/api/lines/${desk}/config`).then(r => r.ok ? r.json() : null).then(setCfg).catch(() => {}); }, [desk, rev]);
+  useEffect(() => { setPage(1); }, [view, stage, q, owner, priority, due, sort]);
+  useEffect(() => {
+    if (!desk) return;
+    const p = new URLSearchParams({ page: String(page), sort });
+    if (view) p.set("view", view); if (stage) p.set("stage", stage); if (q.trim()) p.set("q", q.trim());
+    if (owner) p.set("owner", owner); if (priority) p.set("priority", priority); if (due) p.set("due", due);
+    setLoading(true);
+    const h = setTimeout(() => fetch(`/api/lines/${desk}/records?${p}`).then(r => r.json()).then(d => { setData(d); if (!view && d.view) setView(d.view); }).catch(() => {}).finally(() => setLoading(false)), 200);
+    return () => clearTimeout(h);
+  }, [desk, view, stage, q, owner, priority, due, sort, page, rev]);
+  // opened from search / My Workspace / NIYTRI AI: switch to its desk and open it
+  useOpenRequest("lead", id => fetch(`/api/lines/records/${id}`).then(r => r.ok ? r.json() : null).then(d => { if (d?.line) { if (d.line !== desk) setDesk(d.line); setOpenId(id); } }));
+
+  const refresh = () => setRev(r => r + 1);
+  const exportCsv = async () => {
+    const r = await fetch(`/api/lines/${desk}/export.csv?view=${view}`); if (!r.ok) return appToast("Export failed", "error");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = `${desk}-${view || "all"}-${today()}.csv`; a.click();
+  };
+  const filterCount = [stage, owner, priority, due].filter(Boolean).length + (sort !== "next" ? 1 : 0);
+  const listCols = useMemo(() => (cfg?.fields || []).filter((f: any) => f.list && !["company", "user"].includes(f.kind) && f.core !== "next_action_date" && f.core !== "value").slice(0, 4), [cfg]);
+
+  if (desks && !desks.length) return <div className="p-8 text-center text-sm text-slate-500">No desks are available to you.</div>;
+  const d = desks?.find(x => x.id === desk);
+  return (
+    <div className="h-full overflow-y-auto bg-slate-50 dark:bg-gray-950">
+      <div className="max-w-7xl mx-auto px-3 sm:px-5 pt-3 pb-28 space-y-3">
+        {/* desk switcher */}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-4">
+          {(desks || []).map(x => (
+            <button key={x.id} onClick={() => setDesk(x.id)} className={`flex-shrink-0 w-[46%] sm:w-auto text-left rounded-2xl border p-3 transition ${x.id === desk ? "bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-600/20" : "bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800"}`}>
+              <div className={`text-[14px] font-semibold leading-tight ${x.id === desk ? "" : "text-slate-900 dark:text-white"}`}>{x.label}</div>
+              <div className={`text-[12px] mt-1 ${x.id === desk ? "text-blue-100" : "text-slate-500"}`}>{x.open} open{x.hold ? ` · ${x.hold} on hold` : ""}</div>
+            </button>
+          ))}
+        </div>
+        {d && <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1"><div className="text-[13px] text-slate-500 truncate">{d.sub}</div></div>
+          {cfg?.can_admin && <button onClick={() => setAdmin(true)} title="Dropdown values" className="hidden sm:flex h-9 px-3 rounded-xl border border-slate-200 dark:border-gray-700 text-xs text-slate-600 dark:text-gray-300 items-center gap-1.5"><Settings2 className="w-4 h-4" />Dropdowns</button>}
+          <button onClick={exportCsv} title="Export" className="h-9 w-9 rounded-xl border border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300 flex items-center justify-center"><Download className="w-4 h-4" /></button>
+          <button onClick={() => setCreating(true)} disabled={!cfg} className="hidden sm:flex h-9 px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold items-center gap-1.5 disabled:opacity-50"><Plus className="w-4 h-4" />New</button>
+        </div>}
+        {/* views */}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0">
+          {(data?.views || []).map((v: any) => <Chip key={v.id} on={view === v.id} onClick={() => { setView(v.id); setStage(""); }} count={v.count}>{v.label}</Chip>)}
+        </div>
+        {/* search + filters */}
+        <div className="flex gap-2">
+          <SearchBox value={q} onChange={setQ} placeholder="Company, contact, lender, code…" />
+          <button onClick={() => setShowFilters(true)} className={`relative h-11 px-3 rounded-xl border flex items-center gap-1.5 text-sm ${filterCount ? "border-blue-600 text-blue-600 bg-blue-50 dark:bg-blue-950/40" : "border-slate-300 dark:border-gray-700 text-slate-600 dark:text-gray-300 bg-white dark:bg-gray-900"}`}>
+            <SlidersHorizontal className="w-4 h-4" /><span className="hidden sm:inline">Filters</span>{filterCount > 0 && <span className="text-[11px] font-bold">{filterCount}</span>}
+          </button>
+        </div>
+        {/* stage chips + totals */}
+        {data?.stages?.length > 1 && <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0">
+          {data.stages.map((s: any) => (
+            <button key={s.id} onClick={() => setStage(stage === s.id ? "" : s.id)} className={`flex-shrink-0 h-8 px-3 rounded-full text-[12px] flex items-center gap-1.5 border ${stage === s.id ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-slate-600 dark:text-gray-300"}`}>
+              <span className={`w-2 h-2 rounded-full ${s.color}`} />{s.label}<span className="opacity-60">{s.count}</span></button>
+          ))}
+        </div>}
+        {data && <div className="grid grid-cols-3 gap-2">
+          {[["Records", String(data.totals.count)], [cfg?.valueLabel || "Value", cr(data.totals.value_cr)], cfg?.countsOn ? ["Disbursed", cr(data.totals.disbursed_cr)] : ["Expected fee", cr(data.totals.fee_cr)]].map(([l, v]) => (
+            <div key={l} className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 px-3 py-2.5"><div className="text-[11px] text-slate-500 truncate">{l}</div><div className="text-[15px] sm:text-lg font-bold text-slate-900 dark:text-white truncate">{v}</div></div>))}
+        </div>}
+        {/* list */}
+        {!data || !cfg ? <div className="py-16 text-center text-sm text-slate-400 flex items-center justify-center gap-2"><RefreshCw className="w-4 h-4 animate-spin" />Loading…</div>
+          : !data.rows.length ? (
+            <div className="py-14 text-center space-y-3">
+              <div className="text-sm text-slate-500">{q ? `Nothing matches “${q}”.` : "Nothing in this view yet."}</div>
+              <button onClick={() => setCreating(true)} className="h-11 px-5 rounded-xl bg-blue-600 text-white text-sm font-semibold inline-flex items-center gap-1.5"><Plus className="w-4 h-4" />New {cfg.short.toLowerCase()} record</button>
+            </div>
+          ) : (<>
+            <div className={`md:hidden space-y-2.5 ${loading ? "opacity-60" : ""}`}>
+              {data.rows.map((r: any) => {
+                const late = r.next_action_date && r.next_action_date < today() && !r.won && !r.lost;
+                const extra = listCols.slice(0, 2).map((f: any) => showValue(f, r.fields[f.k], cfg.team)).filter((x: string) => x !== "—");
+                return (
+                  <button key={r.id} onClick={() => setOpenId(r.id)} className="w-full text-left rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5 active:scale-[0.99] transition relative overflow-hidden">
+                    <span className={`absolute left-0 top-3 bottom-3 w-1 rounded-r-full ${r.stage_color || "bg-slate-300"}`} />
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[15px] font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">{r.company || r.name}</div>
+                        <div className="text-[12.5px] text-slate-500 truncate">{[r.code, ...extra].join(" · ")}</div>
+                      </div>
+                      <div className="text-right flex-shrink-0"><div className="text-[15px] font-bold text-slate-900 dark:text-white">{r.value_cr != null ? cr(r.value_cr) : ""}</div>
+                        {r.priority === "High" && <div className="text-[11px] font-semibold text-red-600">High</div>}</div>
+                    </div>
+                    <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                      <span className={`text-[11.5px] px-2 py-0.5 rounded-full text-white ${r.stage_color || "bg-slate-400"}`}>{r.stage_label}</span>
+                      {r.mandate && <span className="text-[11.5px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 flex items-center gap-1"><Briefcase className="w-3 h-3" />{r.mandate.deal_code}</span>}
+                      {(r.fields.lenders || []).length > 0 && <span className="text-[11.5px] text-slate-500">{r.fields.lenders.length} lenders</span>}
+                    </div>
+                    {(r.next_action || r.next_action_date || (!r.won && !r.lost)) && (
+                      <div className={`mt-2 text-[12.5px] flex items-center gap-1.5 ${late ? "text-red-600 font-medium" : r.next_action ? "text-slate-600 dark:text-gray-300" : "text-amber-600"}`}>
+                        {late ? <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" /> : <CalendarClock className="w-3.5 h-3.5 flex-shrink-0" />}
+                        <span className="truncate">{r.next_action || (r.won || r.lost ? "" : "No next action")}{r.next_action_date ? ` · ${fmtDate(r.next_action_date)}` : ""}</span>
+                      </div>
+                    )}
+                    {(r.hold_reason || r.lost_reason) && <div className="mt-1 text-[12px] text-amber-700 dark:text-amber-300 truncate">{r.hold_reason || r.lost_reason}</div>}
+                  </button>
+                );
+              })}
+            </div>
+            <div className={`hidden md:block rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 overflow-x-auto ${loading ? "opacity-60" : ""}`}>
+              <table className="w-full text-sm">
+                <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-200 dark:border-gray-800">
+                  {["Company", "Stage", cfg.valueLabel, ...listCols.map((f: any) => f.label), "Owner", "Next action"].map(h => <th key={h} className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
+                <tbody>{data.rows.map((r: any) => {
+                  const late = r.next_action_date && r.next_action_date < today() && !r.won && !r.lost;
+                  return (
+                    <tr key={r.id} onClick={() => setOpenId(r.id)} className="border-b border-slate-100 dark:border-gray-800 hover:bg-slate-50 dark:hover:bg-gray-800/50 cursor-pointer align-top">
+                      <td className="px-3 py-2.5 max-w-[240px]"><div className="font-medium text-slate-900 dark:text-white">{r.company || r.name}</div><div className="text-[11px] text-slate-500 font-mono">{r.code}{r.mandate ? ` · ${r.mandate.deal_code}` : ""}</div></td>
+                      <td className="px-3 py-2.5 whitespace-nowrap"><span className={`text-[11px] px-2 py-0.5 rounded-full text-white ${r.stage_color || "bg-slate-400"}`}>{r.stage_label}</span>
+                        {(r.hold_reason || r.lost_reason) && <div className="text-[11px] text-amber-600 mt-0.5 max-w-[180px] truncate">{r.hold_reason || r.lost_reason}</div>}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap font-semibold text-slate-900 dark:text-white">{r.value_cr != null ? cr(r.value_cr) : "—"}</td>
+                      {listCols.map((f: any) => <td key={f.k} className="px-3 py-2.5 text-slate-600 dark:text-gray-300 max-w-[160px] truncate">{showValue(f, r.fields[f.k], cfg.team)}</td>)}
+                      <td className="px-3 py-2.5 text-slate-600 dark:text-gray-300 whitespace-nowrap">{r.owner_name || "—"}</td>
+                      <td className={`px-3 py-2.5 max-w-[240px] ${late ? "text-red-600" : "text-slate-600 dark:text-gray-300"}`}><div className="truncate">{r.next_action || (r.won || r.lost ? "—" : <span className="text-amber-600">None</span>)}</div><div className="text-[11px]">{r.next_action_date ? fmtDate(r.next_action_date) : ""}</div></td>
+                    </tr>);
+                })}</tbody>
+              </table>
+            </div>
+            {data.total > 50 && <div className="flex items-center justify-center gap-3 text-sm">
+              <button disabled={page <= 1} onClick={() => setPage(p => p - 1)} className="h-10 w-10 rounded-xl border border-slate-200 dark:border-gray-700 flex items-center justify-center disabled:opacity-40"><ChevronLeft className="w-4 h-4" /></button>
+              <span className="text-slate-500">{page} / {Math.ceil(data.total / 50)}</span>
+              <button disabled={page * 50 >= data.total} onClick={() => setPage(p => p + 1)} className="h-10 w-10 rounded-xl border border-slate-200 dark:border-gray-700 flex items-center justify-center disabled:opacity-40"><ChevronRight className="w-4 h-4" /></button></div>}
+          </>)}
+      </div>
+      {/* phone: floating New */}
+      {cfg && <button onClick={() => setCreating(true)} aria-label="New record" className="sm:hidden fixed right-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-40 w-14 h-14 rounded-full bg-blue-600 text-white shadow-xl shadow-blue-600/30 flex items-center justify-center active:scale-95"><Plus className="w-7 h-7" /></button>}
+      {showFilters && cfg && (
+        <Sheet title="Filters" sub={cfg.label} onClose={() => setShowFilters(false)}
+          footer={<div className="flex gap-2"><button onClick={() => { setStage(""); setOwner(""); setPriority(""); setDue(""); setSort("next"); }} className="h-12 px-5 rounded-xl text-slate-600 dark:text-gray-300">Clear</button>
+            <button onClick={() => setShowFilters(false)} className="flex-1 h-12 rounded-xl bg-blue-600 text-white font-semibold">Show {data?.total ?? ""} records</button></div>}>
+          <div className="p-4 space-y-4">
+            {([["Owner", owner, setOwner, [["", "Everyone"], ["me", "Mine"], ...(cfg.team || []).map((u: any) => [u.id, u.name])]],
+              ["Priority", priority, setPriority, [["", "Any"], ["High", "High"], ["Medium", "Medium"], ["Low", "Low"]]],
+              ["Follow-up", due, setDue, [["", "Any"], ["overdue", "Overdue"], ["week", "Due in 7 days"], ["none", "No next action"]]],
+              ["Sort", sort, setSort, [["next", "Next follow-up"], ["value", "Largest first"], ["updated", "Recently updated"], ["stage", "Furthest stage"], ["priority", "Priority"], ["company", "Company A–Z"]]],
+            ] as [string, string, (s: string) => void, string[][]][]).map(([label, val, setter, opts]) => (
+              <div key={label}><div className="text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{label}</div>
+                {opts.length > 6 ? <select value={val} onChange={e => setter(e.target.value)} className={inputCls}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+                  : <div className="flex flex-wrap gap-1.5">{opts.map(([v, l]) => <button key={v} onClick={() => setter(v)} className={`min-h-[40px] px-3.5 rounded-xl text-sm border ${val === v ? "bg-blue-600 border-blue-600 text-white" : "border-slate-300 dark:border-gray-700 text-slate-700 dark:text-gray-200"}`}>{l}</button>)}</div>}
+              </div>
+            ))}
+            <div><div className="text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">Stage</div>
+              <select value={stage} onChange={e => setStage(e.target.value)} className={inputCls}><option value="">All stages</option>{cfg.stages.map((s: any) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
+          </div>
+        </Sheet>
+      )}
+      {creating && cfg && <DeskForm cfg={cfg} onClose={() => setCreating(false)} onSaved={id => { setCreating(false); refresh(); setOpenId(id); }} />}
+      {openId && cfg && cfg.id === desk && <DeskRecord key={openId} id={openId} cfg={cfg} t={t} onClose={() => setOpenId(null)} onChanged={refresh} />}
+      {admin && cfg && <OptionsAdmin cfg={cfg} onClose={() => setAdmin(false)} onSaved={() => { setAdmin(false); refresh(); }} />}
+    </div>
+  );
+}

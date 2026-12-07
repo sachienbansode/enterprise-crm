@@ -12,6 +12,7 @@ import { RecordActivity, RecordDocuments } from "./components/RecordActivity";
 import { QuickLog } from "./components/QuickLog";
 import CompanyMaster from "./components/ib/CompanyMaster";
 import IBDashboard from "./components/ib/IBDashboard";
+import DesksPage from "./components/desks/DesksPage";
 import MandateWorkspace from "./components/ib/MandateWorkspace";
 import InvestorsPage from "./components/ib/InvestorsPage";
 import AdminFireflies from "./components/AdminFireflies";
@@ -8678,6 +8679,8 @@ export function CRMApp() {
     if (activeV === "ib" && activePage === "dashboard") return <IBDashboard t={t} isDark={darkMode} onNav={navTo} />;
     if (activeV === "ib" && activePage === "customers") return <CompanyMaster t={t} isDark={darkMode} loggedUser={loggedUser} />;
     if (activeV === "ib" && activePage === "investors") return <InvestorsPage t={t} isDark={darkMode} />;
+    // IB opportunities live on business-line desks: Equity Fundraising, Debt Syndication, Real Estate Debt, ECM & Merchant Banking
+    if (activeV === "ib" && activePage === "leads") return <DesksPage t={t} vertical="ib" loggedUser={loggedUser} />;
     if (activePage === "dashboard") return <VerticalDashboard vId={activeV} t={t} />;
     if (activePage === "leads")     return <LeadsPipeline vId={activeV} t={t} loggedUser={loggedUser} />;
     if (activePage === "deals")     return <DealsView vId={activeV} t={t} loggedUser={loggedUser} />;

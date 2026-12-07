@@ -532,3 +532,7 @@ html { touch-action: manipulation; }
 
 /* QR scanner sweep line */
 @keyframes qrscan { 0%, 100% { top: 6%; } 50% { top: 92%; } }
+
+/* horizontal chip rows on phones: scroll without a visible bar */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

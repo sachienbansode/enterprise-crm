@@ -1,3 +1,4 @@
+import { BUSINESS_LINES } from "./businessLines";
 import { query } from "./db";
 
 // Idempotent schema upgrades applied at every startup, so a deploy never needs a manual SQL step.
@@ -245,6 +246,28 @@ export async function ensureAppSchema() {
        action varchar(20) NOT NULL, from_value text, to_value text, comment text, by_id uuid, by_name varchar(160), at timestamptz DEFAULT now()
      )`,
     "CREATE INDEX IF NOT EXISTS ix_task_events_task ON task_events (task_id, at)",
+    // meetings in My Workspace: closed as Held / Cancelled with a comment, or rescheduled — log kept on the meeting
+    "ALTER TABLE meetings ADD COLUMN IF NOT EXISTS outcome varchar(20)",
+    "ALTER TABLE meetings ADD COLUMN IF NOT EXISTS outcome_note text",
+    "ALTER TABLE meetings ADD COLUMN IF NOT EXISTS closed_at timestamptz",
+    "ALTER TABLE meetings ADD COLUMN IF NOT EXISTS closed_by_name varchar(160)",
+    "ALTER TABLE meetings ADD COLUMN IF NOT EXISTS outcome_log jsonb DEFAULT '[]'",
+    // Business lines (desks) inside a vertical — IB: Equity Fundraising, Debt Syndication, Real Estate Debt, ECM & Merchant Banking
+    "ALTER TABLE leads ADD COLUMN IF NOT EXISTS business_line varchar(30)",
+    "ALTER TABLE leads ADD COLUMN IF NOT EXISTS details jsonb DEFAULT '{}'::jsonb",
+    "ALTER TABLE leads ADD COLUMN IF NOT EXISTS hold_reason varchar(160)",
+    "CREATE INDEX IF NOT EXISTS ix_leads_line ON leads (business_line, stage)",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS business_lines text[]",
+    `CREATE TABLE IF NOT EXISTS lead_events (
+       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), lead_id uuid NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+       action varchar(20) NOT NULL, field varchar(60), field_label varchar(120), from_value text, to_value text, comment text,
+       by_id uuid, by_name varchar(160), at timestamptz DEFAULT now()
+     )`,
+    "CREATE INDEX IF NOT EXISTS ix_lead_events_lead ON lead_events (lead_id, at)",
+    `CREATE TABLE IF NOT EXISTS business_line_options (
+       line_id varchar(30) NOT NULL, field_k varchar(60) NOT NULL, options jsonb NOT NULL, updated_by varchar(160), updated_at timestamptz DEFAULT now(),
+       PRIMARY KEY (line_id, field_k)
+     )`,
     "CREATE INDEX IF NOT EXISTS ix_tasks_owner_open ON tasks (owner_id, status, due_date)",
     "CREATE INDEX IF NOT EXISTS ix_tasks_remind ON tasks (remind_at) WHERE remind_at IS NOT NULL AND reminded_at IS NULL",
     "CREATE INDEX IF NOT EXISTS ix_leads_rm_next ON leads (assigned_rm_id, next_action_date)",
@@ -271,10 +294,26 @@ export async function ensureAppSchema() {
   ];
   for (const s of stmts) await query(s);
   await seedIB();
+  await seedBusinessLines();
   // AI table access saved before Meetings/Tasks existed: give those to the assistant once (admins can untick them)
   await query(`UPDATE ai_config SET table_access = table_access || '["interactions","tasks","_v2"]'::jsonb
                 WHERE jsonb_typeof(table_access) = 'array' AND jsonb_array_length(table_access) > 0
                   AND NOT table_access ? '_v2' AND table_access ? 'clients'`).catch(() => {});
+}
+
+// Desk stages go into pipeline_stages (vertical = desk id) so is_won / is_lost work everywhere (My Workspace, AI, reports).
+// Earlier IB opportunities become ECM & Merchant Banking records — that desk uses the IB stage ids, so nothing is lost.
+async function seedBusinessLines() {
+  for (const line of BUSINESS_LINES) {
+    for (const [i, st] of line.stages.entries()) {
+      await query(`INSERT INTO pipeline_stages (entity, vertical, stage_id, label, sort_order, color, is_active, is_won, is_lost)
+                   VALUES ('lead',$1,$2,$3,$4,$5,true,$6,$7) ON CONFLICT (entity, vertical, stage_id) DO NOTHING`,
+        [line.id, st.id, st.label, i + 1, st.color, !!st.won, !!st.lost]);
+    }
+  }
+  await query(`UPDATE leads SET stage = CASE WHEN stage IN ('contacted','qualified') THEN 'meeting' WHEN stage IN ('identified','meeting','pitch','negotiation','mandate','execution','closed','hold','dropped','lost') THEN stage ELSE 'identified' END,
+                 business_line = 'ib_ecm'
+                WHERE vertical = 'Investment Banking' AND business_line IS NULL AND stage <> 'deleted'`);
 }
 
 // ECM pipeline + dropdowns for Investment Banking (from the ECM CRM requirements note). Runs once:

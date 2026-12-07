@@ -6,10 +6,21 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "07 Dec 2026", title: "Investment Banking desks (Ashika BRD — IB release 1)", items: [
+    "IB → Opportunities now opens four desks, each with its own stages, fields and views from the BRD: Equity Fundraising, Debt Syndication (non-real estate), Real Estate Debt, and ECM & Merchant Banking.",
+    "Equity Fundraising: company coverage tracker (sector, stage, revenue, coverage status, current engagement, work status, transaction type, potential raise) through mandate, materials, investor outreach, term sheet, diligence, SHA, funds transferred and fees. Views: coverage, potential fundraises, active mandates, no immediate raise, on hold, closed.",
+    "Debt Syndication: borrower requirement, mandate amount / status / reference no. (unique) / exclusivity, borrower data checklist, lenders with their status, Heads of Terms, disbursements in tranches — counted from the first disbursement, success fee worked out on the amount disbursed.",
+    "Real Estate Debt: deal size, type of deal (Land Stage, Construction Finance, Inventory, LRD, Structuring), expected fee %, mandate signed, and the business's own stages: Data received → Teaser shared → Investor meeting → Term sheet → Due diligence → Disbursement.",
+    "ECM & Merchant Banking: the full tracker — transaction type, specific requirement, deal size, valuation, fee %, estimated fee and fee retained after other advisors, mandate status, present status, pipeline category (Live / Upcoming), dates, pending with / pending item. Earlier IB opportunities moved here with their stages.",
+    "On hold, Dropped and Lost need a reason (kept and filterable). Every field change and stage move is in the record's History with who and when. Mandate signed → one tap creates the mandate with milestones and roadshow.",
+    "Built for phones first: desk cards, view chips, search, filter sheet, stage chips, full-screen record with Stage / Log / Task / Edit, tap-to-call. Desk follow-ups appear in My Workspace; NIYTRI AI understands the desks. Admins can edit each desk's dropdown values; CSV export per view.",
+  ] },
   { date: "24 Nov 2026", title: "Task completion with comments, task history and trail; NIYTRI AI understands shorthand", items: [
     "Ticking a task or reminder no longer completes it straight away: a \"Mark this task complete?\" box asks how it was completed (comment required, quick chips). Reopening asks for a reason.",
     "Click any task title (My Workspace, Company 360) for its full detail: due date, owner, created by/at, completed by/at, completion note, linked opportunity / deal / client — and a history trail of every change (created, completed, reopened, rescheduled from → to, edited, reassigned, comments).",
     "My Workspace → Task history: every task and reminder, open or completed, filtered by completed / due / created date, type, completed late or open and overdue, and search across titles and comments; shows times rescheduled; CSV export.",
+    "Meetings in My Workspace: tick a meeting to close it as Held, Cancelled or Client did not join (comment required) or Reschedule it to a new date and time; click the meeting for details, attendees, linked opportunity, recording / transcript and its history. Meetings not closed stay as overdue for 30 days.",
+    "Undo: for 12 seconds after completing a task or closing a meeting an Undo bar puts it back (noted in its history). Afterwards, reopen it from the details with a reason.",
     "NIYTRI AI now reads shorthand properly — \"show me all imp deals\" means important deals (largest by value, closing within 30 days, linked opportunity High / Critical), not deals named \"imp\". It says how it read an ambiguous question and retries another reading before saying nothing was found.",
   ] },
   { date: "24 Nov 2026", title: "My Workspace", items: [
