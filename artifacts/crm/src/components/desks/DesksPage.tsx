@@ -8,6 +8,8 @@ import { Sheet, SearchBox, inputCls, cr, fmtDate, showValue } from "./DeskFields
 
 // IB opportunities, one desk at a time: Equity Fundraising · Debt Syndication · Real Estate Debt · ECM & Merchant Banking.
 // Phone: desk chips → view chips → search + Filters → cards; "+" button bottom-right. Desktop: same, with a table.
+// Stage colours come from the server (desk definitions). Listed here so the stylesheet includes them:
+// bg-amber-500 bg-blue-500 bg-emerald-500 bg-emerald-600 bg-fuchsia-500 bg-gray-500 bg-green-600 bg-indigo-500 bg-orange-500 bg-purple-500 bg-red-500 bg-sky-500 bg-slate-500 bg-teal-500 bg-violet-500 bg-yellow-500
 const LS = "niytri_desk";
 const read = (k: string, d: string) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };

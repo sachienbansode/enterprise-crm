@@ -144,11 +144,17 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
             <div><div className="text-[11px] uppercase tracking-wide text-slate-400">{cfg.countsOn ? "Disbursed" : "Expected fee"}</div>
               <div className="text-lg font-bold text-slate-900 dark:text-white">{cfg.countsOn ? cr(f.disbursed_cr) : rec.expected_fee ? cr(rec.expected_fee / 1e7) : "—"}</div></div>
           </div>
+          {rec.won || rec.lost ? (   // closed: no next action to chase
+            <div className={`mt-3 rounded-xl px-3 py-2.5 ${rec.won ? "bg-emerald-50 dark:bg-emerald-950/40" : "bg-red-50 dark:bg-red-950/40"}`}>
+              <div className="text-[11px] uppercase tracking-wide text-slate-400">Outcome</div>
+              <div className={`text-[14px] font-medium ${rec.won ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"}`}>{rec.won ? `Closed — ${rec.stage_label}` : `${rec.stage_label}${rec.lost_reason ? ` — ${rec.lost_reason}` : ""}`}</div>
+            </div>
+          ) : (
           <div className={`mt-3 rounded-xl px-3 py-2.5 ${overdue ? "bg-red-50 dark:bg-red-950/40" : "bg-slate-50 dark:bg-gray-800/60"}`}>
             <div className="text-[11px] uppercase tracking-wide text-slate-400">Next action</div>
             <div className="text-[14px] text-slate-900 dark:text-gray-100">{rec.next_action || <span className="text-amber-600">None set</span>}</div>
             {rec.next_action_date && <div className={`text-[12.5px] ${overdue ? "text-red-600 font-semibold" : "text-slate-500"}`}>{overdue ? "Overdue · " : ""}{fmtDate(rec.next_action_date)}</div>}
-          </div>
+          </div>)}
           {rec.mandate && <div className="mt-2 text-[13px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5"><Briefcase className="w-4 h-4" /> Mandate {rec.mandate.deal_code}</div>}
         </div>
         {/* actions */}

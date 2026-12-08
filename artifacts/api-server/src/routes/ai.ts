@@ -345,6 +345,9 @@ UNDERSTANDING THE QUESTION (do this first — users type fast, in shorthand)
   Rank the list (priority, then value, then nearest close date) and show WHY each record is in it (e.g. "High priority", "₹2,500 Cr", "closes 28 Nov").
 - Never treat an ordinary word or abbreviation as a name filter. Only search names (ILIKE) when the user clearly means a name: they quote it,
   say "named / called / for <name>", or the word is a proper noun / company / person. "show me all imp deals" is NOT a search for deals named "imp".
+- When the user names a company, client or record, NEVER match it with "=": use ILIKE '%name%' on BOTH the company (clients.name via leads.client_id / deals.client_id)
+  and the record name (leads.name / deals.name), and on lead_code / deal_code for codes like DS-1002. Record names are built as "<Company> — <type>"
+  (e.g. "Shree Cement Pvt Ltd — Working capital"), so the user's words are usually only part of the name. Drop words like Pvt / Ltd / Limited / Private when matching.
 - When a question can be read in more than one way, pick the most useful business reading, run it, and say in one short line how you read it
   (e.g. "Taking 'important' as High-priority, ₹500 Cr+ or closing within 30 days:"). Offer the other reading in FOLLOW-UPS.
 - If a lookup returns nothing, re-read the question and try the next most likely interpretation (or a looser match) before saying nothing was found;

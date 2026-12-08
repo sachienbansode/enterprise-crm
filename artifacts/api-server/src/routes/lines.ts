@@ -76,9 +76,10 @@ const show = (f: LineField | undefined, v: any): string | null => {
   if (f?.kind === "yesno") return v === true || v === "Yes" ? "Yes" : "No";
   if (f?.kind === "money") return crText(num(v));
   if (f?.kind === "pct") return `${v}%`;
+  if (f?.kind === "date" && /^\d{4}-\d{2}-\d{2}/.test(String(v))) return new Date(`${String(v).slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
   // lists: spell out each entry so History shows exactly what changed (e.g. "Lender B: Approached → Interested")
   if (f?.kind === "lenders") return (v || []).length ? (v as any[]).map(x => `${x.name} (${x.status || "To approach"})`).join("; ") : "none";
-  if (f?.kind === "tranches") return (v || []).length ? (v as any[]).map(x => `${x.date || "no date"} ₹${x.amount_cr ?? "?"} Cr${x.lender ? ` ${x.lender}` : ""}`).join("; ") : "none";
+  if (f?.kind === "tranches") return (v || []).length ? (v as any[]).map(x => `${x.date ? new Date(`${String(x.date).slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "no date"} ₹${x.amount_cr ?? "?"} Cr${x.lender ? ` ${x.lender}` : ""}`).join("; ") : "none";
   if (Array.isArray(v)) return v.join(", ");
   return String(v).slice(0, 400);
 };
