@@ -154,7 +154,7 @@ export function FieldInput({ f, value, onChange, team }: { f: DeskField; value: 
   const mode = ["money", "pct", "number"].includes(f.kind) ? "decimal" : f.kind === "phone" ? "tel" : undefined;
   return (
     <div className="relative">
-      <input type={type} inputMode={mode as any} value={value ?? ""} onChange={e => onChange(e.target.value)} placeholder={f.placeholder || (f.kind === "money" ? "₹ crore" : f.kind === "pct" ? "%" : "")}
+      <input type={type} inputMode={mode as any} value={value ?? ""} onChange={e => onChange(e.target.value)} placeholder={f.placeholder || (f.kind === "money" ? "crore" : f.kind === "pct" ? "" : "")}
         className={`${inputCls} ${f.kind === "money" ? "pl-7" : ""} ${f.kind === "pct" ? "pr-8" : ""}`} />
       {f.kind === "money" && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">₹</span>}
       {f.kind === "pct" && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">%</span>}

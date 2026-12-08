@@ -38,6 +38,8 @@ export function viewSql(allowed: Set<string>, scope: Scope): { name: string; sql
   }
   if (allowed.has("company_people") && allowed.has("clients")) add("company_people", `SELECT p.* FROM public.company_people p JOIN pg_temp.clients c ON c.id = p.client_id`);
   if (allowed.has("leads")) add("leads", `SELECT l.*, ${RUPEES("l.value_estimate")} AS value_rupees FROM public.leads l WHERE l.stage <> 'deleted' AND ${vn.replace("vertical", "l.vertical")}`);
+  // IB desk tables: one row per desk opportunity (lead_id → leads.id), scoped through the leads the user may see
+  if (allowed.has("leads")) for (const t of DESK_TABLES) add(t, `SELECT x.* FROM public.${t} x JOIN pg_temp.leads l ON l.id = x.lead_id`);
   if (allowed.has("deals")) add("deals", `SELECT d.*, ${RUPEES("d.value")} AS value_rupees FROM public.deals d WHERE d.stage <> 'deleted' AND ${vn.replace("vertical", "d.vertical")}`);
   if (allowed.has("service_requests")) add("service_requests", `SELECT * FROM public.service_requests WHERE ${vnNull}`);
   if (allowed.has("documents")) add("documents", `SELECT id, doc_code, name, type, client_id, sr_id, lead_id, deal_id, vertical, status, current_version, created_by, created_at, updated_at FROM public.documents WHERE ${vnNull}`);
@@ -50,6 +52,7 @@ export function viewSql(allowed: Set<string>, scope: Scope): { name: string; sql
   return v;
 }
 
+export const DESK_TABLES = ["ib_equity_opportunities", "ib_debt_mandates", "ib_re_deals", "ib_ecm_opportunities", "ib_deal_lenders", "ib_disbursements"];
 const BLOCK = /\b(insert|update|delete|merge|drop|create|alter|truncate|grant|revoke|copy|call|do|vacuum|analyze|lock|listen|notify|set|reset|prepare|execute|refresh)\b|pg_catalog|information_schema|\bpg_[a-z_]+\s*\(|\bpublic\s*\.|current_setting|set_config|dblink|lo_import|lo_export|pg_read|pg_sleep/i;
 
 /** Validate one model-written query: a single SELECT/WITH statement. Returns an error message or null. */
@@ -105,19 +108,28 @@ const ENUM_COLS: Record<string, string[]> = {
   service_requests: ["status", "priority", "category", "channel", "vertical"],
   documents: ["type", "status"], interactions: ["type", "source"], tasks: ["status", "priority"],
   users: ["role", "vertical", "status"],
+  ib_equity_opportunities: ["sector", "coverage_status", "work_status", "transaction_type", "current_engagement"],
+  ib_debt_mandates: ["facility_type", "mandate_status", "sector"], ib_re_deals: ["type_of_deal"],
+  ib_ecm_opportunities: ["transaction_type", "mandate_status", "pipeline_category", "present_status"], ib_deal_lenders: ["status"],
 };
 const NOTES: Record<string, string> = {
   clients: "Clients and IB companies. FKs: rm_id, owner_id, relationship_owner_id → users.id. Company financials *_cr are ₹ crore. Vertical membership is in client_verticals.",
   client_verticals: "Which verticals a client belongs to (codes: retail, corporate, ib, aif, ie, amc).",
   client_contacts: "Extra phone/e-mail entries for a client.",
   company_people: "Promoters / management of a company (client_id → clients.id).",
-  leads: "Leads / opportunities (IB calls them opportunities). vertical = full name. value_rupees = numeric ₹ parsed from value_estimate. expected_fee = ₹. stage ids are listed under PIPELINE STAGES. assigned_rm_id → users.id. IB opportunities sit on business-line desks: business_line = 'ib_eq' (Equity Fundraising), 'ib_debt' (Debt Syndication, non-real estate), 'ib_re' (Real Estate Debt), 'ib_ecm' (ECM & Merchant Banking); their stage ids are in pipeline_stages with vertical = that desk id. Desk fields are in details (jsonb), e.g. details->>'sector', details->>'transaction_type', details->>'mandate_status', details->>'pipeline_category', details->>'work_status', details->>'coverage_status', details->>'type_of_deal', (details->>'disbursed_cr')::numeric (₹ crore disbursed), details->>'first_disbursement', details->'lenders' (array of {name,status}). status is Active / On Hold / Won / Lost; hold_reason and lost_reason hold the reasons.",
+  leads: "Leads / opportunities (IB calls them opportunities). vertical = full name. value_rupees = numeric ₹ parsed from value_estimate. expected_fee = ₹. stage ids are listed under PIPELINE STAGES. assigned_rm_id → users.id. IB opportunities sit on business-line desks: business_line = 'ib_eq' (Equity Fundraising), 'ib_debt' (Debt Syndication, non-real estate), 'ib_re' (Real Estate Debt), 'ib_ecm' (ECM & Merchant Banking); their stage ids are in pipeline_stages with vertical = that desk id. status is Active / On Hold / Won / Lost; hold_reason and lost_reason hold the reasons. Desk-specific fields are NOT in leads.details — they are in the desk tables (ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities; join x.lead_id = leads.id), lenders in ib_deal_lenders and disbursements in ib_disbursements.",
   deals: "Deals / mandates. value_rupees = numeric ₹ parsed from value. rm_id → users.id. stage holds the stage LABEL text. Deals have NO priority column — for importance join lead_id → leads.priority and rank by value_rupees / expected close date.",
   service_requests: "Client service requests. SLA breached = status NOT IN ('Resolved','Closed') AND sla_deadline < now(). Ignore sla_status (not maintained). assigned_to / created_by → users.id.",
   documents: "Document register (no file contents).",
   interactions: "Logged calls / meetings / notes (incl. Quick Log and Fireflies). key_points is a JSON array.",
   tasks: "Action items. Overdue = status='Open' AND due_date < current_date. owner_id → users.id.",
   audit_logs: "Who changed what and when.",
+  ib_equity_opportunities: "Equity Fundraising desk fields, one row per opportunity (lead_id → leads.id): sector, city, business_stage, coverage_status, current_engagement, work_status, transaction_type, potential_raise_cr (₹ crore), est_revenue_cr, fee_pct, agreement_status, funds_received_cr, fee_status, contact_*.",
+  ib_debt_mandates: "Debt Syndication desk fields (lead_id → leads.id): facility_type, mandate_amount_cr (₹ crore), mandate_status, mandate_ref, mandate_signed_date, exclusivity_until, credit_rating, data_* (booleans: borrower data received), fee_pct, disbursed_cr, first_disbursement (a deal counts from its first disbursement), success_fee_cr, fee_status, referring_unit.",
+  ib_re_deals: "Real Estate Debt desk fields (lead_id → leads.id): project, city, deal_size_cr (₹ crore), type_of_deal, expected_fee_pct, mandate_signed (boolean), mandate_ref, disbursed_cr, first_disbursement, success_fee_cr.",
+  ib_ecm_opportunities: "ECM & Merchant Banking desk fields (lead_id → leads.id): transaction_type, specific_requirement, deal_size_cr, valuation_cr, fee_pct, est_fee_cr, other_advisors, advisor_share_pct, retained_fee_cr (₹ crore), mandate_status, present_status, pipeline_category (Live / Upcoming / Other Transaction), pending_with, pending_item, lead_received, first_interaction, last_meeting.",
+  ib_deal_lenders: "Lenders / investors approached for a desk opportunity (lead_id → leads.id): lender_name, status (To approach, Approached, Interested, Meeting held, Heads of Terms, Due diligence, Sanctioned, Declined), note.",
+  ib_disbursements: "Disbursement tranches of a Debt / Real Estate opportunity (lead_id → leads.id): disbursed_on, amount_cr (₹ crore), lender, reference.",
   users: "CRM users (staff).",
   pipeline_stages: "Configured stages per entity ('lead'/'deal') and vertical code.",
 };
@@ -125,7 +137,7 @@ const NOTES: Record<string, string> = {
 let schemaCache: { at: number; key: string; text: string } | null = null;
 
 export async function schemaText(allowed: Set<string>): Promise<string> {
-  const names = [...allowed, "users", "pipeline_stages"].filter((x, i, a) => a.indexOf(x) === i);
+  const names = [...allowed, "users", "pipeline_stages", ...(allowed.has("leads") ? DESK_TABLES : [])].filter((x, i, a) => a.indexOf(x) === i);
   const key = names.sort().join(",");
   if (schemaCache && schemaCache.key === key && Date.now() - schemaCache.at < 5 * 60_000) return schemaCache.text;
   const cols = await query(
