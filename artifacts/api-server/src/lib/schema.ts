@@ -1,3 +1,4 @@
+import { ensureAiLearning } from "./aiLearning";
 import { ensureDeskTables } from "./deskStore";
 import { BUSINESS_LINES } from "./businessLines";
 import { query } from "./db";
@@ -296,7 +297,8 @@ export async function ensureAppSchema() {
   for (const s of stmts) await query(s);
   await seedIB();
   await seedBusinessLines();
-  await ensureDeskTables();   // desk tables: ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities, ib_deal_lenders, ib_disbursements
+  await ensureDeskTables();
+  await ensureAiLearning();   // ai_feedback + ai_lessons (NIYTRI AI learning loop)   // desk tables: ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities, ib_deal_lenders, ib_disbursements
   // AI table access saved before Meetings/Tasks existed: give those to the assistant once (admins can untick them)
   await query(`UPDATE ai_config SET table_access = table_access || '["interactions","tasks","_v2"]'::jsonb
                 WHERE jsonb_typeof(table_access) = 'array' AND jsonb_array_length(table_access) > 0

@@ -6,6 +6,16 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "08 Dec 2026", title: "NIYTRI AI learns from feedback (admin-approved)", items: [
+    "Every NIYTRI AI answer has 👍 / 👎. 👎 asks what was wrong — NIYTRI AI re-answers straight away with your correction and writes down the lesson.",
+    "Admin → AI Settings → AI Learning: each proposed lesson (the wrong answer, the user's correction, the corrected answer, the rule and the query) is reviewed, edited, tested and approved, rejected or disabled. Only approved lessons are used — for everyone.",
+    "👍 on an answer that used data proposes it as a verified example for similar questions (also approved by an admin first).",
+    "Built-in checks: queries that filter on values that don't exist, or joins that multiply rows, are refused before they run and NIYTRI AI fixes them; when every lookup finds nothing it must re-check its filters before answering 'none'.",
+  ] },
+  { date: "08 Dec 2026", title: "IB desks: Title Case, clearer history, retest fixes", items: [
+    "Names on the desk screens are in Title Case (Real Estate, Mandate Signed, Construction Finance …); older values were converted.",
+    "History spells out lender and disbursement changes with readable dates; closed records show their outcome; stage colours fixed; NIYTRI AI reads desk tables.",
+  ] },
   { date: "07 Dec 2026", title: "Investment Banking desks (Ashika BRD — IB release 1)", items: [
     "IB → Opportunities now opens four desks, each with its own stages, fields and views from the BRD: Equity Fundraising, Debt Syndication (non-real estate), Real Estate Debt, and ECM & Merchant Banking.",
     "Equity Fundraising: company coverage tracker (sector, stage, revenue, coverage status, current engagement, work status, transaction type, potential raise) through mandate, materials, investor outreach, term sheet, diligence, SHA, funds transferred and fees. Views: coverage, potential fundraises, active mandates, no immediate raise, on hold, closed.",

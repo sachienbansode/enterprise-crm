@@ -1,13 +1,13 @@
 import { fmtINR, fmtINRStr, fmtAxisINR, useCurrUnit } from "../lib/money";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bot, Sparkles, Send, Loader2, Plus, MessageSquare, Trash2, Search, Copy, Check, History, X, Database, BarChart3, Pencil } from "lucide-react";
+import { Bot, Sparkles, Send, Loader2, Plus, MessageSquare, Trash2, Search, Copy, Check, History, X, Database, BarChart3, Pencil, ThumbsUp, ThumbsDown, Wrench } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
 import { appConfirm, appToast } from "../lib/dialog";
 
 // NIYTRI AI — chat assistant over CRM data (role-scoped on the server).
 // Saved conversations (last 5 in the sidebar, all searchable), and answers with key figures, charts, tables and analysis.
 
-type Msg = { id: string; from: "user" | "ai"; text: string; at?: string; recordCount?: number | null; sourceLabel?: string; followUps?: string[]; pending?: boolean };
+type Msg = { id: string; from: "user" | "ai"; text: string; at?: string; recordCount?: number | null; sourceLabel?: string; followUps?: string[]; pending?: boolean; messageId?: string; corrected?: boolean };
 type Conv = { id: string; title: string; updated_at: string; questions: number; preview?: string };
 
 const PALETTE = ["#7c3aed", "#2563eb", "#059669", "#d97706", "#db2777", "#0891b2", "#65a30d", "#dc2626"];
@@ -206,13 +206,37 @@ export default function AIAssistant({ t, loggedUser, isDark, prompts }: { t: any
       const r = await fetch("/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: q, conversation_id: convId }) });
       const d = await r.json().catch(() => ({}));
       if (d.configured === false) setConfigured(false);
-      const ans: Msg = { id: `a${Date.now()}`, from: "ai", text: d.response || "I'm having trouble connecting right now. Please try again in a moment.", at: new Date().toISOString(), recordCount: d.recordCount ?? null, sourceLabel: d.sourceLabel, followUps: d.followUps };
+      const ans: Msg = { id: `a${Date.now()}`, from: "ai", text: d.response || "I'm having trouble connecting right now. Please try again in a moment.", at: new Date().toISOString(), recordCount: d.recordCount ?? null, sourceLabel: d.sourceLabel, messageId: d.message_id || undefined, followUps: d.followUps };
       setMessages(m => [...m.filter(x => x.id !== "pending"), ans]);
       if (d.conversation_id && d.conversation_id !== convId) { setConvId(d.conversation_id); setTitle(q.slice(0, 80)); }
       loadConvs();
     } catch {
       setMessages(m => [...m.filter(x => x.id !== "pending"), { id: `e${Date.now()}`, from: "ai", text: "I couldn't reach the CRM server. Please check your connection and try again." }]);
     } finally { setBusy(false); }
+  };
+  // ── Feedback loop: 👍 confirms an answer; 👎 + what's wrong → NIYTRI AI re-answers with the correction and proposes a lesson for an admin ──
+  const [voted, setVoted] = useState<Record<string, 1 | -1>>({});
+  const [fixFor, setFixFor] = useState<string | null>(null); const [fixText, setFixText] = useState("");
+  const midOf = (m: Msg) => m.messageId || (/^[0-9a-f-]{36}$/i.test(m.id) ? m.id : "");
+  const vote = async (m: Msg, rating: 1 | -1) => {
+    const mid = midOf(m); if (!mid) return;
+    if (rating < 0) { setFixFor(mid); setFixText(""); return; }
+    setVoted(v => ({ ...v, [mid]: 1 }));
+    await fetch("/api/ai/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message_id: mid, rating: 1 }) }).catch(() => {});
+    appToast("Thanks — marked as a good answer", "success");
+  };
+  const sendFix = async () => {
+    const mid = fixFor; const comment = fixText.trim(); if (!mid || comment.length < 3 || busy) return;
+    setVoted(v => ({ ...v, [mid]: -1 })); setFixFor(null); setBusy(true);
+    setMessages(m => [...m, { id: `u${Date.now()}`, from: "user", text: `✗ Not right: ${comment}`, at: new Date().toISOString() }, { id: "pending", from: "ai", text: "", pending: true }]);
+    try {
+      const r = await fetch("/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ correction: { message_id: mid, comment }, conversation_id: convId }) });
+      const d = await r.json().catch(() => ({}));
+      setMessages(m => [...m.filter(x => x.id !== "pending"), { id: `a${Date.now()}`, from: "ai", text: d.response || d.error || "I couldn't correct that — please try rephrasing.", at: new Date().toISOString(),
+        recordCount: d.recordCount ?? null, sourceLabel: d.sourceLabel, followUps: d.followUps, messageId: d.message_id || undefined, corrected: !!d.corrected }]);
+      if (d.corrected) appToast("Corrected. The lesson goes to an administrator for approval.", "success");
+    } catch { setMessages(m => [...m.filter(x => x.id !== "pending"), { id: `e${Date.now()}`, from: "ai", text: "I couldn't reach the CRM server. Please try again." }]); }
+    finally { setBusy(false); }
   };
   const copy = (m: Msg) => navigator.clipboard?.writeText(m.text.replace(/```(chart|kpi)[\s\S]*?```/g, "").trim()).then(() => { setCopied(m.id); setTimeout(() => setCopied(null), 1500); }).catch(() => {});
   const lastAi = [...messages].reverse().find(m => m.from === "ai" && !m.pending);
@@ -321,9 +345,27 @@ export default function AIAssistant({ t, loggedUser, isDark, prompts }: { t: any
                       <div className={`text-[13.5px] leading-relaxed ${t.text}`}><Answer text={m.text} dark={isDark} /></div>
                       <div className="flex items-center gap-2 flex-wrap mt-1.5">
                         <button onClick={() => copy(m)} className={`text-[10.5px] px-2 py-0.5 rounded-full border ${t.border} ${t.textMuted} hover:text-violet-500 flex items-center gap-1`}>{copied === m.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}{copied === m.id ? "Copied" : "Copy"}</button>
+                        {m.corrected && <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center gap-1"><Wrench className="w-3 h-3" />Corrected After Feedback</span>}
+                        {midOf(m) && (() => { const v = voted[midOf(m)]; return (<>
+                          <button onClick={() => vote(m, 1)} disabled={!!v} title="Good answer" aria-label="Good answer" className={`p-1.5 rounded-full border ${t.border} ${v === 1 ? "text-emerald-600 border-emerald-500" : t.textMuted} hover:text-emerald-600 disabled:cursor-default`}><ThumbsUp className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => vote(m, -1)} disabled={!!v || busy} title="Wrong answer — tell NIYTRI AI what's wrong" aria-label="Wrong answer" className={`p-1.5 rounded-full border ${t.border} ${v === -1 ? "text-red-600 border-red-500" : t.textMuted} hover:text-red-600 disabled:cursor-default`}><ThumbsDown className="w-3.5 h-3.5" /></button>
+                        </>); })()}
                         {m.sourceLabel && <span className={`text-[10.5px] px-2 py-0.5 rounded-full border ${t.border} ${t.textMuted}`}>{m.sourceLabel}</span>}
                         {typeof m.recordCount === "number" && <span className={`text-[10.5px] px-2 py-0.5 rounded-full border ${t.border} ${t.textMuted}`}>Based on {m.recordCount} record{m.recordCount === 1 ? "" : "s"}</span>}
                       </div>
+                      {fixFor && fixFor === midOf(m) && (
+                        <div className={`mt-2 rounded-xl border ${t.border} p-3 space-y-2 animate-in fade-in duration-200`}>
+                          <div className={`text-[12.5px] font-medium ${t.text}`}>What's Wrong? NIYTRI AI Will Correct It and Learn</div>
+                          <textarea autoFocus value={fixText} onChange={e => setFixText(e.target.value)} rows={3}
+                            placeholder="e.g. The ECM record for Kaveri Agro was lost last week — it should be listed. Or: Lender A disbursed ₹40 Cr, not ₹60 Cr."
+                            className={`w-full text-base sm:text-[13px] rounded-lg border ${t.border} ${t.inputBg} px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500`} />
+                          <div className={`text-[11px] ${t.textMuted}`}>The corrected answer comes back now; the lesson is used for everyone once an administrator approves it.</div>
+                          <div className="flex justify-end gap-2">
+                            <button onClick={() => setFixFor(null)} className={`text-[12.5px] px-3 py-2 rounded-lg ${t.textMuted}`}>Cancel</button>
+                            <button onClick={sendFix} disabled={fixText.trim().length < 3 || busy} className="text-[12.5px] px-4 py-2 rounded-lg bg-violet-600 text-white font-semibold disabled:opacity-50 flex items-center gap-1.5"><Wrench className="w-3.5 h-3.5" />Correct the Answer</button>
+                          </div>
+                        </div>
+                      )}
                     </>)}
                   </div>
                 </div>

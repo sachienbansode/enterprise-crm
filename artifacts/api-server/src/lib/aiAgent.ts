@@ -39,7 +39,18 @@ export function viewSql(allowed: Set<string>, scope: Scope): { name: string; sql
   if (allowed.has("company_people") && allowed.has("clients")) add("company_people", `SELECT p.* FROM public.company_people p JOIN pg_temp.clients c ON c.id = p.client_id`);
   if (allowed.has("leads")) add("leads", `SELECT l.*, ${RUPEES("l.value_estimate")} AS value_rupees FROM public.leads l WHERE l.stage <> 'deleted' AND ${vn.replace("vertical", "l.vertical")}`);
   // IB desk tables: one row per desk opportunity (lead_id → leads.id), scoped through the leads the user may see
-  if (allowed.has("leads")) for (const t of DESK_TABLES) add(t, `SELECT x.* FROM public.${t} x JOIN pg_temp.leads l ON l.id = x.lead_id`);
+  // Desk views carry the opportunity's code, name, company, status and stage, so the assistant never needs a join to read them;
+  // lender rows also carry what that lender itself disbursed (never the opportunity total repeated per lender).
+  if (allowed.has("leads")) {
+    const OPP = `l.lead_code, l.name AS opportunity_name, c.name AS company_name, l.business_line, l.status AS opportunity_status, l.stage, ps.label AS stage_label,
+                 l.hold_reason, l.lost_reason, l.lost_comment, l.closed_at, l.assigned_rm_id, l.next_action, l.next_action_date`;
+    const JOIN = `JOIN pg_temp.leads l ON l.id = x.lead_id LEFT JOIN public.clients c ON c.id = l.client_id
+                  LEFT JOIN public.pipeline_stages ps ON ps.entity = 'lead' AND ps.vertical = l.business_line AND ps.stage_id = l.stage`;
+    for (const t of DESK_TABLES.slice(0, 4)) add(t, `SELECT x.*, ${OPP} FROM public.${t} x ${JOIN}`);
+    add("ib_deal_lenders", `SELECT x.*, ${OPP}, (SELECT SUM(di.amount_cr) FROM public.ib_disbursements di WHERE di.lead_id = x.lead_id AND lower(di.lender) = lower(x.lender_name)) AS disbursed_cr_from_lender
+                            FROM public.ib_deal_lenders x ${JOIN}`);
+    add("ib_disbursements", `SELECT x.*, ${OPP} FROM public.ib_disbursements x ${JOIN}`);
+  }
   if (allowed.has("deals")) add("deals", `SELECT d.*, ${RUPEES("d.value")} AS value_rupees FROM public.deals d WHERE d.stage <> 'deleted' AND ${vn.replace("vertical", "d.vertical")}`);
   if (allowed.has("service_requests")) add("service_requests", `SELECT * FROM public.service_requests WHERE ${vnNull}`);
   if (allowed.has("documents")) add("documents", `SELECT id, doc_code, name, type, client_id, sr_id, lead_id, deal_id, vertical, status, current_version, created_by, created_at, updated_at FROM public.documents WHERE ${vnNull}`);
@@ -117,7 +128,7 @@ const NOTES: Record<string, string> = {
   client_verticals: "Which verticals a client belongs to (codes: retail, corporate, ib, aif, ie, amc).",
   client_contacts: "Extra phone/e-mail entries for a client.",
   company_people: "Promoters / management of a company (client_id → clients.id).",
-  leads: "Leads / opportunities (IB calls them opportunities). vertical = full name. value_rupees = numeric ₹ parsed from value_estimate. expected_fee = ₹. stage ids are listed under PIPELINE STAGES. assigned_rm_id → users.id. IB opportunities sit on business-line desks: business_line = 'ib_eq' (Equity Fundraising), 'ib_debt' (Debt Syndication, non-real estate), 'ib_re' (Real Estate Debt), 'ib_ecm' (ECM & Merchant Banking); their stage ids are in pipeline_stages with vertical = that desk id. status is Active / On Hold / Won / Lost; hold_reason and lost_reason hold the reasons. Desk-specific fields are NOT in leads.details — they are in the desk tables (ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities; join x.lead_id = leads.id), lenders in ib_deal_lenders and disbursements in ib_disbursements.",
+  leads: "Leads / opportunities (IB calls them opportunities). vertical = full name. value_rupees = numeric ₹ parsed from value_estimate. expected_fee = ₹. stage ids are listed under PIPELINE STAGES. assigned_rm_id → users.id. Every desk table (ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities) also has lead_code, opportunity_name, company_name, business_line, opportunity_status, stage_label, hold_reason, lost_reason, closed_at — query it directly without joining leads. business_line values are ONLY 'ib_eq', 'ib_debt', 'ib_re', 'ib_ecm' (never 'ib'); for all of Investment Banking use vertical = 'Investment Banking'. IB opportunities sit on business-line desks: business_line = 'ib_eq' (Equity Fundraising), 'ib_debt' (Debt Syndication, non-real estate), 'ib_re' (Real Estate Debt), 'ib_ecm' (ECM & Merchant Banking); their stage ids are in pipeline_stages with vertical = that desk id. status is Active / On Hold / Won / Lost; hold_reason and lost_reason hold the reasons. Desk-specific fields are NOT in leads.details — they are in the desk tables (ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities; join x.lead_id = leads.id), lenders in ib_deal_lenders and disbursements in ib_disbursements.",
   deals: "Deals / mandates. value_rupees = numeric ₹ parsed from value. rm_id → users.id. stage holds the stage LABEL text. Deals have NO priority column — for importance join lead_id → leads.priority and rank by value_rupees / expected close date.",
   service_requests: "Client service requests. SLA breached = status NOT IN ('Resolved','Closed') AND sla_deadline < now(). Ignore sla_status (not maintained). assigned_to / created_by → users.id.",
   documents: "Document register (no file contents).",
@@ -128,8 +139,8 @@ const NOTES: Record<string, string> = {
   ib_debt_mandates: "Debt Syndication desk fields (lead_id → leads.id): facility_type, mandate_amount_cr (₹ crore), mandate_status, mandate_ref, mandate_signed_date, exclusivity_until, credit_rating, data_* (booleans: borrower data received), fee_pct, disbursed_cr, first_disbursement (a deal counts from its first disbursement), success_fee_cr, fee_status, referring_unit.",
   ib_re_deals: "Real Estate Debt desk fields (lead_id → leads.id): project, city, deal_size_cr (₹ crore), type_of_deal, expected_fee_pct, mandate_signed (boolean), mandate_ref, disbursed_cr, first_disbursement, success_fee_cr.",
   ib_ecm_opportunities: "ECM & Merchant Banking desk fields (lead_id → leads.id): transaction_type, specific_requirement, deal_size_cr, valuation_cr, fee_pct, est_fee_cr, other_advisors, advisor_share_pct, retained_fee_cr (₹ crore), mandate_status, present_status, pipeline_category (Live / Upcoming / Other Transaction), pending_with, pending_item, lead_received, first_interaction, last_meeting.",
-  ib_deal_lenders: "Lenders / investors approached for a desk opportunity (lead_id → leads.id): lender_name, status (To approach, Approached, Interested, Meeting held, Heads of Terms, Due diligence, Sanctioned, Declined), note.",
-  ib_disbursements: "Disbursement tranches of a Debt / Real Estate opportunity (lead_id → leads.id): disbursed_on, amount_cr (₹ crore), lender, reference.",
+  ib_deal_lenders: "Lenders / investors approached for a desk opportunity (lead_id → leads.id; also has lead_code, opportunity_name, company_name, opportunity_status — no join needed). disbursed_cr_from_lender = what THIS lender disbursed (₹ crore); the opportunity total is disbursed_cr in its desk table — never sum tranches per lender row yourself. Columns: lender_name, status (To approach, Approached, Interested, Meeting held, Heads of Terms, Due diligence, Sanctioned, Declined), note.",
+  ib_disbursements: "Disbursement tranches of a Debt / Real Estate opportunity (lead_id → leads.id; also has lead_code, opportunity_name, company_name): disbursed_on, amount_cr (₹ crore), lender, reference.",
   users: "CRM users (staff).",
   pipeline_stages: "Configured stages per entity ('lead'/'deal') and vertical code.",
 };
@@ -154,6 +165,9 @@ export async function schemaText(allowed: Set<string>): Promise<string> {
     let list = cols.rows.filter(r => r.table_name === t && !hidden[t]?.has(r.column_name)).map(r => `${r.column_name} ${short(r.data_type)}`);
     if (t === "users") list = list.filter(c => /^(id|name|email|role|vertical|status|auth_type|last_login|created_at) /.test(c));
     if (t === "leads" || t === "deals") list.push("value_rupees numeric");
+    if (DESK_TABLES.includes(t)) list.push("lead_code text", "opportunity_name text", "company_name text", "business_line text", "opportunity_status text", "stage text", "stage_label text",
+      "hold_reason text", "lost_reason text", "lost_comment text", "closed_at timestamptz", "assigned_rm_id uuid", "next_action text", "next_action_date date");
+    if (t === "ib_deal_lenders") list.push("disbursed_cr_from_lender numeric");
     if (!list.length) continue;
     let hints = "";
     for (const c of ENUM_COLS[t] || []) {

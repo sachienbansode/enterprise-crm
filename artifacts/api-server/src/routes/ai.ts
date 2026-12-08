@@ -3,6 +3,7 @@ import { query, pool } from "../lib/db";
 import { encrypt, decrypt } from "../lib/crypto";
 import { visibleNames } from "../lib/visibility";
 import { VERTICALS, runScoped, schemaText, renderResults, makeMasker, type Scope } from "../lib/aiAgent";
+import { guardSql, ZERO_ROWS_HINT, lessonsFor } from "../lib/aiLearning";
 import { agentTurn, isNarration, type AgentMsg } from "../lib/aiTools";
 
 const router = Router();
@@ -262,10 +263,114 @@ function splitFollowUps(text: string): { body: string; followUps: string[] } {
   return { body: text.slice(0, m.index).trim(), followUps };
 }
 
+// ─── Learning loop: feedback, lesson proposals, admin review (lib/aiLearning.ts) ───────────────────────────
+const AI_ADMIN = /(super admin|^admin|it admin|system admin)/i;
+async function proposeLesson(o: { correction: { messageId: string; question: string; answer: string; queries: string[]; comment: string }; response: string; queries: string[];
+  user: any; convId: string | null; aiMessageId: string | null; config: any; apiKey: string }) {
+  const fb = (await query(`INSERT INTO ai_feedback (message_id, conversation_id, user_id, user_name, question, answer, queries, rating, comment, corrected_answer, corrected_queries)
+      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,-1,$8,$9,$10::jsonb) RETURNING id`,
+    [o.correction.messageId, o.convId, o.user?.id || null, o.user?.name || null, o.correction.question, o.correction.answer, JSON.stringify(o.correction.queries),
+     o.correction.comment, o.response, JSON.stringify(o.queries)])).rows[0];
+  // Ask the model to state the general lesson in one or two sentences (the admin edits / approves it)
+  let title = "", rule = "";
+  try {
+    const out = await callLLM({ ...o.config, temperature: 0.1 }, o.apiKey,
+      "You maintain the rule book of a CRM analytics assistant that answers by writing PostgreSQL. From a wrong answer, the user's correction and the corrected answer, state the GENERAL lesson so the mistake never happens again for any similar question. Reply with JSON only: {\"title\": \"<max 8 words>\", \"rule\": \"<1-2 sentences, concrete: name tables, columns and values>\"}.",
+      [{ role: "user", content: `Question: ${o.correction.question}\nWrong answer: ${o.correction.answer.slice(0, 1500)}\nQueries used: ${o.correction.queries.join(" ; ").slice(0, 2000)}\nUser's correction: ${o.correction.comment}\nCorrected answer: ${o.response.slice(0, 1500)}\nQueries that worked: ${o.queries.join(" ; ").slice(0, 2000)}` }]);
+    const j = JSON.parse(String(out).replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
+    title = String(j.title || "").slice(0, 200); rule = String(j.rule || "").slice(0, 1000);
+  } catch { title = "Correction from user feedback"; rule = `When asked "${o.correction.question.slice(0, 200)}": ${o.correction.comment.slice(0, 400)}`; }
+  const l = (await query(`INSERT INTO ai_lessons (title, rule, question, sql, source, feedback_id, status, proposed_by_name, wrong_answer, user_comment, corrected_answer)
+      VALUES ($1,$2,$3,$4,'correction',$5,'pending',$6,$7,$8,$9) RETURNING id`,
+    [title || "Correction from user feedback", rule || null, o.correction.question, o.queries.length ? o.queries.slice(0, 3).join(";\n") : null, fb.id, o.user?.name || null,
+     o.correction.answer.slice(0, 4000), o.correction.comment, o.response.slice(0, 4000)])).rows[0];
+  await query("UPDATE ai_feedback SET lesson_id=$1 WHERE id=$2", [l.id, fb.id]);
+  const admins = (await query("SELECT id FROM users WHERE role ILIKE 'super admin%' AND COALESCE(status,'Active')='Active'")).rows;
+  for (const a of admins) await query("INSERT INTO notifications (user_id, type, title, body, entity_type, entity_id) VALUES ($1,'ai_lesson','NIYTRI AI lesson to review',$2,'ai_lesson',$3)",
+    [a.id, `${o.user?.name || "A user"} corrected an answer: ${title || o.correction.question.slice(0, 120)}`, l.id]).catch(() => {});
+}
+
+// 👍 / 👎 on an answer (👎 with a comment goes through /chat with { correction } so the user gets the corrected answer)
+router.post("/feedback", async (req, res) => {
+  try {
+    const id = String(req.body?.message_id || ""); const rating = Number(req.body?.rating) > 0 ? 1 : -1;
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: "Invalid message" });
+    const m = (await query(`SELECT m.id, m.text, m.meta, m.conversation_id, m.created_at FROM ai_messages m JOIN ai_conversations c ON c.id=m.conversation_id
+                             WHERE m.id=$1 AND m.role='ai' AND c.user_id=$2`, [id, req.user!.id])).rows[0];
+    if (!m) return res.status(404).json({ error: "Answer not found" });
+    const q = (await query("SELECT text FROM ai_messages WHERE conversation_id=$1 AND role='user' AND created_at <= $2 ORDER BY created_at DESC LIMIT 1", [m.conversation_id, m.created_at])).rows[0]?.text || "";
+    const queries: string[] = m.meta?.queries || [];
+    await query("DELETE FROM ai_feedback WHERE message_id=$1 AND user_id=$2 AND corrected_answer IS NULL", [m.id, req.user!.id]);   // one vote per answer
+    const fb = (await query(`INSERT INTO ai_feedback (message_id, conversation_id, user_id, user_name, question, answer, queries, rating, comment)
+        VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9) RETURNING id`,
+      [m.id, m.conversation_id, req.user!.id, req.user!.name, q, m.text, JSON.stringify(queries), rating, String(req.body?.comment || "").slice(0, 2000) || null])).rows[0];
+    // a confirmed-good answer that used data → proposed verified example (admin approves before it is used)
+    if (rating > 0 && queries.length && q) {
+      const dup = (await query("SELECT 1 FROM ai_lessons WHERE lower(question)=lower($1) AND status IN ('pending','approved') LIMIT 1", [q])).rows[0];
+      if (!dup) await query(`INSERT INTO ai_lessons (title, question, sql, source, feedback_id, status, proposed_by_name, corrected_answer)
+          VALUES ($1,$2,$3,'confirmed',$4,'pending',$5,$6)`, [`Verified: ${q.slice(0, 80)}`, q, queries.slice(0, 3).join(";\n"), fb.id, req.user!.name, m.text.slice(0, 4000)]);
+    }
+    res.json({ ok: true });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: review lessons
+router.get("/lessons", async (req, res) => {
+  try {
+    if (!AI_ADMIN.test(String(req.user?.role || ""))) return res.status(403).json({ error: "Only administrators review AI lessons" });
+    const st = ["pending", "approved", "rejected", "disabled"].includes(String(req.query.status)) ? String(req.query.status) : "pending";
+    const rows = (await query("SELECT * FROM ai_lessons WHERE status=$1 ORDER BY created_at DESC LIMIT 200", [st])).rows;
+    const counts = Object.fromEntries((await query("SELECT status, COUNT(*)::int n FROM ai_lessons GROUP BY 1")).rows.map((r: any) => [r.status, r.n]));
+    const fb = (await query("SELECT COUNT(*) FILTER (WHERE rating>0)::int up, COUNT(*) FILTER (WHERE rating<0)::int down FROM ai_feedback WHERE created_at > NOW() - interval '30 days'")).rows[0];
+    res.json({ rows, counts, feedback_30d: fb });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+async function testLessonSql(sql: string) {
+  const parts = String(sql || "").split(/;\s*\n/).map(x => x.trim()).filter(Boolean).slice(0, 3);
+  const out: any[] = [];
+  for (const p of parts) {
+    const g = guardSql(p);
+    if (g) { out.push({ sql: p, ok: false, error: g }); continue; }
+    const [r] = await runScoped([p], new Set(["clients", "company_people", "leads", "deals", "service_requests", "documents", "interactions", "tasks"]), { names: null, codes: null } as any);
+    out.push({ sql: p, ok: r.ok, error: r.error, rowCount: r.rowCount, sample: (r.rows || []).slice(0, 5) });
+  }
+  return out;
+}
+router.post("/lessons/test", async (req, res) => {
+  try {
+    if (!AI_ADMIN.test(String(req.user?.role || ""))) return res.status(403).json({ error: "Only administrators review AI lessons" });
+    res.json({ results: await testLessonSql(req.body?.sql) });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+router.patch("/lessons/:id", async (req, res) => {
+  try {
+    if (!AI_ADMIN.test(String(req.user?.role || ""))) return res.status(403).json({ error: "Only administrators review AI lessons" });
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(400).json({ error: "Invalid id" });
+    const b = req.body || {}; const prev = (await query("SELECT * FROM ai_lessons WHERE id=$1", [req.params.id])).rows[0];
+    if (!prev) return res.status(404).json({ error: "Not found" });
+    const next = { title: b.title ?? prev.title, rule: b.rule ?? prev.rule, question: b.question ?? prev.question, sql: b.sql ?? prev.sql, status: b.status ?? prev.status };
+    if (!["pending", "approved", "rejected", "disabled"].includes(next.status)) return res.status(400).json({ error: "Unknown status" });
+    if (next.status === "approved") {
+      if (!String(next.rule || "").trim() && !String(next.sql || "").trim()) return res.status(400).json({ error: "Add a rule or an example query before approving" });
+      if (String(next.sql || "").trim()) {
+        const t = await testLessonSql(next.sql);
+        const bad = t.find(x => !x.ok);
+        if (bad) return res.status(400).json({ error: `The example query does not run: ${bad.error}`, results: t });
+      }
+    }
+    const r = (await query(`UPDATE ai_lessons SET title=$2::text, rule=$3::text, question=$4::text, sql=$5::text, status=$6::text, review_note=COALESCE($7::text, review_note),
+        reviewed_by_name = CASE WHEN $6::text <> status THEN $8::text ELSE reviewed_by_name END, reviewed_at = CASE WHEN $6::text <> status THEN NOW() ELSE reviewed_at END, updated_at=NOW()
+        WHERE id=$1 RETURNING *`, [prev.id, next.title, next.rule || null, next.question || null, next.sql || null, next.status, b.review_note || null, req.user?.name || null])).rows[0];
+    await query("INSERT INTO audit_logs (entity_type, entity_id, user_name, action, details) VALUES ('ai_lesson',$1,$2,$3,$4)",
+      [prev.id, req.user?.name || "", next.status !== prev.status ? `AI lesson ${next.status}` : "AI lesson edited", String(next.title || "").slice(0, 200)]).catch(() => {});
+    res.json(r);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
 router.post("/chat", async (req, res) => {
   const t0 = Date.now();
   try {
-    const message = String(req.body?.message || "").trim().slice(0, 4000);
+    let message = String(req.body?.message || "").trim().slice(0, 4000);
     let history: any[] = Array.isArray(req.body?.history) ? req.body.history : [];
     // Saved conversation: history comes from the database (only the user's own conversations)
     let convId: string | null = /^[0-9a-f-]{36}$/i.test(String(req.body?.conversation_id || "")) ? String(req.body.conversation_id) : null;
@@ -275,7 +380,21 @@ router.post("/chat", async (req, res) => {
       else history = (await query("SELECT role, text, meta FROM ai_messages WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 12", [convId])).rows.reverse()
         .map((m: any) => ({ from: m.role, text: m.text, queries: m.meta?.queries || [] }));
     }
-    if (!message) return res.status(400).json({ error: "Empty message" });
+    if (!message && !req.body?.correction) return res.status(400).json({ error: "Empty message" });
+    // 👎 with a comment: re-answer the original question, showing the model what was wrong (learning loop, lib/aiLearning.ts)
+    let correction: { messageId: string; question: string; answer: string; queries: string[]; comment: string } | null = null;
+    if (req.body?.correction && /^[0-9a-f-]{36}$/i.test(String(req.body.correction.message_id || ""))) {
+      const m = (await query(`SELECT m.id, m.text, m.meta, m.conversation_id, m.created_at FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id
+                               WHERE m.id = $1 AND m.role = 'ai' AND c.user_id = $2`, [req.body.correction.message_id, req.user!.id])).rows[0];
+      if (!m) return res.status(404).json({ error: "Answer not found" });
+      const q = (await query("SELECT text FROM ai_messages WHERE conversation_id=$1 AND role='user' AND created_at <= $2 ORDER BY created_at DESC LIMIT 1", [m.conversation_id, m.created_at])).rows[0];
+      const comment = String(req.body.correction.comment || "").trim().slice(0, 2000);
+      if (comment.length < 3) return res.status(400).json({ error: "Say what was wrong or what the right answer is" });
+      correction = { messageId: m.id, question: q?.text || "", answer: m.text, queries: m.meta?.queries || [], comment };
+      convId = m.conversation_id;
+      history = [];
+    }
+    const userQuestion = correction ? correction.question : message;
     // Identity and data scope come from the server-side session, never from the request body
     const userRole = req.user!.role;
     const userName = req.user!.name;
@@ -317,7 +436,7 @@ router.post("/chat", async (req, res) => {
     const rolePrompt = (config.bot_prompts || {})[userRole] || "";
     const schema = await schemaText(allowed);
 
-    const system = `You are NIYTRI AI, the analyst built into NIYTRI CRM — used by an Indian financial-services firm with Retail Broking, Corporate Broking, Investment Banking (ECM), AIF, Institutional Equities and AMC (mutual fund) businesses.
+    let system = `You are NIYTRI AI, the analyst built into NIYTRI CRM — used by an Indian financial-services firm with Retail Broking, Corporate Broking, Investment Banking (ECM), AIF, Institutional Equities and AMC (mutual fund) businesses.
 You are helping ${userName} (${userRole}; user id ${userId}). Today is ${today}, ${time} IST.
 
 HOW YOU WORK
@@ -385,6 +504,18 @@ HOW TO ANSWER (when you have what you need)
   format: "inr" (rupees), "number" or "percent". Up to 3 series. Keep the table too when people need the exact rows.
 - Personal data may appear masked (e.g. XXXX) — show it as given.
 - Finish with one final line: FOLLOW-UPS: <question> | <question> | <question>  (three short, natural next questions for this user).`;
+    system += await lessonsFor(correction ? correction.question : message);   // approved lessons from user feedback
+    if (correction) {
+      message = `${correction.question}
+
+[The user marked your earlier answer to this question as WRONG.]
+Your earlier answer: ${correction.answer.slice(0, 2500)}
+Queries you used: ${correction.queries.slice(0, 4).map(q => String(q).replace(/\s+/g, " ").slice(0, 700)).join(" ; ") || "(none)"}
+What the user says is wrong / the right answer: ${correction.comment}
+
+Find the mistake (wrong table, wrong filter value, a join that multiplies rows, a missed record type …), query again, and give the corrected answer.
+Start with one short line saying what was wrong before, then the corrected answer.`;
+    }
 
     // Conversation so far (earlier answers carry the queries they used, so follow-ups stay grounded).
     // Earlier "let me fetch…" replies that never ran anything are dropped so they don't teach the model to stall.
@@ -404,7 +535,7 @@ HOW TO ANSWER (when you have what you need)
     const trace: any[] = [];
     let records = 0;
     let answer = "";
-    let nudges = 0;
+    let nudges = 0; let zeroChecked = false;
     for (let round = 1; round <= MAX_ROUNDS + 1; round++) {
       const final = round > MAX_ROUNDS;
       const reply = await agentTurn(config, apiKey, system, msgs, { final, require: nudges > 0 && !final }, callProvider);
@@ -421,11 +552,17 @@ HOW TO ANSWER (when you have what you need)
         answer = reply.text;
         break;
       }
-      const results = await runScoped(calls.map(c => c.sql), allowed, scope);
+      // checked before running: impossible filter values / row-multiplying joins come back as errors the model fixes
+      const guards = calls.map(c => guardSql(c.sql));
+      const runIdx = calls.map((_, i) => i).filter(i => !guards[i]);
+      const ran = runIdx.length ? await runScoped(runIdx.map(i => calls[i].sql), allowed, scope) : [];
+      const results = calls.map((c, i) => guards[i] ? ({ sql: c.sql, ok: false, error: guards[i]!, rows: [], rowCount: 0 } as any) : ran[runIdx.indexOf(i)]);
       results.forEach(r => { if (r.ok) { ranQueries.push(r.sql); records += r.rowCount || 0; } });
       trace.push({ round, queries: calls.map(c => c.sql), results: results.map(r => ({ ok: r.ok, rows: r.rowCount, error: r.error })) });
       msgs.push({ role: "assistant", content: reply.text || "", toolCalls: calls });
-      calls.forEach((c, i) => msgs.push({ role: "tool", id: c.id, content: renderResults([results[i]], masker.maskValue).replace(/^\[1\] /, "") }));
+      const allEmpty = !zeroChecked && results.every((r: any) => r.ok && !r.rowCount);
+      if (allEmpty) zeroChecked = true;
+      calls.forEach((c, i) => msgs.push({ role: "tool", id: c.id, content: renderResults([results[i]], masker.maskValue).replace(/^\[1\] /, "") + (allEmpty && i === calls.length - 1 ? ZERO_ROWS_HINT : "") }));
     }
 
     if (!answer) answer = "I couldn't put an answer together for that. Could you rephrase or narrow it down?";
@@ -456,19 +593,23 @@ HOW TO ANSWER (when you have what you need)
       [userName || "Unknown", message.slice(0, 100)]).catch(() => {});
 
     // Save to the user's conversation (new conversation on the first message, titled from the question)
+    let aiMessageId: string | null = null;
     try {
       if (!convId) {
-        const title = message.replace(/\s+/g, " ").slice(0, 80) + (message.length > 80 ? "…" : "");
+        const title = userQuestion.replace(/\s+/g, " ").slice(0, 80) + (userQuestion.length > 80 ? "…" : "");
         convId = (await query("INSERT INTO ai_conversations (user_id, title) VALUES ($1,$2) RETURNING id", [userId, title])).rows[0].id;
       }
       const meta = { queries: ranQueries.slice(0, 6), followUps, recordCount: ranQueries.length ? records : null, sourceLabel: ranQueries.length ? "Live CRM data" : "General answer (no CRM data used)" };
-      await query("INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1,'user',$2)", [convId, message]);
-      await query("INSERT INTO ai_messages (conversation_id, role, text, meta) VALUES ($1,'ai',$2,$3::jsonb)", [convId, response, JSON.stringify(meta)]);
+      if (!correction) await query("INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1,'user',$2)", [convId, message]);
+      aiMessageId = (await query("INSERT INTO ai_messages (conversation_id, role, text, meta) VALUES ($1,'ai',$2,$3::jsonb) RETURNING id",
+        [convId, response, JSON.stringify({ ...meta, corrected_from: correction?.messageId || undefined })])).rows[0].id;
       await query("UPDATE ai_conversations SET updated_at=NOW() WHERE id=$1", [convId]);
     } catch (e: any) { console.error("[AI] save conversation failed:", e.message); }
 
+    // correction: record the feedback and propose a lesson for an administrator (in the background — the user gets the answer now)
+    if (correction) proposeLesson({ correction, response, queries: ranQueries, user: req.user, convId, aiMessageId, config, apiKey }).catch(e => console.error("[AI] lesson:", e.message));
     res.json({
-      conversation_id: convId,
+      conversation_id: convId, message_id: aiMessageId, corrected: !!correction,
       response, followUps, configured: true, sqlUsed: ranQueries.length > 0,
       recordCount: ranQueries.length ? records : null,
       sourceLabel: ranQueries.length ? "Live CRM data" : "General answer (no CRM data used)",

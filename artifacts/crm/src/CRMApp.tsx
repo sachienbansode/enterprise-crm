@@ -13,6 +13,7 @@ import { QuickLog } from "./components/QuickLog";
 import CompanyMaster from "./components/ib/CompanyMaster";
 import IBDashboard from "./components/ib/IBDashboard";
 import DesksPage from "./components/desks/DesksPage";
+import AdminAILearning from "./components/AdminAILearning";
 import MandateWorkspace from "./components/ib/MandateWorkspace";
 import InvestorsPage from "./components/ib/InvestorsPage";
 import AdminFireflies from "./components/AdminFireflies";
@@ -71,7 +72,7 @@ type Vertical = "retail" | "corporate" | "ib" | "aif" | "ie" | "amc" | null;
 type Page = "dashboard" | "leads" | "deals" | "customers" | "documents" | "investors" | "clients" | "service" | "ai" | "calendar" | "about" | "callaudits" | "workspace"
   | "admin-users" | "admin-roles" | "admin-role-map"
   | "admin-sla" | "admin-verticals" | "admin-llm" | "admin-prompts" | "admin-m365"
-  | "admin-theme" | "admin-system" | "admin-audit" | "admin-ai-logs"
+  | "admin-theme" | "admin-system" | "admin-audit" | "admin-ai-logs" | "admin-ai-learning"
   | "admin-dropdown-config" | "admin-pipeline-stages" | "admin-pii-masking" | "admin-fireflies" | "admin-meetings" | "admin-recordings";
 type AuthMethod = "app" | "m365";
 
@@ -2402,6 +2403,7 @@ const ADMIN_MENU = [
     { id: "admin-llm",         label: "LLM Settings",         icon: Cpu },
     { id: "admin-prompts",     label: "AI Prompts & Access",   icon: Bot },
     { id: "admin-pii-masking", label: "PII Data Masking",      icon: Shield },
+    { id: "admin-ai-learning", label: "AI Learning",           icon: Sparkles },
   ]},
   { section: "Integrations", items: [
     { id: "admin-m365",    label: "M365 Integration",   icon: Globe },
@@ -2637,6 +2639,7 @@ function Header({ sidebarOpen, setSidebarOpen, onMobileMenu, activeV, activePage
     "admin-system":   "System Config",
     "admin-audit":             "Audit Log",
     "admin-ai-logs":           "AI Bot Logs",
+    "admin-ai-learning":       "AI Learning",
     "admin-ai":                "AI Settings",
     "admin-verticals":         "Verticals Config",
     "admin-dropdown-config":   "Dropdown Values",
@@ -8643,6 +8646,7 @@ export function CRMApp() {
       if (activePage === "admin-recordings") return <AdminRecordings t={t} />;
       if (activePage === "admin-audit")    return <AdminAuditLog t={t} />;
       if (activePage === "admin-ai-logs")  return <AdminAILogs t={t} />;
+      if (activePage === "admin-ai-learning") return <AdminAILearning />;
       if (activePage === "admin-theme")    return <AdminTheme t={t} isDark={darkMode} setIsDark={setDarkMode} />;
       if (activePage === "admin-system")   return <AdminSystem t={t} />;
     }
