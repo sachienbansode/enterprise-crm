@@ -257,9 +257,10 @@ async function callLLM(config: any, apiKey: string, system: string, messages: an
 const MAX_ROUNDS = 5;
 
 function splitFollowUps(text: string): { body: string; followUps: string[] } {
-  const m = text.match(/\n?\s*\**FOLLOW-?UPS?\**\s*:?\**\s*(.+)\s*$/i);
+  // "FOLLOW-UPS: a | b | c" on one line, or "FOLLOW-UPS:" followed by bullet / numbered lines
+  const m = text.match(/\n?\s*[#*_]*\s*FOLLOW-?UPS?\s*[*_]*\s*:?\s*[*_]*\s*([\s\S]+)$/i);
   if (!m) return { body: text.trim(), followUps: [] };
-  const followUps = m[1].split("|").map(x => x.replace(/^[\s\-*•\d.)]+|[\s*]+$/g, "").trim()).filter(x => x.length > 1).slice(0, 3);
+  const followUps = m[1].split(/\||\n/).map(x => x.replace(/^[\s\-*•\d.)]+|[\s*]+$/g, "").trim()).filter(x => x.length > 1).slice(0, 3);
   return { body: text.slice(0, m.index).trim(), followUps };
 }
 
