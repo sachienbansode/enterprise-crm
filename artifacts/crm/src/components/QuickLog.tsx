@@ -177,7 +177,7 @@ export function QuickLog({ open, onClose, onSaved, defaults, currentUser }: {
 
           {parsed && (
             <div className="space-y-3 rounded-xl border border-violet-300/50 dark:border-violet-800/60 p-3">
-              {!parsed.ai && <div className="text-[11px] text-amber-600 dark:text-amber-400">AI Assistant isn't configured, so this was organised with simple rules — please check it.</div>}
+              {!parsed.ai && <div className="text-[11px] text-amber-600 dark:text-amber-400">NIYTRI Intelligence isn't configured, so this was organised with simple rules — please check it.</div>}
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Title</label>
                 <input value={title} onChange={e => setTitle(e.target.value)} className={inputCls} />

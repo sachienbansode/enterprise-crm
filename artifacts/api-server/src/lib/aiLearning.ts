@@ -2,7 +2,7 @@ import { query } from "./db";
 import { VERTICALS } from "./aiAgent";
 import { BUSINESS_LINES } from "./businessLines";
 
-// NIYTRI AI learning loop
+// NIYTRI Intelligence learning loop
 //  • Guard: model-written SQL is checked BEFORE it runs — values that don't exist and row-multiplying joins are refused with a precise
 //    message, so the model corrects itself in the same answer (code, not prompt).
 //  • Feedback: 👍 / 👎 on every answer (ai_feedback). 👎 + comment re-runs the question with the user's correction.

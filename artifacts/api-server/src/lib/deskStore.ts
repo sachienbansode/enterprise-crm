@@ -21,6 +21,21 @@ const DERIVED: Record<string, [string, string][]> = {
 };
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 
+/** Amount text → ₹ crore: "₹51 Cr deal" → 51, "75 L" → 0.75, "500000000" (rupees) → 50, "₹2.5 crore" → 2.5. */
+export function toCrore(v: any): number | null {
+  if (v == null || v === "") return null;
+  if (typeof v === "number") return isFinite(v) ? (v >= 100000 ? v / 1e7 : v) : null;
+  const t = String(v).replace(/,/g, "");
+  const m = t.match(/([0-9]+(?:\.[0-9]+)?)\s*(crores?|cr\b|lakhs?|lacs?|l\b|mn|million|k\b)?/i);
+  if (!m) return null;
+  const n = parseFloat(m[1]); const u = (m[2] || "").toLowerCase();
+  if (u.startsWith("cr")) return n;
+  if (u.startsWith("l")) return n / 100;
+  if (u === "mn" || u === "million") return n / 10;
+  if (u === "k") return n / 10000;
+  return n >= 100000 ? n / 1e7 : n;          // a bare large number is rupees; a small one is already crore
+}
+
 /** Desk fields that live in the desk table (not in leads, not child tables). The value field is kept here as a number too. */
 export const tableFields = (line: BusinessLine): LineField[] =>
   line.fields.filter(f => !["company", "user", "lenders", "tranches"].includes(f.kind) && (!f.core || f.core === "value"));
@@ -65,6 +80,31 @@ export async function ensureDeskTables() {
   await query("CREATE INDEX IF NOT EXISTS ix_ib_disbursements_lead ON ib_disbursements (lead_id, disbursed_on)");
   await migrateFromDetails();
   await titleCaseStoredValues();
+  await backfillAmounts();
+}
+
+/** Records from before the desks kept size / fee only in leads (value_estimate text, expected_fee ₹): fill the desk's own columns once. */
+async function backfillAmounts() {
+  for (const line of BUSINESS_LINES) {
+    const t = DESK_TABLE[line.id]; const vf = line.fields.find(f => f.core === "value");
+    if (!t || !vf || !IDENT.test(vf.k)) continue;
+    const rows = (await query(`SELECT l.id, l.value_estimate, l.expected_fee, x.* FROM leads l JOIN ${t} x ON x.lead_id = l.id
+                               WHERE l.business_line = $1 AND (x.${vf.k} IS NULL AND l.value_estimate IS NOT NULL)`, [line.id])).rows;
+    for (const r of rows) {
+      const size = toCrore(r.value_estimate);
+      if (size == null) continue;
+      const sets = [`${vf.k} = $2`]; const p: any[] = [r.id, Math.round(size * 10000) / 10000];
+      const fee = r.expected_fee != null ? Number(r.expected_fee) / 1e7 : null;     // expected_fee is in rupees
+      if (line.id === "ib_ecm" && fee != null && r.est_fee_cr == null) {
+        p.push(Math.round(fee * 10000) / 10000); sets.push(`est_fee_cr = $${p.length}`);
+        if (r.retained_fee_cr == null) sets.push(`retained_fee_cr = $${p.length}`);
+        if (r.fee_pct == null && size > 0) { p.push(Math.round(fee / size * 10000) / 100); sets.push(`fee_pct = $${p.length}`); }
+      } else if (fee != null && size > 0 && line.fields.some(f => f.k === "fee_pct") && r.fee_pct == null && line.id !== "ib_debt") {
+        p.push(Math.round(fee / size * 10000) / 100); sets.push(`fee_pct = $${p.length}`);
+      }
+      await query(`UPDATE ${t} SET ${sets.join(", ")}, updated_at = now() WHERE lead_id = $1`, p);
+    }
+  }
 }
 
 /** Dropdown values, lender statuses and reasons are shown in Title Case — bring values saved earlier in line (case-insensitive match only). */

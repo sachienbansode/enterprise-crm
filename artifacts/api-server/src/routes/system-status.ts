@@ -75,10 +75,10 @@ async function build(req: any) {
   // ── AI ──
   let aiErr = "";
   const ai = (await query("SELECT * FROM ai_config LIMIT 1").catch((e: any) => { aiErr = e.message; return { rows: [] as any[] }; })).rows[0];
-  if (aiErr) platform.push({ label: "NIYTRI AI Assistant", value: "Could not read AI settings", status: "Error", detail: aiErr });
-  else if (!ai) platform.push({ label: "NIYTRI AI Assistant", value: "No AI configuration", status: "Not configured" });
+  if (aiErr) platform.push({ label: "NIYTRI Intelligence Assistant", value: "Could not read AI settings", status: "Error", detail: aiErr });
+  else if (!ai) platform.push({ label: "NIYTRI Intelligence Assistant", value: "No AI configuration", status: "Not configured" });
   else platform.push({
-    label: "NIYTRI AI Assistant",
+    label: "NIYTRI Intelligence Assistant",
     value: `${ai.provider} / ${ai.model}${ai.fallback_enabled && ai.fallback_api_key ? ` · fallback ${ai.fallback_provider} / ${ai.fallback_model}` : ""}`,
     status: !ai.enabled ? "Disabled" : ai.api_key ? "Active" : "Not configured",
     detail: ai.enabled && !ai.api_key ? "Enabled but no API key saved" : undefined,

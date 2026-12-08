@@ -82,7 +82,7 @@ export default function CallAuditsPage({ t }: { t: any; isDark?: boolean }) {
           <div className="m-4 mb-0 rounded-xl bg-sky-500/10 text-sky-900 dark:text-sky-100 text-[13px] p-3 space-y-1">
             <div><b>1. Upload</b> call recordings from the telephone / dialer system (date, time and number are read from file names like 20261114_103522_9876543210.mp3).</div>
             <div><b>2. Sample</b> — tick "Add to the audit sample" while uploading, or upload everything and use <b>Pick sample</b> for a random or risk-based pick.</div>
-            <div><b>3. Audit</b> — listen (speed 1×–2×, ±10 s), optionally transcribe and run the AI pre-check, then answer each checklist point Yes / No / N.A. A "No" on a critical point (★) makes the call Non-compliant.</div>
+            <div><b>3. Audit</b> — listen (speed 1×–2×, ±10 s), optionally transcribe and run the NI pre-check, then answer each checklist point Yes / No / N.A. A "No" on a critical point (★) makes the call Non-compliant.</div>
             <div><b>4. Result</b> — <b>Passed</b>, or <b>Issues identified</b> (automatic when any point is "No"). Issues need an issue category and comments, and raise a Service Request (category Call Audit) for the action owner automatically, with the audit reference. The audit shows "Action open" until its SRs are resolved.</div>
             <div><b>Call ID</b> — every audit names the call it covers (the telephone system's Call ID; one audit per Call ID), plus agent / extension, line, investor, folio, ARN and transaction reference in Call details.</div>
             <div><b>6. Close</b> — once all SRs are resolved the audit shows "Ready to close"; the auditor closes it with closure remarks. Closed audits can't be changed.</div>
@@ -470,7 +470,7 @@ function AuditPanel({ t, meta, row, onClose, onSaved, onDeleted }: { t: any; met
       const d = await api(`/${r.id}/ai-check`, "POST"); setFull((x: any) => ({ ...x, ai_check: d }));
       // fill only unanswered points with the AI's suggestion — the auditor confirms
       setCk(x => { const n = { ...x }; for (const [k, v] of Object.entries<any>(d.points || {})) if (!n[k]?.v && ["yes", "no", "na"].includes(v.v)) n[k] = { v: v.v, note: n[k]?.note || "" }; return n; });
-      appToast("AI suggestions filled in the unanswered points — check each one", "info");
+      appToast("NI suggestions filled in the unanswered points — check each one", "info");
     } catch (e: any) { appToast(e.message, "error"); } finally { setBusy(""); }
   };
   const del = async () => {
@@ -493,15 +493,15 @@ function AuditPanel({ t, meta, row, onClose, onSaved, onDeleted }: { t: any; met
             <button onClick={transcribe} disabled={!!busy || !r.has_audio} className="text-xs px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 flex items-center gap-1.5 disabled:opacity-50">
               {busy === "tr" ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />} {full?.transcript ? "Transcribe again" : "Transcribe"}</button>
             <button onClick={aiCheck} disabled={!!busy || !full?.transcript} title={full?.transcript ? "" : "Transcribe first"} className="text-xs px-3 py-1.5 rounded-lg border border-violet-300 dark:border-violet-700 text-violet-700 dark:text-violet-300 flex items-center gap-1.5 disabled:opacity-50">
-              {busy === "ai" ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} AI pre-check</button>
+              {busy === "ai" ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} NI pre-check</button>
           </div>
-          {ai?.summary && <div className="rounded-lg bg-violet-500/10 text-violet-900 dark:text-violet-100 text-[12px] p-2.5"><b>AI pre-check:</b> {ai.summary}{ai.suggested_outcome && <> · suggests <b>{ai.suggested_outcome}</b></>}</div>}
+          {ai?.summary && <div className="rounded-lg bg-violet-500/10 text-violet-900 dark:text-violet-100 text-[12px] p-2.5"><b>NI pre-check:</b> {ai.summary}{ai.suggested_outcome && <> · suggests <b>{ai.suggested_outcome}</b></>}</div>}
           {full?.transcript ? (
             <div>
               <div className="text-[11px] text-gray-500 mb-1">Transcript {full.transcript_source && `· ${full.transcript_source}`}</div>
               <div className="text-[12px] whitespace-pre-wrap text-gray-800 dark:text-gray-200 rounded-lg border border-gray-200 dark:border-gray-800 p-2.5 max-h-72 overflow-y-auto">{full.transcript}</div>
             </div>
-          ) : <div className="text-[11px] text-gray-500">Transcription is optional — it uses the meeting-transcription setup and the AI pre-check needs it. The auditor's answers are what count.</div>}
+          ) : <div className="text-[11px] text-gray-500">Transcription is optional — it uses the meeting-transcription setup and the NI pre-check needs it. The auditor's answers are what count.</div>}
           {r.audited_at && (
             <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-3 text-[13px] space-y-1.5">
               <div className="text-xs font-semibold text-gray-700 dark:text-gray-200">Audit outcome</div>
@@ -620,7 +620,7 @@ function AuditPanel({ t, meta, row, onClose, onSaved, onDeleted }: { t: any; met
                           ))}
                         </div>
                       </div>
-                      {sug?.why && <div className="text-[11px] text-violet-600 dark:text-violet-300 mt-0.5">AI: {sug.v?.toUpperCase()} — {sug.why}</div>}
+                      {sug?.why && <div className="text-[11px] text-violet-600 dark:text-violet-300 mt-0.5">NI: {sug.v?.toUpperCase()} — {sug.why}</div>}
                       {v === "no" && <input value={ck[c.id]?.note || ""} onChange={e => setCk(x => ({ ...x, [c.id]: { ...x[c.id], note: e.target.value } }))} placeholder="What happened (time in the call, words used)…" className={`${inputCls} mt-1.5 text-xs py-1.5`} />}
                     </div>
                   );

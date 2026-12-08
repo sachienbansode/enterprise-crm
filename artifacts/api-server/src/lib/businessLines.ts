@@ -1,6 +1,6 @@
 // Business lines ("desks") inside a vertical — each with its own stages, fields, views and rules (Ashika BRD, Part A M03/M04 and Part E).
 // Records are ordinary opportunities (leads table, business_line = desk id, desk fields in leads.details), so My Workspace,
-// NIYTRI AI, tasks, documents, search and audit work for them unchanged.
+// NIYTRI Intelligence, tasks, documents, search and audit work for them unchanged.
 //
 // Field kinds: text, textarea, select, multi, money (₹ crore), pct, number, date, yesno, url, phone, email, user (team member),
 //              company (account link), lenders (lender list with status), tranches (disbursement tranches).

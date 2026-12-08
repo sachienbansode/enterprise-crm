@@ -1970,21 +1970,21 @@ const USERS = [
 
 // Vertical-specific roles with access matrix
 const VERTICAL_ROLES = [
-  { role: "Super Admin", vertical: "All", access: ["All Modules", "Admin Config", "AI Config", "User Mgmt", "SLA Config", "System Config"], desc: "Full access to all verticals, admin, and configuration" },
-  { role: "AIF Admin", vertical: "AIF", access: ["AIF Dashboard", "AIF Leads", "AIF Deals", "AIF Clients", "AIF Documents", "AIF Service Requests", "AI Assistant"], desc: "Full admin access restricted to AIF vertical" },
-  { role: "Retail Admin", vertical: "Retail Broking", access: ["RB Dashboard", "RB Leads", "RB Deals", "RB Clients", "RB Documents", "RB Service Requests", "AI Assistant"], desc: "Full admin access restricted to Retail Broking vertical" },
-  { role: "Corporate Admin", vertical: "Corporate Broking", access: ["CB Dashboard", "CB Leads", "CB Deals", "CB Clients", "CB Documents", "CB Service Requests", "AI Assistant"], desc: "Full admin access restricted to Corporate Broking" },
-  { role: "IB Admin", vertical: "Investment Banking", access: ["IB Dashboard", "IB Leads", "IB Deals", "IB Clients", "IB Documents", "IB Service Requests", "AI Assistant"], desc: "Full admin access restricted to Investment Banking" },
-  { role: "IE Admin", vertical: "Institutional Equities", access: ["IE Dashboard", "IE Leads", "IE Deals", "IE Clients", "IE Documents", "IE Service Requests", "AI Assistant"], desc: "Full admin access restricted to Institutional Equities" },
+  { role: "Super Admin", vertical: "All", access: ["All Modules", "Admin Config", "NI Config", "User Mgmt", "SLA Config", "System Config"], desc: "Full access to all verticals, admin, and configuration" },
+  { role: "AIF Admin", vertical: "AIF", access: ["AIF Dashboard", "AIF Leads", "AIF Deals", "AIF Clients", "AIF Documents", "AIF Service Requests", "NIYTRI Intelligence"], desc: "Full admin access restricted to AIF vertical" },
+  { role: "Retail Admin", vertical: "Retail Broking", access: ["RB Dashboard", "RB Leads", "RB Deals", "RB Clients", "RB Documents", "RB Service Requests", "NIYTRI Intelligence"], desc: "Full admin access restricted to Retail Broking vertical" },
+  { role: "Corporate Admin", vertical: "Corporate Broking", access: ["CB Dashboard", "CB Leads", "CB Deals", "CB Clients", "CB Documents", "CB Service Requests", "NIYTRI Intelligence"], desc: "Full admin access restricted to Corporate Broking" },
+  { role: "IB Admin", vertical: "Investment Banking", access: ["IB Dashboard", "IB Leads", "IB Deals", "IB Clients", "IB Documents", "IB Service Requests", "NIYTRI Intelligence"], desc: "Full admin access restricted to Investment Banking" },
+  { role: "IE Admin", vertical: "Institutional Equities", access: ["IE Dashboard", "IE Leads", "IE Deals", "IE Clients", "IE Documents", "IE Service Requests", "NIYTRI Intelligence"], desc: "Full admin access restricted to Institutional Equities" },
   { role: "Business Head", vertical: "Assigned", access: ["Dashboards (assigned)", "Pipeline View", "Client View", "Deal View"], desc: "Read-only overview of assigned verticals" },
   { role: "Senior RM", vertical: "Assigned", access: ["Leads", "Deals", "Clients", "Documents", "Service Requests"], desc: "Full RM access for assigned vertical" },
   { role: "Junior RM", vertical: "Assigned", access: ["Leads (own)", "Clients (own)", "Service Requests (own)"], desc: "Limited RM access to own records" },
   { role: "Compliance Officer", vertical: "All", access: ["Audit Logs", "Client KYC", "Compliance SRs", "Documents"], desc: "Read-only compliance view across all verticals" },
-  { role: "AMC Admin", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Documents", "AMC Service Requests", "Call Audits", "AI Assistant"], desc: "Full admin within the AMC vertical, including call audits" },
-  { role: "AMC Sales Head", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Documents", "AMC Service Requests", "AI Assistant"], desc: "AMC sales pipeline and reports" },
+  { role: "AMC Admin", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Documents", "AMC Service Requests", "Call Audits", "NIYTRI Intelligence"], desc: "Full admin within the AMC vertical, including call audits" },
+  { role: "AMC Sales Head", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Documents", "AMC Service Requests", "NIYTRI Intelligence"], desc: "AMC sales pipeline and reports" },
   { role: "AMC RM", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Service Requests"], desc: "AMC relationship manager" },
   { role: "AMC Investor Service", vertical: "AMC", access: ["AMC Clients", "AMC Service Requests"], desc: "AMC investor service desk" },
-  { role: "AMC-CRO", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Documents", "AMC Service Requests", "Call Audits", "AI Assistant"], desc: "AMC Chief Risk Officer — full access to the AMC vertical, including Call Audits" },
+  { role: "AMC-CRO", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Documents", "AMC Service Requests", "Call Audits", "NIYTRI Intelligence"], desc: "AMC Chief Risk Officer — full access to the AMC vertical, including Call Audits" },
   { role: "AMC CRO", vertical: "AMC", access: ["Call Audits", "AMC Dashboard", "AMC Clients", "AMC Service Requests"], desc: "AMC Chief Risk Officer — call audits; view-only elsewhere" },
   { role: "AMC Risk Analyst", vertical: "AMC", access: ["Call Audits", "AMC Dashboard", "AMC Clients", "AMC Service Requests"], desc: "CRO team — call audits; view-only elsewhere" },
   { role: "AMC Compliance Officer", vertical: "AMC", access: ["Call Audits", "AMC Dashboard", "AMC Clients", "AMC Service Requests", "Documents"], desc: "AMC compliance — view-only, plus call audits" },
@@ -2399,11 +2399,11 @@ const ADMIN_MENU = [
     { id: "admin-dropdown-config",  label: "Dropdown Values",     icon: Tag },
     { id: "admin-pipeline-stages",  label: "Pipeline Stages",     icon: TrendingUp },
   ]},
-  { section: "AI Settings", items: [
+  { section: "NI Settings", items: [
     { id: "admin-llm",         label: "LLM Settings",         icon: Cpu },
-    { id: "admin-prompts",     label: "AI Prompts & Access",   icon: Bot },
+    { id: "admin-prompts",     label: "NI Prompts & Access",   icon: Bot },
     { id: "admin-pii-masking", label: "PII Data Masking",      icon: Shield },
-    { id: "admin-ai-learning", label: "AI Learning",           icon: Sparkles },
+    { id: "admin-ai-learning", label: "NI Learning",           icon: Sparkles },
   ]},
   { section: "Integrations", items: [
     { id: "admin-m365",    label: "M365 Integration",   icon: Globe },
@@ -2413,7 +2413,7 @@ const ADMIN_MENU = [
   ]},
   { section: "Logs & Audit", items: [
     { id: "admin-audit",    label: "Audit Log",           icon: ClipboardList },
-    { id: "admin-ai-logs",  label: "AI Bot Logs",          icon: Bot },
+    { id: "admin-ai-logs",  label: "NI Logs",          icon: Bot },
   ]},
   { section: "System", items: [
     { id: "admin-theme",   label: "Theme & Display",    icon: Sun },
@@ -2481,8 +2481,8 @@ function Sidebar({ open, onClose, activeV, setActiveV, activePage, setPage, isDa
               <button title="Service Requests" onClick={() => nav(null, "service")} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "service" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
                 <MessageSquare className="w-4 h-4 flex-shrink-0" />{open && <span>Service Requests</span>}
               </button>
-              <button title="NIYTRI AI" onClick={() => { setIsAdmin(false); nav(null, "ai"); }} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "ai" && !isAdmin ? "bg-violet-600 text-white" : sItem}`}>
-                <Sparkles className="w-4 h-4 flex-shrink-0" />{open && <><span className="flex-1 text-left">NIYTRI AI</span><span className="text-[9px] bg-violet-500/30 text-violet-300 px-1.5 py-0.5 rounded-full font-bold">AI</span></>}
+              <button title="NIYTRI Intelligence" onClick={() => { setIsAdmin(false); nav(null, "ai"); }} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "ai" && !isAdmin ? "bg-violet-600 text-white" : sItem}`}>
+                <Sparkles className="w-4 h-4 flex-shrink-0" />{open && <><span className="flex-1 text-left">NIYTRI Intelligence</span><span className="text-[9px] bg-violet-500/30 text-violet-300 px-1.5 py-0.5 rounded-full font-bold">NI</span></>}
               </button>
               <button title="My Calendar" onClick={() => { setIsAdmin(false); nav(null, "calendar"); }} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "calendar" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
                 <Calendar className="w-4 h-4 flex-shrink-0" />{open && <span>My Calendar</span>}
@@ -2605,7 +2605,7 @@ function HeaderMoreMenu({ isDark, t, onQuickLog, onAI, onTheme, onPII, piiCount,
       {open && (
         <div className={`absolute right-0 top-full mt-1.5 w-60 rounded-xl border shadow-2xl z-[80] p-1.5 ${isDark ? "bg-gray-900 border-gray-700" : "bg-white border-slate-200"} animate-in fade-in zoom-in-95 duration-150`}>
           <button onClick={pick(onQuickLog)} className={item}><Mic className="w-4 h-4 text-violet-500" /> Quick Log</button>
-          <button onClick={pick(onAI)} className={item}><Sparkles className="w-4 h-4 text-violet-500" /> NIYTRI AI</button>
+          <button onClick={pick(onAI)} className={item}><Sparkles className="w-4 h-4 text-violet-500" /> NIYTRI Intelligence</button>
           <button onClick={pick(onPII)} className={item}><KeyRound className="w-4 h-4 text-amber-500" /> Access Requests{piiCount > 0 && <span className="ml-auto text-[11px] font-bold text-amber-500">{piiCount}</span>}</button>
           <button onClick={pick(onTheme)} className={item}>{isDark ? <Sun className="w-4 h-4 text-yellow-400" /> : <Moon className="w-4 h-4" />} {isDark ? "Light Mode" : "Dark Mode"}</button>
           <div className="lg:hidden px-3 pt-2 pb-1">
@@ -2630,7 +2630,7 @@ function Header({ sidebarOpen, setSidebarOpen, onMobileMenu, activeV, activePage
     "admin-role-map": "Role Mapping",
     "admin-sla":      "SLA / TAT Config",
     "admin-llm":      "LLM Settings",
-    "admin-prompts":  "AI Prompts & Access",
+    "admin-prompts":  "NI Prompts & Access",
     "admin-m365":     "M365 Integration",
     "admin-fireflies": "Fireflies (add-on)",
     "admin-meetings": "Meeting Recording",
@@ -2638,9 +2638,9 @@ function Header({ sidebarOpen, setSidebarOpen, onMobileMenu, activeV, activePage
     "admin-theme":    "Theme & Display",
     "admin-system":   "System Config",
     "admin-audit":             "Audit Log",
-    "admin-ai-logs":           "AI Bot Logs",
-    "admin-ai-learning":       "AI Learning",
-    "admin-ai":                "AI Settings",
+    "admin-ai-logs":           "NI Logs",
+    "admin-ai-learning":       "NI Learning",
+    "admin-ai":                "NI Settings",
     "admin-verticals":         "Verticals Config",
     "admin-dropdown-config":   "Dropdown Values",
     "admin-pipeline-stages":   "Pipeline Stages",
@@ -2649,7 +2649,7 @@ function Header({ sidebarOpen, setSidebarOpen, onMobileMenu, activeV, activePage
   };
   const pageLabel = (activeV === "ib" && IB_LABELS[activePage]) || (activeV ? SUBMENU.find(s => s.id === activePage)?.label : null)
     || ADMIN_PAGE_LABELS[activePage] || SUBMENU.find(s => s.id === activePage)?.label
-    || (activePage === "ai" ? "NIYTRI AI" : activePage.replace("admin-", "").replace(/-/g, " "));
+    || (activePage === "ai" ? "NIYTRI Intelligence" : activePage.replace("admin-", "").replace(/-/g, " "));
   return (
     <header className={`m-header h-14 ${t.bgHeader} border-b ${t.border} flex items-center px-4 gap-2.5 sm:gap-3 flex-shrink-0 relative z-30 transition-[margin] duration-300 ease-out`}>
       {/* Desktop sidebar toggle */}
@@ -2710,7 +2710,7 @@ function Header({ sidebarOpen, setSidebarOpen, onMobileMenu, activeV, activePage
             <Mic className="w-4 h-4" />
           </button>
         </Tip>
-        <Tip label="NIYTRI AI Assistant">
+        <Tip label="NIYTRI Intelligence Assistant">
           <button onClick={onNavAI} className={`p-2 rounded-lg ${activePage === "ai" ? "bg-violet-600 text-white" : isDark ? "bg-gray-800 text-violet-400 hover:bg-gray-700" : "bg-slate-100 text-violet-600 hover:bg-slate-200"} transition-colors`}>
             <Sparkles className="w-4 h-4" />
           </button>
@@ -4830,7 +4830,7 @@ function AdminUserRoles({ t }: { t: ReturnType<typeof useTheme> }) {
     pages.push({ key: "OverallDashboard", label: "Overall Dashboard", group: "Global" });
     pages.push({ key: "ClientRegistry", label: "Client Registry", group: "Global" });
     pages.push({ key: "ServiceRequests", label: "Service Requests", group: "Global" });
-    pages.push({ key: "AIAssistant", label: "AI Assistant", group: "Global" });
+    pages.push({ key: "AIAssistant", label: "NIYTRI Intelligence", group: "Global" });
     SUBMENU.forEach(s => pages.push({ key: `Vertical_${s.id}`, label: s.label, group: "Vertical Pages" }));
     ADMIN_MENU.forEach(sec => sec.items.forEach(a => pages.push({ key: a.id.replace(/-/g, "_"), label: a.label, group: `Admin: ${sec.section}` })));
     return pages;
@@ -5219,13 +5219,13 @@ function AdminLLMSettings({ t, isDark }: { t: ReturnType<typeof useTheme>; isDar
         <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-purple-700 flex items-center justify-center"><Cpu className="w-5 h-5 text-white" /></div>
         <div>
           <h2 className={`text-lg font-bold ${t.text}`}>LLM Settings</h2>
-          <p className={`text-xs ${t.textMuted}`}>Configure the language model provider and credentials for the NIYTRI AI Bot.</p>
+          <p className={`text-xs ${t.textMuted}`}>Configure the language model provider and credentials for the NIYTRI Intelligence Bot.</p>
         </div>
       </div>
 
       <div className={`${t.bgCard} border ${t.border} rounded-xl p-4 flex items-center justify-between`}>
         <div>
-          <div className={`text-sm font-semibold ${t.text}`}>Enable AI Assistant</div>
+          <div className={`text-sm font-semibold ${t.text}`}>Enable NIYTRI Intelligence</div>
           <div className={`text-xs ${t.textMuted}`}>When disabled, users see an "unavailable" message. When enabled, all users (per their role access) can use the chatbot.</div>
         </div>
         <button onClick={() => setEnabled(!enabled)} className={`relative w-12 h-6 rounded-full transition-colors ${enabled ? "bg-violet-600" : isDark ? "bg-gray-700" : "bg-gray-300"}`}>
@@ -5383,7 +5383,7 @@ const ALL_DB_TABLES = [
   { id: "audit_logs", label: "Audit Logs", desc: "User action history (read-only)" },
 ];
 
-const DEFAULT_PROMPT = `You are NIYTRI CRM AI Assistant — an intelligent financial services assistant for NIYTRI Financial Services.
+const DEFAULT_PROMPT = `You are NIYTRI Intelligence — an intelligent financial services assistant for NIYTRI Financial Services.
 
 Guidelines:
 - Answer ONLY based on the CRM data context provided to you
@@ -5441,7 +5441,7 @@ function AdminAIPrompts({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark:
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center"><Bot className="w-5 h-5 text-white" /></div>
         <div>
-          <h2 className={`text-lg font-bold ${t.text}`}>AI Prompts & Data Access</h2>
+          <h2 className={`text-lg font-bold ${t.text}`}>NI Prompts & Data Access</h2>
           <p className={`text-xs ${t.textMuted}`}>Control what data the bot can access and how it responds to users.</p>
         </div>
       </div>
@@ -5460,7 +5460,7 @@ function AdminAIPrompts({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark:
       {/* Table access */}
       <div className={`${t.bgCard} border ${t.border} rounded-xl p-4 space-y-3`}>
         <div className={`text-sm font-semibold ${t.text} flex items-center gap-2`}><Database className="w-4 h-4 text-blue-400" /> Database Table Access</div>
-        <p className={`text-xs ${t.textMuted}`}>Select which database tables the AI bot is allowed to query. Enabled tables provide data context in bot responses.</p>
+        <p className={`text-xs ${t.textMuted}`}>Select which database tables NIYTRI Intelligence is allowed to query. Enabled tables provide data context in bot responses.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {ALL_DB_TABLES.map(tbl => {
             const enabled = tableAccess.includes(tbl.id);
@@ -5539,7 +5539,7 @@ function entityColor(entity: string) {
 const ENTITY_LABELS: Record<string, string> = {
   client: "Client", lead: "Lead", deal: "Deal",
   service_request: "SR", user: "User",
-  ai_config: "AI Config", ai_chat: "AI Chat",
+  ai_config: "NI Config", ai_chat: "NI Chat",
   document: "Document",
 };
 
@@ -5936,8 +5936,8 @@ function AdminAILogs({ t }: { t: ReturnType<typeof useTheme> }) {
           <Bot className="w-5 h-5 text-white" />
         </div>
         <div>
-          <h2 className={`text-lg font-bold ${t.text}`}>AI Bot Logs</h2>
-          <p className={`text-xs ${t.textMuted}`}>Every question asked to the AI assistant — {total.toLocaleString()} total queries</p>
+          <h2 className={`text-lg font-bold ${t.text}`}>NI Logs</h2>
+          <p className={`text-xs ${t.textMuted}`}>Every question asked to NIYTRI Intelligence — {total.toLocaleString()} total queries</p>
         </div>
         <button onClick={load} className={`ml-auto p-2 rounded-lg ${t.bgCard2} hover:opacity-80`}><RefreshCw className={`w-4 h-4 ${t.textMuted}`} /></button>
       </div>
@@ -5952,7 +5952,7 @@ function AdminAILogs({ t }: { t: ReturnType<typeof useTheme> }) {
       {loading ? (
         <div className="flex items-center justify-center h-32"><Loader2 className="w-6 h-6 animate-spin text-violet-400" /></div>
       ) : rows.length === 0 ? (
-        <div className={`text-center py-12 ${t.textMuted} text-sm`}>No AI bot interactions logged yet.</div>
+        <div className={`text-center py-12 ${t.textMuted} text-sm`}>No NIYTRI Intelligence chats logged yet.</div>
       ) : (<>
         <MList>
           {rows.map(row => (
@@ -6005,7 +6005,7 @@ function AdminAILogs({ t }: { t: ReturnType<typeof useTheme> }) {
         <div className="fixed inset-0 animate-in fade-in duration-200 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setSelected(null)}>
           <div className={`${t.bgCard} border ${t.border} rounded-2xl p-5 max-w-2xl w-full space-y-3 max-h-[85vh] overflow-y-auto`} onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <span className={`font-semibold ${t.text}`}>AI Chat Detail</span>
+              <span className={`font-semibold ${t.text}`}>NI Chat Detail</span>
               <button onClick={() => setSelected(null)}><X className={`w-4 h-4 ${t.textMuted}`} /></button>
             </div>
             <div className={`text-xs ${t.textMuted} flex flex-wrap gap-3`}>
@@ -6900,7 +6900,7 @@ function AdminVerticals({ t, onReload }: { t: ReturnType<typeof useTheme>; onRel
         </table>
       </div>
 
-      {/* Visibility — hide whole verticals or individual modules; enforced on the server for every page, report, export and AI answer */}
+      {/* Visibility — hide whole verticals or individual modules; enforced on the server for every page, report, export and NI answer */}
       <div className={`${t.bgCard} border ${t.border} rounded-xl p-4 space-y-3`}>
         <div className="flex items-center gap-2">
           <Eye className={`w-4 h-4 ${t.textMuted}`} />
@@ -6909,7 +6909,7 @@ function AdminVerticals({ t, onReload }: { t: ReturnType<typeof useTheme>; onRel
         </div>
         <p className={`text-xs ${t.textMuted}`}>
           Hide a whole vertical, or just some of its modules. Hidden items disappear from menus, dashboards, analytics, lists,
-          exports and AI answers for everyone. No data is deleted — switch it back on at any time.
+          exports and NI answers for everyone. No data is deleted — switch it back on at any time.
         </p>
         <div className="space-y-2">
           {[...rows].sort((a, b) => a.display_order - b.display_order).map(row => {
@@ -6948,7 +6948,7 @@ function AdminVerticals({ t, onReload }: { t: ReturnType<typeof useTheme>; onRel
         <div>• Vertical IDs (retail, corporate, ib, aif, ie, amc) are system identifiers and cannot be changed.</div>
         <div>• Full names and short names can be freely renamed to match your business terminology.</div>
         <div>• Display order controls the sequence in navigation and dashboards (1 = first).</div>
-        <div>• Hiding a vertical or module (Visibility, above) removes it from every page, report, export and AI answer; data is kept.</div>
+        <div>• Hiding a vertical or module (Visibility, above) removes it from every page, report, export and NI answer; data is kept.</div>
       </div>
     </div>
   );
@@ -7163,7 +7163,7 @@ function AIModule({ t, loggedUser, isDark }: { t: ReturnType<typeof useTheme>; l
               <Bot className="w-4 h-4 text-white" />
             </div>
             <div>
-              <div className={`text-xs font-bold ${t.text}`}>NIYTRI AI</div>
+              <div className={`text-xs font-bold ${t.text}`}>NIYTRI Intelligence</div>
               <div className={`text-[10px] ${t.textMuted}`}>Role-Aware Assistant</div>
             </div>
           </div>
@@ -7196,7 +7196,7 @@ function AIModule({ t, loggedUser, isDark }: { t: ReturnType<typeof useTheme>; l
             <Sparkles className="w-4 h-4 text-white" />
           </div>
           <div>
-            <div className={`text-sm font-bold ${t.text}`}>NIYTRI AI Assistant</div>
+            <div className={`text-sm font-bold ${t.text}`}>NIYTRI Intelligence Assistant</div>
             <div className={`text-[10px] ${t.textMuted}`}>Powered by your configured LLM · Role: {userRole} · Data access: {loggedUser?.vertical}</div>
           </div>
           <div className={`ml-auto flex items-center gap-1.5 text-[10px] px-2.5 py-1 rounded-full ${configured ? "bg-emerald-900/40 text-emerald-400" : "bg-yellow-900/40 text-yellow-400"}`}>
@@ -7213,7 +7213,7 @@ function AIModule({ t, loggedUser, isDark }: { t: ReturnType<typeof useTheme>; l
                 <Bot className="w-8 h-8 text-violet-400" />
               </div>
               <div className={`text-base font-semibold ${t.text} mb-2`}>Hello, {loggedUser?.name?.split(" ")[0]}!</div>
-              <div className={`text-sm ${t.textMuted} max-w-sm`}>I'm your NIYTRI CRM AI Assistant. I can access CRM data based on your role and answer questions about clients, service requests, pipeline, and compliance.</div>
+              <div className={`text-sm ${t.textMuted} max-w-sm`}>I'm your NIYTRI Intelligence. I can access CRM data based on your role and answer questions about clients, service requests, pipeline, and compliance.</div>
               <div className={`mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-md`}>
                 {prompts.slice(0, 4).map((p, i) => (
                   <button key={i} onClick={() => sendMessage(p)} className={`text-left text-xs px-3 py-2.5 rounded-xl border ${t.border} ${t.text} ${t.rowHover} transition-colors`}>{p}</button>
@@ -7279,7 +7279,7 @@ function AIModule({ t, loggedUser, isDark }: { t: ReturnType<typeof useTheme>; l
               {isTyping ? <Loader2 className="w-3.5 h-3.5 text-white animate-spin" /> : <Send className="w-3.5 h-3.5 text-white" />}
             </button>
           </div>
-          <p className={`text-[10px] ${t.textMuted} text-center mt-2`}>AI responses are based on CRM data accessible to your role. Verify critical decisions with source data.</p>
+          <p className={`text-[10px] ${t.textMuted} text-center mt-2`}>NIYTRI Intelligence answers are based on CRM data accessible to your role. Verify critical decisions with source data.</p>
         </div>
       </div>
     </div>
@@ -7306,7 +7306,7 @@ function AdminAIConfig({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: 
   const [piiMaskingEnabled, setPiiMaskingEnabled] = useState(true);
   const [showKey, setShowKey] = useState(false);
   const [customModel, setCustomModel] = useState("");
-  const [systemPrompt, setSystemPrompt] = useState("You are NIYTRI CRM AI Assistant — an intelligent financial services assistant. Answer only based on the CRM data provided. Respect role-based access restrictions. Format responses clearly. Be concise and actionable.");
+  const [systemPrompt, setSystemPrompt] = useState("You are NIYTRI Intelligence — an intelligent financial services assistant. Answer only based on the CRM data provided. Respect role-based access restrictions. Format responses clearly. Be concise and actionable.");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -7360,15 +7360,15 @@ function AdminAIConfig({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: 
           <Sparkles className="w-5 h-5 text-white" />
         </div>
         <div>
-          <h2 className={`text-lg font-bold ${t.text}`}>NIYTRI AI Settings</h2>
-          <p className={`text-xs ${t.textMuted}`}>Configure the LLM powering NIYTRI AI. Settings apply system-wide for all users.</p>
+          <h2 className={`text-lg font-bold ${t.text}`}>NIYTRI Intelligence Settings</h2>
+          <p className={`text-xs ${t.textMuted}`}>Configure the LLM powering NIYTRI Intelligence. Settings apply system-wide for all users.</p>
         </div>
       </div>
 
       {/* Enable toggle */}
       <div className={`${t.bgCard} border ${t.border} rounded-xl p-4 flex items-center justify-between`}>
         <div>
-          <div className={`text-sm font-semibold ${t.text}`}>Enable NIYTRI AI</div>
+          <div className={`text-sm font-semibold ${t.text}`}>Enable NIYTRI Intelligence</div>
           <div className={`text-xs ${t.textMuted}`}>When disabled, users see a message to contact the admin. When enabled, all users (per their role) can access the chatbot.</div>
         </div>
         <button onClick={() => setEnabled(!enabled)} className={`relative w-12 h-6 rounded-full transition-colors ${enabled ? "bg-violet-600" : isDark ? "bg-gray-700" : "bg-gray-300"}`}>
@@ -7380,7 +7380,7 @@ function AdminAIConfig({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: 
       <div className={`${t.bgCard} border ${t.border} rounded-xl p-4 flex items-center justify-between`}>
         <div className="flex-1 min-w-0 pr-4">
           <div className={`text-sm font-semibold ${t.text} flex items-center gap-2`}><Shield className="w-4 h-4 text-amber-400" /> PII Data Masking</div>
-          <div className={`text-xs ${t.textMuted} mt-0.5`}>When enabled, all AI responses automatically mask PAN numbers, mobile numbers, email addresses, demat account numbers, and dates of birth — regardless of the user's role, including Super Admin and client owners. <strong className={piiMaskingEnabled ? "text-amber-400" : t.textMuted}>Enabled by default.</strong></div>
+          <div className={`text-xs ${t.textMuted} mt-0.5`}>When enabled, all NIYTRI Intelligence answers automatically mask PAN numbers, mobile numbers, email addresses, demat account numbers, and dates of birth — regardless of the user's role, including Super Admin and client owners. <strong className={piiMaskingEnabled ? "text-amber-400" : t.textMuted}>Enabled by default.</strong></div>
         </div>
         <button onClick={() => setPiiMaskingEnabled(!piiMaskingEnabled)} className={`relative w-12 h-6 rounded-full transition-colors flex-shrink-0 ${piiMaskingEnabled ? "bg-amber-500" : isDark ? "bg-gray-700" : "bg-gray-300"}`}>
           <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${piiMaskingEnabled ? "translate-x-6" : ""}`} />
@@ -7473,7 +7473,7 @@ function AdminAIConfig({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: 
       </div>
 
       <div className={`text-xs ${t.textMuted} p-3 rounded-xl ${t.bgCard2}`}>
-        <strong className={t.text}>Role-based data access:</strong> The AI automatically receives only the CRM data the logged-in user is authorized to see — based on their role and vertical. Super Admin receives all data. Vertical Admins receive only their vertical's data.
+        <strong className={t.text}>Role-based data access:</strong> NIYTRI Intelligence automatically receives only the CRM data the logged-in user is authorized to see — based on their role and vertical. Super Admin receives all data. Vertical Admins receive only their vertical's data.
       </div>
     </div>
   );
@@ -7604,7 +7604,7 @@ function AdminPIIMasking({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark
           </div>
           <div>
             <h2 className={`text-lg font-bold ${t.text}`}>PII Data Masking</h2>
-            <p className={`text-xs ${t.textMuted}`}>Configure which sensitive data fields are masked in AI responses, exports, and reports.</p>
+            <p className={`text-xs ${t.textMuted}`}>Configure which sensitive data fields are masked in NIYTRI Intelligence answers, exports, and reports.</p>
           </div>
         </div>
         <div className="flex gap-2 items-center">
@@ -7650,7 +7650,7 @@ function AdminPIIMasking({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark
           <div className={`text-sm font-semibold ${t.text} mb-3`}>Apply Masking To</div>
           <div className="flex flex-wrap gap-4">
             {[
-              { key: "apply_to_ai",      label: "NIYTRI AI Responses",  desc: "Mask PII in AI chatbot answers" },
+              { key: "apply_to_ai",      label: "NIYTRI Intelligence Responses",  desc: "Mask PII in NIYTRI Intelligence answers" },
               { key: "apply_to_exports", label: "Data Exports / PDF",    desc: "Mask PII in exported files" },
               { key: "apply_to_reports", label: "Reports & Dashboards",  desc: "Mask PII in on-screen reports" },
               { key: "log_access",       label: "Log PII Access Attempts", desc: "Audit log when raw PII is viewed" },
@@ -8612,7 +8612,7 @@ export function CRMApp() {
   const mobileTabs = [
     { id: "home", label: "Home", icon: TAB_ICONS.Home, active: !isAdmin && !activeV && activePage === "dashboard" && !moreOpen, onClick: () => navTo(null, "dashboard") },
     { id: "pipe", label: "Pipeline", icon: TAB_ICONS.TrendingUp, active: !isAdmin && !!activeV && (activePage === "leads" || activePage === "deals") && !moreOpen, onClick: () => navTo(pipeV, moduleVisible(pipeV as string, "leads") ? "leads" : ((firstVisibleModule(pipeV as string) || "dashboard") as Page)) },
-    { id: "ai", label: "AI", icon: TAB_ICONS.Sparkles, active: !isAdmin && activePage === "ai" && !moreOpen, onClick: () => navTo(null, "ai") },
+    { id: "ai", label: "NI", icon: TAB_ICONS.Sparkles, active: !isAdmin && activePage === "ai" && !moreOpen, onClick: () => navTo(null, "ai") },
     { id: "more", label: "More", icon: TAB_ICONS.LayoutGrid, active: moreOpen, onClick: () => { setPlusOpen(false); setMoreOpen(true); } },
   ];
 

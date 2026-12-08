@@ -71,7 +71,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
     const h = setTimeout(() => fetch(`/api/lines/${desk}/records?${p}`).then(r => r.json()).then(d => { setData(d); if (!view && d.view) setView(d.view); }).catch(() => {}).finally(() => setLoading(false)), 200);
     return () => clearTimeout(h);
   }, [desk, view, stage, q, owner, priority, due, sort, page, rev]);
-  // opened from search / My Workspace / NIYTRI AI: switch to its desk and open it
+  // opened from search / My Workspace / NIYTRI Intelligence: switch to its desk and open it
   useOpenRequest("lead", id => fetch(`/api/lines/records/${id}`).then(r => r.ok ? r.json() : null).then(d => { if (d?.line) { if (d.line !== desk) setDesk(d.line); setOpenId(id); } }));
 
   const refresh = () => setRev(r => r + 1);

@@ -1,20 +1,26 @@
 import { useState } from "react";
-import { Sparkles, Cpu, QrCode, Globe, Building2, TrendingUp, Landmark, MessageSquare, Bot, Mic, ShieldCheck, Smartphone, Plug, Users, ChevronDown } from "lucide-react";
+import { Sparkles, Cpu, QrCode, Globe, Building2, TrendingUp, Landmark, MessageSquare, Bot, Mic, ShieldCheck, Smartphone, Plug, Users, ChevronDown, MessageCircle, Lock, SearchCheck, BarChart3, GraduationCap } from "lucide-react";
 
 // About NIYTRI CRM — what the app does today and what changed recently. Kept in the app so every user sees the same, current list.
 import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/version";
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
-  { date: "08 Dec 2026", title: "NIYTRI AI learns from feedback (admin-approved)", items: [
-    "Every NIYTRI AI answer has 👍 / 👎. 👎 asks what was wrong — NIYTRI AI re-answers straight away with your correction and writes down the lesson.",
-    "Admin → AI Settings → AI Learning: each proposed lesson (the wrong answer, the user's correction, the corrected answer, the rule and the query) is reviewed, edited, tested and approved, rejected or disabled. Only approved lessons are used — for everyone.",
+  { date: "08 Dec 2026", title: "NIYTRI Intelligence (NI)", items: [
+    "About now explains how NIYTRI Intelligence works — how it reads your question, which data it can see, the checks it runs before answering and how it learns from feedback.",
+    "The assistant is now NIYTRI Intelligence everywhere — NI on the phone tab bar, menu badge and admin menu (NI Settings, NI Learning, NI Logs, NI Prompts & Access).",
+    "Older IB opportunities now show their deal size and estimated fee on the desks (copied from the old fields once, amounts in rupees / lakh read as crore correctly).",
+    "NIYTRI Intelligence: \"proposals with estimated fee\" lists every proposal and shows the fee (or \"not recorded\") instead of dropping records; follow-up questions written as lists are shown as buttons.",
+  ] },
+  { date: "08 Dec 2026", title: "NIYTRI Intelligence learns from feedback (admin-approved)", items: [
+    "Every NIYTRI Intelligence answer has 👍 / 👎. 👎 asks what was wrong — NIYTRI Intelligence re-answers straight away with your correction and writes down the lesson.",
+    "Admin → NI Settings → NI Learning: each proposed lesson (the wrong answer, the user's correction, the corrected answer, the rule and the query) is reviewed, edited, tested and approved, rejected or disabled. Only approved lessons are used — for everyone.",
     "👍 on an answer that used data proposes it as a verified example for similar questions (also approved by an admin first).",
-    "Built-in checks: queries that filter on values that don't exist, or joins that multiply rows, are refused before they run and NIYTRI AI fixes them; when every lookup finds nothing it must re-check its filters before answering 'none'.",
+    "Built-in checks: queries that filter on values that don't exist, or joins that multiply rows, are refused before they run and NIYTRI Intelligence fixes them; when every lookup finds nothing it must re-check its filters before answering 'none'.",
   ] },
   { date: "08 Dec 2026", title: "IB desks: Title Case, clearer history, retest fixes", items: [
     "Names on the desk screens are in Title Case (Real Estate, Mandate Signed, Construction Finance …); older values were converted.",
-    "History spells out lender and disbursement changes with readable dates; closed records show their outcome; stage colours fixed; NIYTRI AI reads desk tables.",
+    "History spells out lender and disbursement changes with readable dates; closed records show their outcome; stage colours fixed; NIYTRI Intelligence reads desk tables.",
   ] },
   { date: "07 Dec 2026", title: "Investment Banking desks (Ashika BRD — IB release 1)", items: [
     "IB → Opportunities now opens four desks, each with its own stages, fields and views from the BRD: Equity Fundraising, Debt Syndication (non-real estate), Real Estate Debt, and ECM & Merchant Banking.",
@@ -23,15 +29,15 @@ const RELEASES: { date: string; title: string; items: string[] }[] = [
     "Real Estate Debt: deal size, type of deal (Land Stage, Construction Finance, Inventory, LRD, Structuring), expected fee %, mandate signed, and the business's own stages: Data received → Teaser shared → Investor meeting → Term sheet → Due diligence → Disbursement.",
     "ECM & Merchant Banking: the full tracker — transaction type, specific requirement, deal size, valuation, fee %, estimated fee and fee retained after other advisors, mandate status, present status, pipeline category (Live / Upcoming), dates, pending with / pending item. Earlier IB opportunities moved here with their stages.",
     "On hold, Dropped and Lost need a reason (kept and filterable). Every field change and stage move is in the record's History with who and when. Mandate signed → one tap creates the mandate with milestones and roadshow.",
-    "Built for phones first: desk cards, view chips, search, filter sheet, stage chips, full-screen record with Stage / Log / Task / Edit, tap-to-call. Desk follow-ups appear in My Workspace; NIYTRI AI understands the desks. Admins can edit each desk's dropdown values; CSV export per view.",
+    "Built for phones first: desk cards, view chips, search, filter sheet, stage chips, full-screen record with Stage / Log / Task / Edit, tap-to-call. Desk follow-ups appear in My Workspace; NIYTRI Intelligence understands the desks. Admins can edit each desk's dropdown values; CSV export per view.",
   ] },
-  { date: "24 Nov 2026", title: "Task completion with comments, task history and trail; NIYTRI AI understands shorthand", items: [
+  { date: "24 Nov 2026", title: "Task completion with comments, task history and trail; NIYTRI Intelligence understands shorthand", items: [
     "Ticking a task or reminder no longer completes it straight away: a \"Mark this task complete?\" box asks how it was completed (comment required, quick chips). Reopening asks for a reason.",
     "Click any task title (My Workspace, Company 360) for its full detail: due date, owner, created by/at, completed by/at, completion note, linked opportunity / deal / client — and a history trail of every change (created, completed, reopened, rescheduled from → to, edited, reassigned, comments).",
     "My Workspace → Task history: every task and reminder, open or completed, filtered by completed / due / created date, type, completed late or open and overdue, and search across titles and comments; shows times rescheduled; CSV export.",
     "Meetings in My Workspace: tick a meeting to close it as Held, Cancelled or Client did not join (comment required) or Reschedule it to a new date and time; click the meeting for details, attendees, linked opportunity, recording / transcript and its history. Meetings not closed stay as overdue for 30 days.",
     "Undo: for 12 seconds after completing a task or closing a meeting an Undo bar puts it back (noted in its history). Afterwards, reopen it from the details with a reason.",
-    "NIYTRI AI now reads shorthand properly — \"show me all imp deals\" means important deals (largest by value, closing within 30 days, linked opportunity High / Critical), not deals named \"imp\". It says how it read an ambiguous question and retries another reading before saying nothing was found.",
+    "NIYTRI Intelligence now reads shorthand properly — \"show me all imp deals\" means important deals (largest by value, closing within 30 days, linked opportunity High / Critical), not deals named \"imp\". It says how it read an ambiguous question and retries another reading before saying nothing was found.",
   ] },
   { date: "24 Nov 2026", title: "My Workspace", items: [
     "My Workspace (Main menu): every representative's to-do list in one place — tasks, opportunity follow-ups (next action + date), personal reminders with a time, and meetings.",
@@ -62,20 +68,20 @@ const RELEASES: { date: string; title: string; items: string[] }[] = [
   { date: "18 Nov 2026", title: "Call Recording Audits (CRO team)", items: [
     "Call Audits (CRO, Risk, Compliance, admins): add call recordings by uploading the files, by entering each file's name and path on the recorder server / shared drive, or both; date, time and number are read from the file name.",
     "Pick a random or risk-based sample, listen at 1×–2× with ±10 s skips, and answer a 10-point checklist (identity check, disclosures, no assured returns, product information, suitability, confidential information, instruction read-back, conduct, complaint logging, follow-up).",
-    "Optional transcript and AI pre-check that suggests answers — the auditor decides.",
+    "Optional transcript and NI pre-check that suggests answers — the auditor decides.",
     "Each audit ends as Passed or Issues identified (automatic when any point is 'No'). Issues need an issue category and comments and raise a Service Request (Call Audit) for the action owner automatically, with the audit reference.",
     "After the audit, 'Raise SR' creates more SRs with the same reference (e.g. training or another team). The audit shows 'Action open' until all its SRs are resolved. Export gives the full audit register.",
   ] },
   { date: "12 Nov 2026", title: "Capture anything, IB Phase 2, role limits", items: [
     "Scan Card, QR or Link — from the header, the (+) button on phones, Client Registry and Companies. One photo on a phone goes straight to a short summary to approve.",
-    "Each draft shows how it was read: AI model (e.g. OpenAI gpt-4o / Claude), on-device OCR (no AI), QR code, website or pasted text — with how sure it is.",
+    "Each draft shows how it was read: NIYTRI Intelligence (model e.g. OpenAI gpt-4o / Claude), on-device OCR (no NI), QR code, website or pasted text — with how sure it is.",
     "QR codes: vCard, MeCard, BizCard, LinkedIn, website, e-mail and WhatsApp codes; a QR printed on the card is read from the same photo.",
     "Paste a website (company name, e-mail, phone, address and CIN are read from the site and its contact page), a LinkedIn link, an e-mail signature or just a company name.",
-    "On-device OCR when no AI is set up or the AI can't be reached — nothing leaves the phone.",
+    "On-device OCR when NIYTRI Intelligence is not set up or can't be reached — nothing leaves the phone.",
     "Investment Banking → Investors: investor database with ticket size, sectors and deal types; suggested investors for each mandate; roadshow / NDR meetings with interest, indicative demand and coverage.",
     "Mandate milestones: checklists for IPO, QIP, Rights, OFS / Block, M&A, PE, Debt and Restructuring with due dates and progress.",
     "Compliance and Business Head are view-only; Junior RMs see only their own opportunities, deals and service requests.",
-    "Admin switches for the Probability field and for AI transcription (off = audio kept, nothing sent to AI).",
+    "Admin switches for the Probability field and for NI transcription (off = audio kept, nothing sent to NI).",
     "Duplicates are stopped at entry: the same company name (Pvt / Ltd / Limited ignored), PAN or CIN can't be added twice, and a scanned card is attached to the company that's already there.",
     "Client Registry → Duplicates (admins): finds records sharing a PAN, CIN, e-mail, mobile or name; pick the one to keep and Merge — opportunities, deals, SRs, documents, people, meetings and tasks move across, blanks are filled, the duplicate is marked Merged. Undo any merge from Merge History.",
   ] },
@@ -88,7 +94,7 @@ const RELEASES: { date: string; title: string; items: string[] }[] = [
     "Meeting transcription can also use the LLM key (OpenAI / Azure OpenAI / Gemini) after Azure Speech and Groq.",
   ] },
   { date: "22 Oct 2026", title: "Amounts, access and sign-in", items: [
-    "₹ · L · M · Cr switch applied to every amount, chart and AI answer.",
+    "₹ · L · M · Cr switch applied to every amount, chart and NI answer.",
     "Each user sees only their own business verticals; Administration only for admins.",
     "Login remembers the e-mail, works with password managers, show / hide password; Ctrl+Shift+L switches light / dark.",
   ] },
@@ -96,11 +102,20 @@ const RELEASES: { date: string; title: string; items: string[] }[] = [
     "Bottom tab bar that hides while scrolling, quick actions, every list as cards, full-screen detail.",
     "Sign-out only after 30 minutes without activity.",
   ] },
-  { date: "13–14 Oct 2026", title: "IB / ECM and NIYTRI AI", items: [
+  { date: "13–14 Oct 2026", title: "IB / ECM and NIYTRI Intelligence", items: [
     "Companies & Promoters master with Company 360, ECM pipeline, stage workflow with mandatory / skippable stages, drag & drop boards.",
-    "NIYTRI AI chat with saved conversations, charts, tables and analysis — limited to the user's own data.",
+    "NIYTRI Intelligence chat with saved conversations, charts, tables and analysis — limited to the user's own data.",
     "One-tap meeting recorder with speakers, summary and action items; Teams transcripts fetched automatically.",
   ] },
+];
+
+// How NIYTRI Intelligence works — plain-language steps shown on About.
+const NI_STEPS: [any, string, string][] = [
+  [MessageCircle, "1. You ask in plain words", "Type a question as you would ask a colleague — \"imp deals\", \"RE deals on hold\", \"how much was disbursed for Acme\". Shorthand and part of a name are fine."],
+  [Lock, "2. It sees only your data", "NI works on a read-only copy limited to the verticals, desks and records you are allowed to see. It cannot change, delete or send anything."],
+  [SearchCheck, "3. It checks before it answers", "Built-in checks stop wrong filters and double-counting before the lookup runs. If nothing is found, NI re-checks how it read the question before saying \"none\", and tells you how it read it."],
+  [BarChart3, "4. You get a clear answer", "Tables, charts and short analysis, with amounts in your ₹ · L · M · Cr setting and suggested follow-up questions as buttons."],
+  [GraduationCap, "5. It learns — with admin approval", "Tap 👍 or 👎 on any answer. On 👎, say what was wrong: NI re-answers at once and proposes a lesson. An admin reviews, tests and approves it in NI Learning — only approved lessons are used, for everyone."],
 ];
 
 const AREAS: { icon: any; title: string; points: string[] }[] = [
@@ -108,9 +123,9 @@ const AREAS: { icon: any; title: string; points: string[] }[] = [
   { icon: TrendingUp, title: "Opportunities & Deals", points: ["Pipelines per vertical with stage rules", "Next action, probability, expected fee, lost reasons", "Convert to deal with full link back"] },
   { icon: Landmark, title: "Investment Banking", points: ["Companies & Promoters, Company 360", "Mandate milestones and roadshows", "Investor database and matching"] },
   { icon: MessageSquare, title: "Service Requests", points: ["SLA timers and escalation levels", "Conversation, documents and activity trail", "Export to CSV"] },
-  { icon: Bot, title: "NIYTRI AI", points: ["Ask about pipeline, clients, SRs, tasks", "Charts, tables and analysis", "Works only on data you are allowed to see"] },
+  { icon: Bot, title: "NIYTRI Intelligence", points: ["Ask about pipeline, clients, SRs, tasks and IB desks", "Charts, tables and analysis", "Works only on data you are allowed to see", "Learns from 👍 / 👎 with admin approval"] },
   { icon: Mic, title: "Meetings", points: ["Record in-person meetings with consent", "Speakers, summary and tasks", "Teams transcripts after the meeting"] },
-  { icon: QrCode, title: "Capture", points: ["Business card photo (AI or on-device OCR)", "QR codes and LinkedIn links", "Websites, e-mail signatures, company names"] },
+  { icon: QrCode, title: "Capture", points: ["Business card photo (NI or on-device OCR)", "QR codes and LinkedIn links", "Websites, e-mail signatures, company names"] },
   { icon: Mic, title: "Call Audits", points: ["Recordings by upload or file path", "Sampling, checklist and scoring", "Auto action SR for non-compliant calls"] },
   { icon: ShieldCheck, title: "Security & Access", points: ["Microsoft 365 or app sign-in with OTP", "Vertical-based access, read-only roles, own-records roles", "Audit log of every change"] },
   { icon: Smartphone, title: "Phone", points: ["Bottom tabs, quick actions, card lists", "One-tap scan and record", "Works in any phone browser"] },
@@ -133,14 +148,28 @@ export default function AboutPage({ t }: { t: any; isDark?: boolean }) {
           </div>
         </div>
 
+        {/* How NIYTRI Intelligence works */}
+        <div className={`rounded-2xl border ${t.border} p-4`}>
+          <div className={`flex items-center gap-2 text-sm font-semibold ${t.text} mb-3`}><Sparkles className="w-4 h-4 text-violet-500" /> How NIYTRI Intelligence (NI) Works</div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-[13px]">
+            {NI_STEPS.map(([Icon, title, text]) => (
+              <div key={title} className={`rounded-xl ${t.bgCard2} p-3`}>
+                <div className={`flex items-center gap-2 font-semibold ${t.text}`}><Icon className="w-4 h-4 text-violet-500 flex-shrink-0" /> {title}</div>
+                <div className={`mt-1 ${t.textMuted}`}>{text}</div>
+              </div>
+            ))}
+          </div>
+          <div className={`text-xs ${t.textMuted} mt-3`}>The model is chosen by the admin in LLM Settings, with a backup model if it is unavailable. NI answers are a guide — check key figures on the record before you act on them.</div>
+        </div>
+
         {/* How capture reads things — AI vs on-device */}
         <div className={`rounded-2xl border ${t.border} p-4`}>
           <div className={`text-sm font-semibold ${t.text} mb-3`}>How Scan Card, QR or Link reads the details</div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-[13px]">
             {[
-              [Sparkles, "AI model", "Card photos are read by the AI model set in LLM Settings (with the backup model if it fails). The review screen names the model.", "text-violet-500"],
-              [Cpu, "On-device OCR", "If no AI is set up or it can't be reached, the phone reads the text itself. No data leaves the device.", "text-amber-500"],
-              [QrCode, "QR code", "Contact QR codes are read exactly — no AI. A QR on the card overrides the AI's e-mail, phone and links.", "text-sky-500"],
+              [Sparkles, "NIYTRI Intelligence", "Card photos are read by the model set in LLM Settings (with the backup model if it fails). The review screen names the model.", "text-violet-500"],
+              [Cpu, "On-device OCR", "If NIYTRI Intelligence is not set up or can't be reached, the phone reads the text itself. No data leaves the device.", "text-amber-500"],
+              [QrCode, "QR code", "Contact QR codes are read exactly — no NI. A QR on the card overrides NI's e-mail, phone and links.", "text-sky-500"],
               [Globe, "Website / text", "A pasted website is read by the CRM server; a signature or name is read on the device.", "text-emerald-500"],
             ].map(([Icon, title, text, tone]: any) => (
               <div key={title} className={`rounded-xl ${t.bgCard2} p-3`}>

@@ -1,6 +1,6 @@
 import { query, pool } from "./db";
 
-// ─── NIYTRI AI agent: data access layer ───────────────────────────────────────
+// ─── NIYTRI Intelligence agent: data access layer ───────────────────────────────────────
 // The model never sees the real tables. Each question runs in its own transaction where we create
 // TEMP VIEWS with the same names as the business tables, already filtered to what this user may see
 // (verticals, hidden verticals/modules, safe user columns). search_path is then pinned to pg_temp and

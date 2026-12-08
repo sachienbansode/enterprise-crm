@@ -71,7 +71,7 @@ const aiArea = (req: Request, res: Response, next: NextFunction) => {
 
 router.use(healthRouter);
 // Read-only roles (Compliance, Business Head …): every change is refused, except signing in/out, their own
-// notifications, NIYTRI AI chats and data-access (PII) requests / approvals.
+// notifications, NIYTRI Intelligence chats and data-access (PII) requests / approvals.
 const READ_ONLY_ALLOWED = /^\/(auth\b|call-audits\b|ai\/(chat|conversations)\b|notifications\b|clients\/[^/]+\/access-request$|clients\/access-request\/)/;
 router.use((req: Request, res: Response, next: NextFunction) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method) || !req.user || !isReadOnlyRole(req.user.role) || READ_ONLY_ALLOWED.test(req.path)) return next();

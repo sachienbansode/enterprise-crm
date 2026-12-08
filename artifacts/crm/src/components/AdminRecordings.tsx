@@ -13,7 +13,7 @@ const STATUS: Record<string, [string, string]> = {
   transcribed: ["Transcript ready", "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"], failed: ["Failed", "bg-red-500/15 text-red-600 dark:text-red-400"],
   transcribing: ["Transcribing", "bg-amber-500/15 text-amber-600 dark:text-amber-400"], recording: ["Recording", "bg-red-500/15 text-red-500"],
   scheduled: ["Teams · waiting", "bg-sky-500/15 text-sky-600 dark:text-sky-400"], no_transcript: ["No transcript", "bg-gray-500/15 text-gray-500"],
-  audio_only: ["Audio saved · AI off", "bg-slate-500/15 text-slate-600 dark:text-slate-300"],
+  audio_only: ["Audio saved · NI off", "bg-slate-500/15 text-slate-600 dark:text-slate-300"],
 };
 
 export default function AdminRecordings({ t }: { t: any }) {
@@ -137,8 +137,8 @@ export default function AdminRecordings({ t }: { t: any }) {
                       <td className="px-3 py-2.5 min-w-[160px]">
                         <div className={`font-medium ${t.text} flex items-center gap-1.5`}>{r.source === "teams" ? <Video className="w-3.5 h-3.5 text-sky-500 flex-shrink-0" /> : <Mic className="w-3.5 h-3.5 text-red-500 flex-shrink-0" />}<span className="truncate">{r.title || "Meeting"}</span></div>
                         {r.status === "failed" && r.error && <div className="text-[10px] text-red-500 truncate max-w-[280px]" title={r.error}>{r.error}</div>}
-                        {r.transcript_source === "groq-whisper" && <div className={`text-[10px] ${t.textMuted}`}>free transcription · speakers assigned by AI</div>}
-                        {String(r.transcript_source || "").startsWith("llm:") && <div className={`text-[10px] ${t.textMuted}`}>transcribed with the LLM key · speakers assigned by AI</div>}
+                        {r.transcript_source === "groq-whisper" && <div className={`text-[10px] ${t.textMuted}`}>free transcription · speakers assigned by NI</div>}
+                        {String(r.transcript_source || "").startsWith("llm:") && <div className={`text-[10px] ${t.textMuted}`}>transcribed with the LLM key · speakers assigned by NI</div>}
                       </td>
                       <td className={`px-3 py-2.5 hidden sm:table-cell ${t.textSub}`}>{r.company || <span className={t.textMuted}>No company</span>}</td>
                       <td className={`px-3 py-2.5 hidden lg:table-cell ${t.textSub}`}>{r.opportunity ? <><div className="truncate max-w-[180px]">{r.opportunity}</div><div className="text-[10px] font-mono text-blue-400">{r.lead_code}</div></> : <span className={t.textMuted}>—</span>}</td>

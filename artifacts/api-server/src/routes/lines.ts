@@ -5,7 +5,7 @@ import { visibleNames, ownRecordsUserId } from "../lib/visibility";
 import { BUSINESS_LINES, LENDER_STATUSES, lineById, type BusinessLine, type LineField } from "../lib/businessLines";
 import { insertCompany, insertPerson } from "./ib";
 import { nextDealCode } from "./deals";
-import { DESK_TABLE, deskSelect, deskValues, writeDesk } from "../lib/deskStore";
+import { DESK_TABLE, deskSelect, deskValues, writeDesk, toCrore } from "../lib/deskStore";
 
 // Business-line desks (IB first): one pipeline per desk. Common fields in leads; desk fields in the desk's own table
 // (ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities) + ib_deal_lenders / ib_disbursements; every change in lead_events.
@@ -103,7 +103,7 @@ async function loadRecord(req: any, id: string) {
 function toFields(line: BusinessLine, r: any) {
   const d: Record<string, any> = deskValues(line, r);
   for (const f of line.fields) {
-    if (f.core === "value") d[f.k] = d[f.k] ?? num(String(r.value_estimate || "").replace(/[^\d.]/g, ""));
+    if (f.core === "value") d[f.k] = d[f.k] ?? toCrore(r.value_estimate);
     if (f.core === "priority") d[f.k] = r.priority;
     if (f.core === "next_action") d[f.k] = r.next_action;
     if (f.core === "next_action_date") d[f.k] = r.next_action_date ? String(r.next_action_date instanceof Date ? r.next_action_date.toISOString() : r.next_action_date).slice(0, 10) : null;
@@ -123,7 +123,7 @@ function row(line: BusinessLine, r: any) {
     won: !!st?.won, lost: !!st?.lost, hold: !!st?.hold, hold_reason: r.hold_reason, lost_reason: r.lost_reason,
     company: r.company_name, client_id: r.client_id, owner_id: r.assigned_rm_id, owner_name: r.owner_name, priority: r.priority,
     next_action: r.next_action, next_action_date: r.next_action_date ? String(r.next_action_date instanceof Date ? r.next_action_date.toISOString() : r.next_action_date).slice(0, 10) : null,
-    value_cr: num(String(r.value_estimate || "").replace(/[^\d.]/g, "")), expected_fee: r.expected_fee != null ? Number(r.expected_fee) : null,
+    value_cr: (() => { const vf = line.fields.find(f => f.core === "value"); const v = vf ? deskValues(line, r)[vf.k] : null; return v ?? toCrore(r.value_estimate); })(), expected_fee: r.expected_fee != null ? Number(r.expected_fee) : null,
     updated_at: r.updated_at, created_at: r.created_at, created_by_name: r.created_by_name, last_activity: r.last_activity, mandate: r.mandate || null,
     fields: toFields(line, r),
   };

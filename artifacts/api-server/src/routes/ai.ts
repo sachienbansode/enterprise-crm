@@ -287,7 +287,7 @@ async function proposeLesson(o: { correction: { messageId: string; question: str
      o.correction.answer.slice(0, 4000), o.correction.comment, o.response.slice(0, 4000)])).rows[0];
   await query("UPDATE ai_feedback SET lesson_id=$1 WHERE id=$2", [l.id, fb.id]);
   const admins = (await query("SELECT id FROM users WHERE role ILIKE 'super admin%' AND COALESCE(status,'Active')='Active'")).rows;
-  for (const a of admins) await query("INSERT INTO notifications (user_id, type, title, body, entity_type, entity_id) VALUES ($1,'ai_lesson','NIYTRI AI lesson to review',$2,'ai_lesson',$3)",
+  for (const a of admins) await query("INSERT INTO notifications (user_id, type, title, body, entity_type, entity_id) VALUES ($1,'ai_lesson','NIYTRI Intelligence lesson to review',$2,'ai_lesson',$3)",
     [a.id, `${o.user?.name || "A user"} corrected an answer: ${title || o.correction.question.slice(0, 120)}`, l.id]).catch(() => {});
 }
 
@@ -404,8 +404,8 @@ router.post("/chat", async (req, res) => {
     const userVerticals: string[] = (!req.user!.vertical || req.user!.vertical === "All" ? ALL_V : [req.user!.vertical]).filter(v => ALL_V.includes(v));
 
     const config = (await query("SELECT * FROM ai_config LIMIT 1")).rows[0];
-    if (!config?.enabled) return res.json({ response: "The AI Assistant is currently disabled. A Super Admin can enable it under Administration → LLM Settings.", configured: false });
-    if (!config?.api_key) return res.json({ response: "The AI Assistant has no API key configured. Please go to Administration → LLM Settings and enter a valid API key.", configured: false });
+    if (!config?.enabled) return res.json({ response: "NIYTRI Intelligence is currently disabled. A Super Admin can enable it under Administration → LLM Settings.", configured: false });
+    if (!config?.api_key) return res.json({ response: "NIYTRI Intelligence has no API key configured. Please go to Administration → LLM Settings and enter a valid API key.", configured: false });
     let apiKey: string;
     try { apiKey = decrypt(config.api_key); } catch { return res.status(500).json({ error: "Failed to decrypt AI API key. Contact your administrator." }); }
 
@@ -437,7 +437,7 @@ router.post("/chat", async (req, res) => {
     const rolePrompt = (config.bot_prompts || {})[userRole] || "";
     const schema = await schemaText(allowed);
 
-    let system = `You are NIYTRI AI, the analyst built into NIYTRI CRM — used by an Indian financial-services firm with Retail Broking, Corporate Broking, Investment Banking (ECM), AIF, Institutional Equities and AMC (mutual fund) businesses.
+    let system = `You are NIYTRI Intelligence, the analyst built into NIYTRI CRM — used by an Indian financial-services firm with Retail Broking, Corporate Broking, Investment Banking (ECM), AIF, Institutional Equities and AMC (mutual fund) businesses.
 You are helping ${userName} (${userRole}; user id ${userId}). Today is ${today}, ${time} IST.
 
 HOW YOU WORK
@@ -468,6 +468,8 @@ UNDERSTANDING THE QUESTION (do this first — users type fast, in shorthand)
 - When the user names a company, client or record, NEVER match it with "=": use ILIKE '%name%' on BOTH the company (clients.name via leads.client_id / deals.client_id)
   and the record name (leads.name / deals.name), and on lead_code / deal_code for codes like DS-1002. Record names are built as "<Company> — <type>"
   (e.g. "Shree Cement Pvt Ltd — Working capital"), so the user's words are usually only part of the name. Drop words like Pvt / Ltd / Limited / Private when matching.
+- "<records> WITH <field>" (e.g. "ECM proposals with estimated fee", "mandates with lenders") means LIST the records and SHOW that field — do NOT
+  drop records where the field is empty; show "not recorded" for them. Only filter on a field when the user says so ("only those with…", "that have…").
 - In Investment Banking people say "deals" for opportunities on the desks too. For "deals lost / on hold / in the pipeline / won", look at leads
   (status 'Lost' / 'On Hold' / 'Active' / 'Won', with lost_reason / hold_reason and closed_at / updated_at) as well as deals — a lost opportunity never becomes a deal.
 - Disbursed amounts belong to the opportunity, not to each lender: use the desk table's disbursed_cr (or SUM of ib_disbursements per lead_id) once per
@@ -618,8 +620,8 @@ Start with one short line saying what was wrong before, then the corrected answe
     });
   } catch (err: any) {
     console.error("[AI chat error]", err.message, err.stack?.slice(0, 500));
-    const msg = /401|invalid.*key|authentication/i.test(err.message) ? "The AI provider rejected the API key. An admin can check it under Administration → LLM Settings."
-      : /429|rate|quota/i.test(err.message) ? "The AI provider is rate-limiting right now. Please try again in a minute."
+    const msg = /401|invalid.*key|authentication/i.test(err.message) ? "The model provider rejected the API key. An admin can check it under Administration → LLM Settings."
+      : /429|rate|quota/i.test(err.message) ? "The model provider is rate-limiting right now. Please try again in a minute."
       : "Something went wrong while processing your request. Please try again in a moment.";
     res.json({ response: msg, configured: true, sqlUsed: false });
   }
@@ -664,7 +666,7 @@ router.delete("/conversations/:id", async (req, res) => {
 export default router;
 
 /** One-shot completion for other modules (meeting notes → structured CRM update, etc.).
- *  Returns null when the AI Assistant is disabled or has no key, so callers can fall back. */
+ *  Returns null when the NIYTRI Intelligence is disabled or has no key, so callers can fall back. */
 export async function aiComplete(system: string, user: string): Promise<string | null> {
   const r = await query("SELECT * FROM ai_config LIMIT 1");
   const config = r.rows[0];
@@ -676,7 +678,7 @@ export async function aiComplete(system: string, user: string): Promise<string |
 
 /** Vision call (business-card reading etc.). images = [{ mime, b64 }].
  *  Uses the configured LLM (Anthropic / Gemini / OpenAI / Azure OpenAI — all vision-capable models), with the fallback LLM on failure.
- *  Returns null when the AI Assistant is disabled or has no key. */
+ *  Returns null when the NIYTRI Intelligence is disabled or has no key. */
 export async function aiVision(system: string, prompt: string, images: { mime: string; b64: string }[], meta?: { provider?: string; model?: string; fallback?: boolean }): Promise<string | null> {
   const r = await query("SELECT * FROM ai_config LIMIT 1");
   const config = r.rows[0];
@@ -737,7 +739,7 @@ export type LlmSeg = { start: number; end: number; text: string };
 export async function aiTranscribe(audio: Buffer, mime: string, filename: string, opts: { model?: string; prompt?: string; language?: string | null } = {}): Promise<{ segments: LlmSeg[]; duration: number; via: string }> {
   const r = await query("SELECT * FROM ai_config LIMIT 1");
   const config = r.rows[0];
-  if (!config?.api_key) throw new Error("No LLM API key is set (Admin → AI Settings → LLM Settings)");
+  if (!config?.api_key) throw new Error("No LLM API key is set (Admin → NI Settings → LLM Settings)");
   const cands: { cfg: any; key: string }[] = [];
   try { cands.push({ cfg: config, key: decrypt(config.api_key) }); } catch { /* bad key */ }
   if (config.fallback_enabled && config.fallback_api_key) {

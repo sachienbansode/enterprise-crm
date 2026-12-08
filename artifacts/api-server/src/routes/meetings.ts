@@ -314,7 +314,7 @@ async function processRecording(id: string) {
   // Azure AI Speech (speakers separated by voice) when configured; otherwise — or if Azure fails — the free Groq Whisper fallback
   const c = await speechCfg();
   if (!c.enabled) {
-    // AI transcription switched off: keep the audio, send nothing to any AI service; users add their own notes
+    // NI transcription switched off: keep the audio, send nothing to any AI service; users add their own notes
     await query("UPDATE meetings SET status='audio_only', error=NULL, updated_at=NOW() WHERE id=$1", [id]);
     return;
   }
@@ -757,10 +757,10 @@ speechAdminRouter.post("/test", async (_req, res) => {
 });
 
 /** Transcribe any stored audio file (used by Call Audits) with the same chain as meetings: Azure Speech → Groq → LLM key.
- *  Respects the admin's "AI transcription" switch. Returns plain text with speaker labels when the service separates voices. */
+ *  Respects the admin's "NI transcription" switch. Returns plain text with speaker labels when the service separates voices. */
 export async function transcribeAudioFile(path: string, mime: string): Promise<{ text: string; source: string }> {
   const c = await speechCfg();
-  if (!c.enabled) throw new Error("AI transcription is switched off (Admin → Integrations → Meeting Recording)");
+  if (!c.enabled) throw new Error("NI transcription is switched off (Admin → Integrations → Meeting Recording)");
   const fails: string[] = [];
   const fmt = (segs: Seg[]) => segs.map(s => (s.s ? `${s.s}: ` : "") + s.text.trim()).filter(Boolean).join("\n");
   if (c.endpoint && c.api_key) { try { return { text: fmt((await transcribeAzure(path, mime)).segments), source: "azure-speech" }; } catch (e: any) { fails.push(`Azure: ${e.message}`); } }

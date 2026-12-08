@@ -4,7 +4,7 @@ import { Bot, Sparkles, Send, Loader2, Plus, MessageSquare, Trash2, Search, Copy
 import { ResponsiveContainer, BarChart, Bar, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
 import { appConfirm, appToast } from "../lib/dialog";
 
-// NIYTRI AI — chat assistant over CRM data (role-scoped on the server).
+// NIYTRI Intelligence — chat assistant over CRM data (role-scoped on the server).
 // Saved conversations (last 5 in the sidebar, all searchable), and answers with key figures, charts, tables and analysis.
 
 type Msg = { id: string; from: "user" | "ai"; text: string; at?: string; recordCount?: number | null; sourceLabel?: string; followUps?: string[]; pending?: boolean; messageId?: string; corrected?: boolean };
@@ -214,7 +214,7 @@ export default function AIAssistant({ t, loggedUser, isDark, prompts }: { t: any
       setMessages(m => [...m.filter(x => x.id !== "pending"), { id: `e${Date.now()}`, from: "ai", text: "I couldn't reach the CRM server. Please check your connection and try again." }]);
     } finally { setBusy(false); }
   };
-  // ── Feedback loop: 👍 confirms an answer; 👎 + what's wrong → NIYTRI AI re-answers with the correction and proposes a lesson for an admin ──
+  // ── Feedback loop: 👍 confirms an answer; 👎 + what's wrong → NIYTRI Intelligence re-answers with the correction and proposes a lesson for an admin ──
   const [voted, setVoted] = useState<Record<string, 1 | -1>>({});
   const [fixFor, setFixFor] = useState<string | null>(null); const [fixText, setFixText] = useState("");
   const midOf = (m: Msg) => m.messageId || (/^[0-9a-f-]{36}$/i.test(m.id) ? m.id : "");
@@ -283,7 +283,7 @@ export default function AIAssistant({ t, loggedUser, isDark, prompts }: { t: any
         <div className={`rounded-xl ${t.bgCard2} px-3 py-2 text-[10.5px] ${t.textMuted}`}>
           <div className={`font-semibold ${t.text}`}>{loggedUser?.role}</div>
           <div>Data access: {loggedUser?.vertical || "All"}</div>
-          <div className={configured ? "text-emerald-500" : "text-amber-500"}>{configured ? "● AI connected" : "● Not configured (Admin → LLM Settings)"}</div>
+          <div className={configured ? "text-emerald-500" : "text-amber-500"}>{configured ? "● NI connected" : "● Not configured (Admin → LLM Settings)"}</div>
         </div>
       </div>
     </div>
@@ -306,7 +306,7 @@ export default function AIAssistant({ t, loggedUser, isDark, prompts }: { t: any
           <button onClick={() => setDrawer(true)} className={`md:hidden p-1.5 rounded-lg ${t.textMuted}`} aria-label="Chat history"><History className="w-5 h-5" /></button>
           <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 to-purple-700 flex items-center justify-center flex-shrink-0"><Sparkles className="w-4 h-4 text-white" /></div>
           <div className="min-w-0">
-            <div className={`text-sm font-bold ${t.text} truncate`}>{title || "NIYTRI AI"}</div>
+            <div className={`text-sm font-bold ${t.text} truncate`}>{title || "NIYTRI Intelligence"}</div>
             <div className={`text-[10px] ${t.textMuted} truncate`}>Answers from live CRM data you can access · {loggedUser?.role}</div>
           </div>
           {messages.length > 0 && <button onClick={newChat} aria-label="New chat" className={`ml-auto flex-shrink-0 text-xs px-2.5 sm:px-3 py-1.5 rounded-lg border ${t.border} ${t.textSub} flex items-center gap-1.5 hover:border-violet-500/60`}><Plus className="w-3.5 h-3.5" /><span className="hidden sm:inline">New chat</span></button>}
@@ -348,14 +348,14 @@ export default function AIAssistant({ t, loggedUser, isDark, prompts }: { t: any
                         {m.corrected && <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center gap-1"><Wrench className="w-3 h-3" />Corrected After Feedback</span>}
                         {midOf(m) && (() => { const v = voted[midOf(m)]; return (<>
                           <button onClick={() => vote(m, 1)} disabled={!!v} title="Good answer" aria-label="Good answer" className={`p-1.5 rounded-full border ${t.border} ${v === 1 ? "text-emerald-600 border-emerald-500" : t.textMuted} hover:text-emerald-600 disabled:cursor-default`}><ThumbsUp className="w-3.5 h-3.5" /></button>
-                          <button onClick={() => vote(m, -1)} disabled={!!v || busy} title="Wrong answer — tell NIYTRI AI what's wrong" aria-label="Wrong answer" className={`p-1.5 rounded-full border ${t.border} ${v === -1 ? "text-red-600 border-red-500" : t.textMuted} hover:text-red-600 disabled:cursor-default`}><ThumbsDown className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => vote(m, -1)} disabled={!!v || busy} title="Wrong answer — tell NIYTRI Intelligence what's wrong" aria-label="Wrong answer" className={`p-1.5 rounded-full border ${t.border} ${v === -1 ? "text-red-600 border-red-500" : t.textMuted} hover:text-red-600 disabled:cursor-default`}><ThumbsDown className="w-3.5 h-3.5" /></button>
                         </>); })()}
                         {m.sourceLabel && <span className={`text-[10.5px] px-2 py-0.5 rounded-full border ${t.border} ${t.textMuted}`}>{m.sourceLabel}</span>}
                         {typeof m.recordCount === "number" && <span className={`text-[10.5px] px-2 py-0.5 rounded-full border ${t.border} ${t.textMuted}`}>Based on {m.recordCount} record{m.recordCount === 1 ? "" : "s"}</span>}
                       </div>
                       {fixFor && fixFor === midOf(m) && (
                         <div className={`mt-2 rounded-xl border ${t.border} p-3 space-y-2 animate-in fade-in duration-200`}>
-                          <div className={`text-[12.5px] font-medium ${t.text}`}>What's Wrong? NIYTRI AI Will Correct It and Learn</div>
+                          <div className={`text-[12.5px] font-medium ${t.text}`}>What's Wrong? NIYTRI Intelligence Will Correct It and Learn</div>
                           <textarea autoFocus value={fixText} onChange={e => setFixText(e.target.value)} rows={3}
                             placeholder="e.g. The ECM record for Kaveri Agro was lost last week — it should be listed. Or: Lender A disbursed ₹40 Cr, not ₹60 Cr."
                             className={`w-full text-base sm:text-[13px] rounded-lg border ${t.border} ${t.inputBg} px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500`} />

@@ -119,7 +119,7 @@ cardsRouter.post("/scan", async (req, res) => {
     const prompt = imgs.length === 1 ? "Read this business card." : imgs.length === 2 ? "Front and back of one business card — combine them into one contact."
       : `${imgs.length} photos of the same contact (business card front, back and other photos) — combine everything into one contact.`;
     const text = await aiVision(SYSTEM, prompt, imgs, engine);
-    if (text === null) return res.status(409).json({ error: "The AI Assistant isn't switched on, so the card can't be read automatically — fill in the details below. An admin can turn it on under Administration → LLM Settings.", code: "AI_OFF" });
+    if (text === null) return res.status(409).json({ error: "The NIYTRI Intelligence isn't switched on, so the card can't be read automatically — fill in the details below. An admin can turn it on under Administration → LLM Settings.", code: "AI_OFF" });
     const j = parseJson(text);
     if (!j) return res.status(502).json({ error: "Couldn't read the card — try again with the card flat, filling the frame, in good light." });
     if (j.is_card === false) return res.status(422).json({ error: `This doesn't look like a business card${j.notes ? ` (${j.notes})` : ""}.`, code: "NOT_A_CARD" });
@@ -149,7 +149,7 @@ cardsRouter.post("/scan", async (req, res) => {
     res.json({ fields: { person, company, confidence: Number(j.confidence) || null, notes: clean(j.notes) || "" }, engine, images: imgs.length, matches: await findMatches(company, person) });
   } catch (e: any) {
     console.error("[cards] scan failed:", e.message);
-    const msg = /401|invalid.*key|authentication/i.test(e.message) ? "The AI provider rejected the API key — an admin can check it under Administration → LLM Settings."
+    const msg = /401|invalid.*key|authentication/i.test(e.message) ? "The model provider rejected the API key — an admin can check it under Administration → LLM Settings."
       : /image|vision|content type|multimodal/i.test(e.message) ? "The configured AI model can't read images. Choose a vision model (e.g. GPT-4o, Claude, Gemini) under Administration → LLM Settings."
       : "Couldn't read the card right now — fill in the details below, or try again.";
     res.status(502).json({ error: msg });

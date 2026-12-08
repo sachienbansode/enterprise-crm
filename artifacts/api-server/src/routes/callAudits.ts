@@ -289,7 +289,7 @@ callAuditsRouter.post("/:id/transcribe", async (req, res) => {
   } catch (e: any) { res.status(400).json({ error: e.message }); }
 });
 
-// AI pre-check: suggests an answer per checklist point from the transcript — the auditor still decides.
+// NI pre-check: suggests an answer per checklist point from the transcript — the auditor still decides.
 callAuditsRouter.post("/:id/ai-check", async (req, res) => {
   if (!UUID.test(req.params.id)) return res.status(400).json({ error: "Invalid id" });
   try {
@@ -298,7 +298,7 @@ callAuditsRouter.post("/:id/ai-check", async (req, res) => {
     const system = `You review recorded phone calls of an Indian mutual fund (AMC) for compliance. For each checklist point answer "yes" (complied), "no" (breached) or "na" (not applicable to this call), with a one-line reason quoting the call where possible. Be strict on assured returns, mis-selling, sharing confidential portfolio information and identity checks. Reply with JSON only: {"points":{"<id>":{"v":"yes|no|na","why":"…"}},"summary":"2-3 lines","suggested_outcome":"Satisfactory|Needs improvement|Non-compliant"}`;
     const user = `Checklist:\n${CHECKLIST.map(c => `- ${c.id}: ${c.label}`).join("\n")}\n\nTeam: ${a.team || "?"} · Purpose: ${a.call_purpose || "?"}\n\nTranscript:\n${String(a.transcript).slice(0, 40000)}`;
     const out = await aiComplete(system, user);
-    if (!out) return res.status(503).json({ error: "The AI model isn't set up or didn't answer (Admin → AI Settings)" });
+    if (!out) return res.status(503).json({ error: "The AI model isn't set up or didn't answer (Admin → NI Settings)" });
     const m = out.match(/\{[\s\S]*\}/); if (!m) return res.status(502).json({ error: "The AI answer couldn't be read — try again" });
     const j = JSON.parse(m[0]);
     await query("UPDATE call_audits SET ai_check=$1::jsonb, updated_at=NOW() WHERE id=$2", [JSON.stringify(j), req.params.id]);

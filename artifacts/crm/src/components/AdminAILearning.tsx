@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { GraduationCap, CheckCircle2, XCircle, PauseCircle, Play, RefreshCw, ThumbsUp, ThumbsDown, Pencil, Database } from "lucide-react";
 import { appToast } from "../lib/dialog";
 
-// Admin → AI Settings → AI Learning: lessons NIYTRI AI proposed from user feedback. Nothing is used until approved here.
+// Admin → NI Settings → NI Learning: lessons NIYTRI Intelligence proposed from user feedback. Nothing is used until approved here.
 //  • Correction lessons: a user marked an answer wrong and said why; the AI re-answered and wrote down the rule.
 //  • Confirmed examples: a user marked an answer good; its query becomes a verified example for similar questions.
 const STATUSES = [["pending", "To Review"], ["approved", "Approved"], ["rejected", "Rejected"], ["disabled", "Disabled"]] as const;
@@ -19,7 +19,7 @@ function LessonCard({ l, onChanged }: { l: any; onChanged: () => void }) {
       const r = await fetch(`/api/ai/lessons/${l.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...f, ...(status ? { status } : {}) }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { if (d.results) setTest(d.results); throw new Error(d.error || "Could not save"); }
-      appToast(status === "approved" ? "Approved — NIYTRI AI uses it from the next question" : status === "rejected" ? "Rejected" : status === "disabled" ? "Disabled" : "Saved", "success");
+      appToast(status === "approved" ? "Approved — NIYTRI Intelligence uses it from the next question" : status === "rejected" ? "Rejected" : status === "disabled" ? "Disabled" : "Saved", "success");
       setEdit(false); onChanged();
     } catch (e: any) { appToast(e.message, "error"); } finally { setBusy(false); }
   };
@@ -51,7 +51,7 @@ function LessonCard({ l, onChanged }: { l: any; onChanged: () => void }) {
       {edit ? (
         <div className="space-y-2">
           <input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} className={inputCls} placeholder="Title" />
-          <textarea value={f.rule} onChange={e => setF({ ...f, rule: e.target.value })} rows={3} className={inputCls} placeholder="Rule NIYTRI AI must follow (optional if an example query is given)" />
+          <textarea value={f.rule} onChange={e => setF({ ...f, rule: e.target.value })} rows={3} className={inputCls} placeholder="Rule NIYTRI Intelligence must follow (optional if an example query is given)" />
           <input value={f.question} onChange={e => setF({ ...f, question: e.target.value })} className={inputCls} placeholder="Example question" />
           <textarea value={f.sql} onChange={e => setF({ ...f, sql: e.target.value })} rows={5} className={`${inputCls} font-mono text-[12px]`} placeholder="Example query (SELECT …)" />
           <input value={f.review_note} onChange={e => setF({ ...f, review_note: e.target.value })} className={inputCls} placeholder="Review note (optional)" />
@@ -84,8 +84,8 @@ export default function AdminAILearning() {
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-violet-500/15 text-violet-600 flex items-center justify-center"><GraduationCap className="w-5 h-5" /></div>
           <div className="min-w-0 flex-1">
-            <div className="text-lg font-bold text-slate-900 dark:text-white">AI Learning</div>
-            <div className="text-[13px] text-slate-500">Lessons NIYTRI AI proposed from 👍 / 👎 feedback. Nothing is used until you approve it; approved rules and verified queries guide every answer.</div>
+            <div className="text-lg font-bold text-slate-900 dark:text-white">NI Learning</div>
+            <div className="text-[13px] text-slate-500">Lessons NIYTRI Intelligence proposed from 👍 / 👎 feedback. Nothing is used until you approve it; approved rules and verified queries guide every answer.</div>
           </div>
           <button onClick={() => setRev(r => r + 1)} className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800" aria-label="Refresh"><RefreshCw className="w-4 h-4" /></button>
         </div>

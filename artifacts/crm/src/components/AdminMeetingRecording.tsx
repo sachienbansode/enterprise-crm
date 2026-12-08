@@ -57,7 +57,7 @@ Grant-CsApplicationAccessPolicy -PolicyName "NIYTRI-CRM-Meetings" -Global`;
 
       <div className={card}>
         <div className={`text-sm font-semibold ${t.text} flex items-center gap-2`}><Mic className="w-4 h-4" /> In-person recordings — Azure AI Speech</div>
-        <Toggle on={c.enabled} onClick={() => save({ enabled: !c.enabled })} label="AI transcription" sub={c.enabled ? "On — tried in order: Azure AI Speech (speakers separated by voice) → free Groq Whisper → the LLM provider's key. If one isn't set up or fails, the next is used." : "Off — meetings are still recorded and the audio kept, but no audio is sent to any AI service. Users add their own notes. Switch on to get transcripts, speakers and summaries."} />
+        <Toggle on={c.enabled} onClick={() => save({ enabled: !c.enabled })} label="NI transcription" sub={c.enabled ? "On — tried in order: Azure AI Speech (speakers separated by voice) → free Groq Whisper → the LLM provider's key. If one isn't set up or fails, the next is used." : "Off — meetings are still recorded and the audio kept, but no audio is sent to any AI service. Users add their own notes. Switch on to get transcripts, speakers and summaries."} />
         <div>
           <label className={`block text-xs ${t.textMuted} mb-1`}>Endpoint — Azure portal → your Speech resource → Keys and Endpoint (choose the Central India region for data residency)</label>
           <div className="flex gap-2">
@@ -107,7 +107,7 @@ Grant-CsApplicationAccessPolicy -PolicyName "NIYTRI-CRM-Meetings" -Global`;
           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold">Free tier</span></div>
         <div className={`text-xs ${t.textMuted} space-y-1`}>
           <div>Used when Azure Speech isn't set up, or if it fails. Create a free key at <b>console.groq.com → API Keys</b> (no card needed). Free use has a daily limit; if it's reached, the meeting shows "Failed" and <b>Try again</b> works later.</div>
-          <div>Whisper doesn't separate voices — the AI works out who said what from the attendee list and the conversation. Check the speaker names on the transcript and correct them if needed.</div>
+          <div>Whisper doesn't separate voices — NI works out who said what from the attendee list and the conversation. Check the speaker names on the transcript and correct them if needed.</div>
           <div className="text-amber-600 dark:text-amber-400">Audio is sent to Groq (US data centres). Confirm this is acceptable for client meetings under your data-protection policy.</div>
           <div>Recordings over 25 MB (roughly 45+ minutes) are compressed and split automatically when ffmpeg is installed on the server.</div>
         </div>
@@ -138,13 +138,13 @@ Grant-CsApplicationAccessPolicy -PolicyName "NIYTRI-CRM-Meetings" -Global`;
         <div className={`text-sm font-semibold ${t.text} flex items-center gap-2`}><Mic className="w-4 h-4" /> Second fallback — transcribe with the LLM key
           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-400 font-semibold">Uses LLM Settings</span></div>
         <Toggle on={!!c.llm_transcribe} onClick={() => save({ llm_transcribe: !c.llm_transcribe })} label="Transcribe with the LLM provider's key"
-          sub="Used when Azure and Groq aren't set up or both fail. No extra key: it uses the key in AI Settings → LLM Settings (and the fallback LLM if that fails)." />
+          sub="Used when Azure and Groq aren't set up or both fail. No extra key: it uses the key in NI Settings → LLM Settings (and the fallback LLM if that fails)." />
         <div className={`text-xs ${t.textMuted} space-y-1`}>
           <div><b>OpenAI</b> (or an OpenAI-compatible endpoint): Whisper — model <code>whisper-1</code>, or <code>gpt-4o-transcribe</code> / <code>gpt-4o-mini-transcribe</code> (no timings).</div>
           <div><b>Azure OpenAI</b>: needs a Whisper deployment in the same Azure OpenAI resource — enter its <b>deployment name</b> below.</div>
           <div><b>Google Gemini</b>: the Gemini model listens to the audio and writes the transcript (model below is ignored unless it's a Gemini model).</div>
           <div><b>Anthropic Claude</b> can't take audio — use one of the above as the main or fallback LLM.</div>
-          <div>Like Groq, voices aren't separated — the AI assigns lines to attendees; check the names on the transcript.</div>
+          <div>Like Groq, voices aren't separated — NI assigns lines to attendees; check the names on the transcript.</div>
           <div className="text-amber-600 dark:text-amber-400">Audio goes to the LLM provider. Confirm this is acceptable for client meetings under your data-protection policy.</div>
         </div>
         <div>

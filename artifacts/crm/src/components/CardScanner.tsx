@@ -72,7 +72,7 @@ export default function CardScanner({ open, defaults, onClose }: { open: boolean
   const [qr, setQr] = useState<QrResult | null>(null);       // QR that filled the draft (shown as a chip; raw text kept in notes)
   const [qrMsg, setQrMsg] = useState("");
   const [readMsg, setReadMsg] = useState("Reading the card…");
-  const [ocrUsed, setOcrUsed] = useState(false);       // fields came from on-device OCR (no AI)
+  const [ocrUsed, setOcrUsed] = useState(false);       // fields came from on-device OCR (no NI)
   const [ocrText, setOcrText] = useState("");
   // How the draft was filled — shown on the review screen (AI model, on-device OCR, QR code, website, pasted text)
   const [readBy, setReadBy] = useState<{ kind: "ai" | "ocr" | "qr" | "web" | "text" | "name"; label: string; conf?: number | null } | null>(null);
@@ -160,7 +160,7 @@ export default function CardScanner({ open, defaults, onClose }: { open: boolean
     const q = parseContactQR(text);
     if (q.kind === "url" && q.company.website) { await applyLink(q.company.website); setQr(q); return; } // website QR → read the company's site
     setQr(q); setErr("");
-    setReadBy(r => r?.kind === "text" ? r : { kind: "qr", label: q.kind === "linkedin" ? "LinkedIn link" : "QR code — read exactly, no AI" });
+    setReadBy(r => r?.kind === "text" ? r : { kind: "qr", label: q.kind === "linkedin" ? "LinkedIn link" : "QR code — read exactly, no NI" });
     const gotSomething = Object.keys(q.person).length + Object.keys(q.company).length > 0;
     const p2 = { ...person, ...q.person }, c2 = { ...company, ...q.company, name: q.company.name || company.name };
     setPerson(p2); setCompany(c2);
@@ -194,7 +194,7 @@ export default function CardScanner({ open, defaults, onClose }: { open: boolean
         // A bare name ("niytri", "Lotus Infra") → treat it as the company name and look for it in the CRM
         p = {}; c = { name: v.replace(/\b([a-z])/g, m => m.toUpperCase()) }; setReadBy({ kind: "name", label: "Company name — matched against the CRM" });
         setWarn("Treated as a company name — pick the company if it's already in the CRM, or add its website for more details.");
-      } else { setWarn("Filled from the pasted text — please check every field."); setReadBy({ kind: "text", label: "Pasted text — read on this device, no AI" }); }
+      } else { setWarn("Filled from the pasted text — please check every field."); setReadBy({ kind: "text", label: "Pasted text — read on this device, no NI" }); }
     }
     const p2 = { ...person, ...p }, c2 = { ...company, ...c, name: c.name || company.name };
     setPerson(p2); setCompany(c2); setBad(!c2.name && !fixed ? "cname" : "");
@@ -255,8 +255,8 @@ export default function CardScanner({ open, defaults, onClose }: { open: boolean
         const c = q ? { ...fillBlanks(o.company, q.company), ...exact(q.company) } : o.company;
         const p2 = { ...person, ...p }, c2 = { ...company, ...c, name: c.name || company.name };
         setPerson(p2); setCompany(c2); setOcrUsed(true); setOcrText(o.text || "");
-        setReadBy({ kind: "ocr", label: `On-device OCR — no AI${q ? " + QR code" : ""}`, conf: o.confidence });
-        setWarn(`Read on this device without AI${d.code === "AI_OFF" ? "" : " (the AI couldn't be reached)"} — please check every field before approving.`);
+        setReadBy({ kind: "ocr", label: `On-device OCR — no NI${q ? " + QR code" : ""}`, conf: o.confidence });
+        setWarn(`Read on this device without NI${d.code === "AI_OFF" ? "" : " (NI couldn't be reached)"} — please check every field before approving.`);
         setBad(!p2.name ? "pname" : !c2.name && !fixed ? "cname" : "");
         const m = await fetch("/api/cards/match", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ company: c2, person: p2 }) }).then(x => x.json()).catch(() => null);
         applyMatches(m); setStep("review"); return;
@@ -268,9 +268,9 @@ export default function CardScanner({ open, defaults, onClose }: { open: boolean
       const c2 = { ...company, ...c, name: c.name || company.name, sector: guessSector(sectors, `${c.sector_hint || ""} ${c.name || ""}`) };
       setPerson(p2); setCompany(c2);
       if (confidence !== null && confidence < 0.7) setWarn("The photo was hard to read — please check the details.");
-      const PROV: Record<string, string> = { openai: "OpenAI", azure: "Azure OpenAI", anthropic: "Claude", gemini: "Gemini", custom: "AI" };
+      const PROV: Record<string, string> = { openai: "OpenAI", azure: "Azure OpenAI", anthropic: "Claude", gemini: "Gemini", custom: "Custom model" };
       const e = d.engine || {};
-      setReadBy({ kind: "ai", label: `AI — ${PROV[e.provider] || e.provider || "LLM"}${e.model ? ` ${e.model}` : ""}${e.fallback ? " (backup model)" : ""}${q ? " + QR code" : ""}`, conf: confidence });
+      setReadBy({ kind: "ai", label: `NIYTRI Intelligence — ${PROV[e.provider] || e.provider || "LLM"}${e.model ? ` ${e.model}` : ""}${e.fallback ? " (backup model)" : ""}${q ? " + QR code" : ""}`, conf: confidence });
       if (q) {
         const m = await fetch("/api/cards/match", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ company: c2, person: p2 }) }).then(x => x.json()).catch(() => d.matches);
         applyMatches(m);
