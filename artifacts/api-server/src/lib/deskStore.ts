@@ -1,5 +1,5 @@
 import { query } from "./db";
-import { BUSINESS_LINES, type BusinessLine, type LineField } from "./businessLines";
+import { BUSINESS_LINES, LENDER_STATUSES, type BusinessLine, type LineField } from "./businessLines";
 
 // Proper tables for business-line desks. The common opportunity (code, company, stage, owner, priority, next action, value text)
 // stays in `leads`; every desk-specific BRD field gets a typed column in that desk's own table (1 row per opportunity),
@@ -54,7 +54,7 @@ export async function ensureDeskTables() {
   }
   await query(`CREATE TABLE IF NOT EXISTS ib_deal_lenders (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), lead_id uuid NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
-    lender_name varchar(200) NOT NULL, lender_client_id uuid, status varchar(40) NOT NULL DEFAULT 'To approach', note text,
+    lender_name varchar(200) NOT NULL, lender_client_id uuid, status varchar(40) NOT NULL DEFAULT 'To Approach', note text,
     sort integer DEFAULT 0, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now())`);
   await query("CREATE INDEX IF NOT EXISTS ix_ib_deal_lenders_lead ON ib_deal_lenders (lead_id, sort)");
   await query("CREATE INDEX IF NOT EXISTS ix_ib_deal_lenders_name ON ib_deal_lenders (lower(lender_name))");
@@ -64,6 +64,29 @@ export async function ensureDeskTables() {
     sort integer DEFAULT 0, created_at timestamptz DEFAULT now())`);
   await query("CREATE INDEX IF NOT EXISTS ix_ib_disbursements_lead ON ib_disbursements (lead_id, disbursed_on)");
   await migrateFromDetails();
+  await titleCaseStoredValues();
+}
+
+/** Dropdown values, lender statuses and reasons are shown in Title Case — bring values saved earlier in line (case-insensitive match only). */
+async function titleCaseStoredValues() {
+  await query("ALTER TABLE ib_deal_lenders ALTER COLUMN status SET DEFAULT 'To Approach'").catch(() => {});
+  for (const st of LENDER_STATUSES) await query("UPDATE ib_deal_lenders SET status=$1 WHERE lower(status)=lower($1) AND status<>$1", [st]);
+  for (const line of BUSINESS_LINES) {
+    const t = DESK_TABLE[line.id]; if (!t) continue;
+    for (const f of tableFields(line)) {
+      if (f.kind !== "select" || !f.options || !IDENT.test(f.k)) continue;
+      for (const o of f.options) await query(`UPDATE ${t} SET ${f.k}=$1 WHERE lower(${f.k})=lower($1) AND ${f.k}<>$1`, [o]);
+    }
+    const src = line.fields.find(f => f.core === "source");
+    for (const o of src?.options || []) await query("UPDATE leads SET source=$1 WHERE business_line=$2 AND lower(source)=lower($1) AND source<>$1", [o, line.id]);
+    for (const st of line.stages) {
+      await query("UPDATE pipeline_stages SET label=$1 WHERE entity='lead' AND vertical=$2 AND stage_id=$3 AND label<>$1", [st.label, line.id, st.id]);
+      for (const r of st.reasons || []) {
+        await query("UPDATE leads SET hold_reason=$1 WHERE business_line=$2 AND lower(hold_reason)=lower($1) AND hold_reason<>$1", [r, line.id]);
+        await query("UPDATE leads SET lost_reason=$1 WHERE business_line=$2 AND lower(lost_reason)=lower($1) AND lost_reason<>$1", [r, line.id]);
+      }
+    }
+  }
 }
 
 /** Records saved before the desk tables existed kept their fields in leads.details — move them once, then clear details. */
@@ -102,7 +125,7 @@ export async function writeDesk(line: BusinessLine, leadId: string, d: Record<st
     for (const [i, l] of lenders.entries()) {
       if (!String(l?.name || "").trim()) continue;
       await query("INSERT INTO ib_deal_lenders (lead_id, lender_name, status, note, sort) VALUES ($1,$2,$3,$4,$5)",
-        [leadId, String(l.name).trim().slice(0, 200), String(l.status || "To approach").slice(0, 40), l.note ? String(l.note) : null, i]);
+        [leadId, String(l.name).trim().slice(0, 200), String(l.status || "To Approach").slice(0, 40), l.note ? String(l.note) : null, i]);
     }
   }
   if (tranches && hasTranches(line)) {

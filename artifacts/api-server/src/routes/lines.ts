@@ -2,7 +2,7 @@ import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
 import { visibleNames, ownRecordsUserId } from "../lib/visibility";
-import { BUSINESS_LINES, lineById, type BusinessLine, type LineField } from "../lib/businessLines";
+import { BUSINESS_LINES, LENDER_STATUSES, lineById, type BusinessLine, type LineField } from "../lib/businessLines";
 import { insertCompany, insertPerson } from "./ib";
 import { nextDealCode } from "./deals";
 import { DESK_TABLE, deskSelect, deskValues, writeDesk } from "../lib/deskStore";
@@ -61,7 +61,7 @@ function compute(line: BusinessLine, d: Record<string, any>) {
     const pct = num(d.fee_pct ?? d.expected_fee_pct);
     out.success_fee_cr = out.disbursed_cr && pct != null ? Math.round(out.disbursed_cr * pct) / 100 : null;
   }
-  if (Array.isArray(d.lenders)) out.lenders = d.lenders.filter((x: any) => String(x?.name || "").trim()).map((x: any) => ({ name: String(x.name).trim().slice(0, 160), status: x.status || "To approach", note: clean(x.note) }));
+  if (Array.isArray(d.lenders)) out.lenders = d.lenders.filter((x: any) => String(x?.name || "").trim()).map((x: any) => ({ name: String(x.name).trim().slice(0, 160), status: LENDER_STATUSES.find(st => st.toLowerCase() === String(x.status || "").toLowerCase()) || "To Approach", note: clean(x.note) }));
   return out;
 }
 /** Expected fee in rupees for the shared expected_fee column (dashboards, AI). */
@@ -78,7 +78,7 @@ const show = (f: LineField | undefined, v: any): string | null => {
   if (f?.kind === "pct") return `${v}%`;
   if (f?.kind === "date" && /^\d{4}-\d{2}-\d{2}/.test(String(v))) return new Date(`${String(v).slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
   // lists: spell out each entry so History shows exactly what changed (e.g. "Lender B: Approached → Interested")
-  if (f?.kind === "lenders") return (v || []).length ? (v as any[]).map(x => `${x.name} (${x.status || "To approach"})`).join("; ") : "none";
+  if (f?.kind === "lenders") return (v || []).length ? (v as any[]).map(x => `${x.name} (${x.status || "To Approach"})`).join("; ") : "none";
   if (f?.kind === "tranches") return (v || []).length ? (v as any[]).map(x => `${x.date ? new Date(`${String(x.date).slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "no date"} ₹${x.amount_cr ?? "?"} Cr${x.lender ? ` ${x.lender}` : ""}`).join("; ") : "none";
   if (Array.isArray(v)) return v.join(", ");
   return String(v).slice(0, 400);
@@ -293,6 +293,8 @@ function splitFields(line: BusinessLine, input: Record<string, any>, prev: Recor
     else if (f.kind === "lenders" || f.kind === "tranches") v = Array.isArray(v) ? v : [];
     else if (f.kind === "user") v = UUID.test(String(v || "")) ? v : null;
     else v = clean(v);
+    if (f.kind === "select" && v != null && f.options) v = f.options.find(o => o.toLowerCase() === String(v).toLowerCase()) ?? v;   // "working capital" → "Working Capital"
+    if (f.kind === "multi" && f.options) v = (v as string[]).map(x => f.options!.find(o => o.toLowerCase() === x.toLowerCase()) ?? x);
     if (f.kind === "select" && v != null && f.options && !f.options.includes(v)) throw Object.assign(new Error(`${f.label}: "${v}" is not one of the options`), { status: 400 });
     switch (f.core) {
       case "value": cols.value_estimate = crText(v); details[f.k] = v; break;
@@ -413,7 +415,8 @@ router.patch("/records/:id", async (req, res) => {
     if (b.stage && b.stage !== r.stage) {
       const st = stageOf(line, b.stage); const prev = stageOf(line, r.stage);
       if (!st) return res.status(400).json({ error: "Unknown stage" });
-      const reason = clean(b.reason), comment = clean(b.comment);
+      const rawReason = clean(b.reason), comment = clean(b.comment);
+      const reason = rawReason ? (st.reasons || []).find(x => x.toLowerCase() === String(rawReason).toLowerCase()) || rawReason : null;
       if ((st.hold || st.lost) && !reason) return res.status(400).json({ error: `Pick a reason for "${st.label}"` });
       if (st.won && line.countsOn === "first_disbursement") {
         const d = { ...before, ...(b.fields || {}) };

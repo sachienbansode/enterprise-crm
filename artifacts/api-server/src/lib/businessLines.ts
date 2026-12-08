@@ -57,7 +57,7 @@ const disbursal = (section = "Disbursement & fees"): LineField[] => [
   { k: "referring_unit", label: "Referred by another Ashika business", kind: "select", options: ["None", "Equity Fundraising", "ECM & Merchant Banking", "Real Estate Debt", "Private Equity", "Private Credit", "DNA Fund", "Global Family Office", "Broking", "Chairman's Office"], section },
 ];
 
-export const BUSINESS_LINES: BusinessLine[] = [
+const RAW_LINES: BusinessLine[] = [
   // ── B01 Equity Fundraising — company coverage → mandate → fundraise (BRD p.8-9, 22, 39-41) ──
   {
     id: "ib_eq", vertical: "ib", verticalName: "Investment Banking", label: "Equity Fundraising", short: "Equity", prefix: "EQ",
@@ -271,6 +271,35 @@ export const BUSINESS_LINES: BusinessLine[] = [
     ],
   },
 ];
+
+// ── Title Case for everything users see as a name: desks, stages, views, sections, field labels, dropdown values, reasons ──
+// (help texts, placeholders and descriptions stay as sentences). Acronyms and words already capitalised inside (ECM, IPO, BESS, M&A, FY) are kept.
+const MINOR = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "of", "on", "or", "per", "the", "to", "vs", "via", "with"]);
+export function titleCase(s: string): string {
+  let first = true;
+  return s.split(/(\s+)/).map(tok => {
+    if (/^\s+$/.test(tok)) return tok;
+    const out = tok.split("-").map((part, i) => {
+      const m = part.match(/^([^A-Za-z]*)([A-Za-z].*)?$/); if (!m || !m[2]) return part;
+      const [, pre, word] = m;
+      if (/[A-Z]/.test(word.slice(1)) || /^[A-Z]{2,}/.test(word)) return part;            // ECM, BESS, FY26, M&A, e-mail stays as typed if mixed
+      const lower = word.toLowerCase();
+      if (!first && i === 0 && !pre && MINOR.has(lower)) return lower;
+      return pre + word.charAt(0).toUpperCase() + word.slice(1);
+    }).join("-");
+    first = /[\/—(:]$/.test(tok) || tok === "/" || tok === "—";
+    return out;
+  }).join("");
+}
+const tc = (x?: string) => (x ? titleCase(x) : x);
+export const BUSINESS_LINES: BusinessLine[] = RAW_LINES.map(l => ({
+  ...l, label: titleCase(l.label), short: titleCase(l.short), valueLabel: titleCase(l.valueLabel), sections: l.sections.map(titleCase),
+  stages: l.stages.map(st => ({ ...st, label: titleCase(st.label), reasons: st.reasons?.map(titleCase) })),
+  views: l.views.map(v => ({ ...v, label: titleCase(v.label), filter: v.filter.in ? { ...v.filter, in: v.filter.in.map(titleCase) } : v.filter })),
+  fields: l.fields.map(f => ({ ...f, label: titleCase(f.label), section: titleCase(f.section), options: f.options?.map(titleCase) })),
+}));
+export const LENDER_STATUSES = ["To Approach", "Approached", "Interested", "Meeting Held", "Heads of Terms", "Due Diligence", "Sanctioned", "Declined"];
+void tc;
 
 export const lineById = (id?: string | null) => BUSINESS_LINES.find(l => l.id === id);
 export const linesOfVertical = (v: string) => BUSINESS_LINES.filter(l => l.vertical === v);

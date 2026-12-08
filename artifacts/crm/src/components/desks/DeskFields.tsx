@@ -20,8 +20,8 @@ export function showValue(f: DeskField, v: any, team: any[] = []): string {
     case "company": return v?.name || "—";
     case "user": return team.find(u => u.id === v)?.name || "—";
     case "multi": return (v as string[]).join(", ");
-    case "lenders": return `${v.length} lender${v.length === 1 ? "" : "s"}`;
-    case "tranches": return `${v.length} disbursement${v.length === 1 ? "" : "s"}`;
+    case "lenders": return `${v.length} Lender${v.length === 1 ? "" : "s"}`;
+    case "tranches": return `${v.length} Disbursement${v.length === 1 ? "" : "s"}`;
     default: return String(v);
   }
 }
@@ -41,7 +41,7 @@ export function CompanyPicker({ value, onChange, label }: { value: any; onChange
       <div className="relative">
         <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
         <input value={q} onChange={e => search(e.target.value)} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 200)}
-          placeholder={`Search or type a new ${label.toLowerCase()}`} className={`${inputCls} pl-9`} aria-label={label} />
+          placeholder={`Search or Type a New ${label}`} className={`${inputCls} pl-9`} aria-label={label} />
         {value?.id && <Check className="w-4 h-4 text-emerald-500 absolute right-3 top-1/2 -translate-y-1/2" />}
       </div>
       {open && q.trim().length >= 2 && (
@@ -55,7 +55,7 @@ export function CompanyPicker({ value, onChange, label }: { value: any; onChange
           ))}
           {!hits.some(h => h.name.toLowerCase() === q.trim().toLowerCase()) && (
             <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => { onChange({ name: q.trim() }); setOpen(false); }} className="w-full text-left px-3 py-2.5 text-sm text-blue-600 dark:text-blue-400 flex items-center gap-2">
-              <Plus className="w-4 h-4" /> New company “{q.trim()}”</button>
+              <Plus className="w-4 h-4" /> New Company “{q.trim()}”</button>
           )}
         </div>
       )}
@@ -63,11 +63,11 @@ export function CompanyPicker({ value, onChange, label }: { value: any; onChange
   );
 }
 
-const LENDER_STATUS = ["To approach", "Approached", "Interested", "Meeting held", "Heads of Terms", "Due diligence", "Sanctioned", "Declined"];
+const LENDER_STATUS = ["To Approach", "Approached", "Interested", "Meeting Held", "Heads of Terms", "Due Diligence", "Sanctioned", "Declined"];
 export function LendersEditor({ value, onChange }: { value: any[]; onChange: (v: any[]) => void }) {
   const list = Array.isArray(value) ? value : [];
   const [name, setName] = useState("");
-  const add = () => { if (!name.trim()) return; onChange([...list, { name: name.trim(), status: "To approach" }]); setName(""); };
+  const add = () => { if (!name.trim()) return; onChange([...list, { name: name.trim(), status: "To Approach" }]); setName(""); };
   return (
     <div className="space-y-2">
       {list.map((l, i) => (
@@ -80,11 +80,11 @@ export function LendersEditor({ value, onChange }: { value: any[]; onChange: (v:
             {LENDER_STATUS.map(s => <button type="button" key={s} onClick={() => onChange(list.map((x, j) => j === i ? { ...x, status: s } : x))}
               className={`flex-shrink-0 text-xs px-2.5 py-1.5 rounded-full border ${l.status === s ? (s === "Declined" ? "bg-red-600 border-red-600 text-white" : "bg-blue-600 border-blue-600 text-white") : "border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300"}`}>{s}</button>)}
           </div>
-          <input value={l.note || ""} onChange={e => onChange(list.map((x, j) => j === i ? { ...x, note: e.target.value } : x))} placeholder="Note (pricing, ticket, feedback…)" className={`${inputCls} h-10`} />
+          <input value={l.note || ""} onChange={e => onChange(list.map((x, j) => j === i ? { ...x, note: e.target.value } : x))} placeholder="Note (Pricing, Ticket, Feedback…)" className={`${inputCls} h-10`} />
         </div>
       ))}
       <div className="flex gap-2">
-        <input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); add(); } }} placeholder="Add a lender / investor" className={inputCls} />
+        <input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); add(); } }} placeholder="Add a Lender / Investor" className={inputCls} />
         <button type="button" onClick={add} disabled={!name.trim()} className="h-11 px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:opacity-40 flex-shrink-0">Add</button>
       </div>
     </div>
@@ -105,7 +105,7 @@ export function TranchesEditor({ value, onChange }: { value: any[]; onChange: (v
         </div>
       ))}
       <div className="flex items-center justify-between gap-2">
-        <button type="button" onClick={() => onChange([...list, { date: new Date().toISOString().slice(0, 10), amount_cr: "" }])} className="h-10 px-3 rounded-xl border border-dashed border-slate-300 dark:border-gray-700 text-sm text-blue-600 dark:text-blue-400 flex items-center gap-1.5"><Plus className="w-4 h-4" /> Add disbursement</button>
+        <button type="button" onClick={() => onChange([...list, { date: new Date().toISOString().slice(0, 10), amount_cr: "" }])} className="h-10 px-3 rounded-xl border border-dashed border-slate-300 dark:border-gray-700 text-sm text-blue-600 dark:text-blue-400 flex items-center gap-1.5"><Plus className="w-4 h-4" /> Add Disbursement</button>
         {list.length > 0 && <span className="text-xs text-slate-500">Total {cr(total)}</span>}
       </div>
     </div>
@@ -146,7 +146,7 @@ export function FieldInput({ f, value, onChange, team }: { f: DeskField; value: 
   if (f.kind === "date") return (
     <div className="space-y-1.5">
       <input type="date" value={value || ""} onChange={e => onChange(e.target.value || null)} className={inputCls} />
-      {f.core === "next_action_date" && <div className="flex gap-1.5 overflow-x-auto no-scrollbar">{[["Tomorrow", 1], ["+3 days", 3], ["+1 week", 7], ["+2 weeks", 14], ["+1 month", 30]].map(([l, d]) => (
+      {f.core === "next_action_date" && <div className="flex gap-1.5 overflow-x-auto no-scrollbar">{[["Tomorrow", 1], ["+3 Days", 3], ["+1 Week", 7], ["+2 Weeks", 14], ["+1 Month", 30]].map(([l, d]) => (
         <button type="button" key={l} onClick={() => onChange(new Date(Date.now() + Number(d) * 864e5).toISOString().slice(0, 10))} className="flex-shrink-0 text-xs px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-gray-800 text-slate-600 dark:text-gray-300">{l}</button>))}</div>}
     </div>
   );

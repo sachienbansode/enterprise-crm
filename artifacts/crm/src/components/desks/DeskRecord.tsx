@@ -8,9 +8,9 @@ import { Sheet, inputCls, areaCls, showValue, cr, fmtDate, type DeskField } from
 const stamp = (s?: string) => (s ? new Date(s).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 const EV: Record<string, { icon: any; tone: string; label: string }> = {
   created: { icon: PlusCircle, tone: "text-blue-500", label: "Created" }, stage: { icon: ArrowRightLeft, tone: "text-violet-500", label: "Stage" },
-  edited: { icon: Pencil, tone: "text-slate-500", label: "Updated" }, rescheduled: { icon: CalendarClock, tone: "text-amber-500", label: "Follow-up moved" },
+  edited: { icon: Pencil, tone: "text-slate-500", label: "Updated" }, rescheduled: { icon: CalendarClock, tone: "text-amber-500", label: "Follow-Up Moved" },
   reassigned: { icon: UserCheck, tone: "text-indigo-500", label: "Reassigned" }, comment: { icon: MessageSquare, tone: "text-sky-500", label: "Comment" },
-  mandate: { icon: Briefcase, tone: "text-emerald-600", label: "Mandate created" },
+  mandate: { icon: Briefcase, tone: "text-emerald-600", label: "Mandate Created" },
 };
 
 /** Move the stage: next stage first, reasons for On hold / Dropped / Lost, optional comment. */
@@ -47,8 +47,8 @@ function StageSheet({ cfg, rec, onClose, onDone }: { cfg: any; rec: any; onClose
     );
   };
   return (
-    <Sheet title="Move stage" sub={`${rec.code} · now: ${rec.stage_label}`} onClose={onClose}
-      footer={<button onClick={go} disabled={!ok || busy} className="w-full h-12 rounded-xl bg-blue-600 text-white text-[15px] font-semibold disabled:opacity-50 flex items-center justify-center gap-2">{busy && <RefreshCw className="w-4 h-4 animate-spin" />}{st ? `Move to ${st.label}` : "Pick a stage"}</button>}>
+    <Sheet title="Move Stage" sub={`${rec.code} · now: ${rec.stage_label}`} onClose={onClose}
+      footer={<button onClick={go} disabled={!ok || busy} className="w-full h-12 rounded-xl bg-blue-600 text-white text-[15px] font-semibold disabled:opacity-50 flex items-center justify-center gap-2">{busy && <RefreshCw className="w-4 h-4 animate-spin" />}{st ? `Move to ${st.label}` : "Pick a Stage"}</button>}>
       <div className="p-3 space-y-1">
         {flow.map((s: any, i: number) => <Row key={s.id} s={s} i={i} />)}
         <div className="h-px bg-slate-200 dark:bg-gray-800 my-2" />
@@ -61,7 +61,7 @@ function StageSheet({ cfg, rec, onClose, onDone }: { cfg: any; rec: any; onClose
         )}
         {needsTranche && (
           <div className="pt-3 space-y-2 rounded-xl">
-            <div className="text-[13px] font-medium text-slate-600 dark:text-gray-300">First disbursement * <span className="font-normal text-slate-400">— the deal counts from this</span></div>
+            <div className="text-[13px] font-medium text-slate-600 dark:text-gray-300">First Disbursement * <span className="font-normal text-slate-400">— the deal counts from this</span></div>
             <div className="grid grid-cols-2 gap-2"><input type="date" value={tr.date} onChange={e => setTr({ ...tr, date: e.target.value })} className={inputCls} />
               <input inputMode="decimal" placeholder="₹ Cr" value={tr.amount_cr} onChange={e => setTr({ ...tr, amount_cr: e.target.value })} className={inputCls} /></div>
             <input placeholder="Lender" value={tr.lender} onChange={e => setTr({ ...tr, lender: e.target.value })} className={inputCls} />
@@ -86,12 +86,12 @@ function TaskSheet({ rec, cfg, onClose }: { rec: any; cfg: any; onClose: () => v
     } catch (e: any) { appToast(e.message, "error"); } finally { setBusy(false); }
   };
   return (
-    <Sheet title="Add a task" sub={`${rec.code} · ${rec.company || ""}`} onClose={onClose}
-      footer={<button onClick={save} disabled={!title.trim() || busy} className="w-full h-12 rounded-xl bg-blue-600 text-white text-[15px] font-semibold disabled:opacity-50">Add task</button>}>
+    <Sheet title="Add a Task" sub={`${rec.code} · ${rec.company || ""}`} onClose={onClose}
+      footer={<button onClick={save} disabled={!title.trim() || busy} className="w-full h-12 rounded-xl bg-blue-600 text-white text-[15px] font-semibold disabled:opacity-50">Add Task</button>}>
       <div className="p-4 space-y-3">
         <div><label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">Task *</label><input value={title} onChange={e => setTitle(e.target.value)} className={inputCls} placeholder="e.g. Send teaser to Tata Capital" autoFocus /></div>
         <div><label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">Due</label><input type="date" value={due} onChange={e => setDue(e.target.value)} className={inputCls} /></div>
-        <div><label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">Assign to</label>
+        <div><label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">Assign To</label>
           <select value={owner} onChange={e => setOwner(e.target.value)} className={inputCls}><option value="">Me</option>{(cfg.team || []).map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
       </div>
     </Sheet>
@@ -141,7 +141,7 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
             const ci = arr.findIndex((x: any) => x.id === rec.stage); return <span key={s.id} title={s.label} className={`h-1.5 flex-1 rounded-full ${rec.lost ? "bg-red-300/60" : i <= ci ? "bg-blue-600" : "bg-slate-200 dark:bg-gray-700"}`} />; })}</div>
           <div className="grid grid-cols-2 gap-3 mt-3">
             <div><div className="text-[11px] uppercase tracking-wide text-slate-400">{cfg.valueLabel}</div><div className="text-lg font-bold text-slate-900 dark:text-white">{cr(rec.value_cr)}</div></div>
-            <div><div className="text-[11px] uppercase tracking-wide text-slate-400">{cfg.countsOn ? "Disbursed" : "Expected fee"}</div>
+            <div><div className="text-[11px] uppercase tracking-wide text-slate-400">{cfg.countsOn ? "Disbursed" : "Expected Fee"}</div>
               <div className="text-lg font-bold text-slate-900 dark:text-white">{cfg.countsOn ? cr(f.disbursed_cr) : rec.expected_fee ? cr(rec.expected_fee / 1e7) : "—"}</div></div>
           </div>
           {rec.won || rec.lost ? (   // closed: no next action to chase
@@ -151,8 +151,8 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
             </div>
           ) : (
           <div className={`mt-3 rounded-xl px-3 py-2.5 ${overdue ? "bg-red-50 dark:bg-red-950/40" : "bg-slate-50 dark:bg-gray-800/60"}`}>
-            <div className="text-[11px] uppercase tracking-wide text-slate-400">Next action</div>
-            <div className="text-[14px] text-slate-900 dark:text-gray-100">{rec.next_action || <span className="text-amber-600">None set</span>}</div>
+            <div className="text-[11px] uppercase tracking-wide text-slate-400">Next Action</div>
+            <div className="text-[14px] text-slate-900 dark:text-gray-100">{rec.next_action || <span className="text-amber-600">None Set</span>}</div>
             {rec.next_action_date && <div className={`text-[12.5px] ${overdue ? "text-red-600 font-semibold" : "text-slate-500"}`}>{overdue ? "Overdue · " : ""}{fmtDate(rec.next_action_date)}</div>}
           </div>)}
           {rec.mandate && <div className="mt-2 text-[13px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5"><Briefcase className="w-4 h-4" /> Mandate {rec.mandate.deal_code}</div>}
@@ -168,7 +168,7 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
         {(f.contact_mobile || f.contact_email || f.website) && (
           <div className="flex gap-2 overflow-x-auto no-scrollbar">
             {f.contact_mobile && <a href={`tel:${f.contact_mobile}`} className="flex-shrink-0 h-10 px-3.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-1.5"><Phone className="w-4 h-4" />{f.contact_name || "Call"}</a>}
-            {f.contact_email && <a href={`mailto:${f.contact_email}`} className="flex-shrink-0 h-10 px-3.5 rounded-full bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 text-sm flex items-center gap-1.5"><Mail className="w-4 h-4" />E-mail</a>}
+            {f.contact_email && <a href={`mailto:${f.contact_email}`} className="flex-shrink-0 h-10 px-3.5 rounded-full bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 text-sm flex items-center gap-1.5"><Mail className="w-4 h-4" />E-Mail</a>}
             {f.website && <a href={/^https?:/.test(f.website) ? f.website : `https://${f.website}`} target="_blank" rel="noreferrer" className="flex-shrink-0 h-10 px-3.5 rounded-full bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-200 text-sm flex items-center gap-1.5"><Globe className="w-4 h-4" />Website</a>}
           </div>
         )}
@@ -189,11 +189,11 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
                   <div key={x.k} className="space-y-1.5">{(f.lenders || []).map((l: any, i: number) => (
                     <div key={i} className="flex items-center gap-2 text-[14px]"><span className="flex-1 text-slate-900 dark:text-gray-100">{l.name}{l.note && <span className="block text-[12px] text-slate-500">{l.note}</span>}</span>
                       <span className={`text-[11px] px-2 py-0.5 rounded-full ${l.status === "Declined" ? "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300" : l.status === "Sanctioned" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" : "bg-slate-100 text-slate-600 dark:bg-gray-800 dark:text-gray-300"}`}>{l.status}</span></div>))}
-                    {!(f.lenders || []).length && <div className="text-sm text-slate-400">No lenders yet</div>}</div>
+                    {!(f.lenders || []).length && <div className="text-sm text-slate-400">No Lenders Yet</div>}</div>
                 ) : x.kind === "tranches" ? (
                   <div key={x.k} className="space-y-1">{(f.tranches || []).map((tr: any, i: number) => <div key={i} className="flex justify-between text-[14px] text-slate-800 dark:text-gray-200"><span>{fmtDate(tr.date)}{tr.lender ? ` · ${tr.lender}` : ""}</span><span className="font-semibold">{cr(tr.amount_cr)}</span></div>)}
                     {f.disbursed_cr != null && <div className="flex justify-between text-[13px] border-t border-slate-100 dark:border-gray-800 pt-1 mt-1 text-slate-500"><span>Total · first {fmtDate(f.first_disbursement)}</span><span>{cr(f.disbursed_cr)}{f.success_fee_cr != null ? ` · fee ${cr(f.success_fee_cr)}` : ""}</span></div>}
-                    {!(f.tranches || []).length && <div className="text-sm text-slate-400">No disbursement yet</div>}</div>
+                    {!(f.tranches || []).length && <div className="text-sm text-slate-400">No Disbursement Yet</div>}</div>
                 ) : (
                   <div key={x.k} className="grid grid-cols-[minmax(0,42%)_1fr] gap-3 text-[14px]">
                     <span className="text-slate-500">{x.label}</span>
@@ -202,12 +202,12 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
               </div>
             );
           })}
-          <button onClick={() => setShowEmpty(s => !s)} className="w-full h-10 text-sm text-blue-600 dark:text-blue-400">{showEmpty ? "Hide empty fields" : "Show all fields"}</button>
+          <button onClick={() => setShowEmpty(s => !s)} className="w-full h-10 text-sm text-blue-600 dark:text-blue-400">{showEmpty ? "Hide Empty Fields" : "Show All Fields"}</button>
           <div className="text-[12px] text-slate-400 text-center pb-2">Created {stamp(rec.created_at)}{rec.created_by_name ? ` by ${rec.created_by_name}` : ""} · updated {stamp(rec.updated_at)}</div>
         </>}
         {tab === "history" && (
           <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5 space-y-3">
-            {rec.can_edit && <div className="flex gap-2"><input value={note} onChange={e => setNote(e.target.value)} onKeyDown={e => e.key === "Enter" && addNote()} placeholder="Add a comment…" className={inputCls} />
+            {rec.can_edit && <div className="flex gap-2"><input value={note} onChange={e => setNote(e.target.value)} onKeyDown={e => e.key === "Enter" && addNote()} placeholder="Add a Comment…" className={inputCls} />
               <button onClick={addNote} disabled={!note.trim()} className="h-11 px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:opacity-40">Add</button></div>}
             <ol className="relative border-l border-slate-200 dark:border-gray-800 ml-2 space-y-3.5">
               {rec.events.map((e: any, i: number) => { const E = EV[e.action] || EV.edited; return (

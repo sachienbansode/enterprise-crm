@@ -34,7 +34,7 @@ function OptionsAdmin({ cfg, onClose, onSaved }: { cfg: any; onClose: () => void
     appToast("Dropdown updated", "success"); onSaved();
   };
   return (
-    <Sheet title="Dropdown values" sub={cfg.label} onClose={onClose} footer={<button onClick={save} className="w-full h-12 rounded-xl bg-blue-600 text-white font-semibold">Save values</button>}>
+    <Sheet title="Dropdown Values" sub={cfg.label} onClose={onClose} footer={<button onClick={save} className="w-full h-12 rounded-xl bg-blue-600 text-white font-semibold">Save Values</button>}>
       <div className="p-4 space-y-3">
         <select value={k} onChange={e => setK(e.target.value)} className={inputCls}>{editable.map((x: any) => <option key={x.k} value={x.k}>{x.section} — {x.label}</option>)}</select>
         <textarea value={text} onChange={e => setText(e.target.value)} rows={12} className={inputCls.replace("h-11", "py-2")} />
@@ -92,7 +92,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           {(desks || []).map(x => (
             <button key={x.id} onClick={() => setDesk(x.id)} className={`flex-shrink-0 w-[46%] sm:w-auto text-left rounded-2xl border p-3 transition ${x.id === desk ? "bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-600/20" : "bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800"}`}>
               <div className={`text-[14px] font-semibold leading-tight ${x.id === desk ? "" : "text-slate-900 dark:text-white"}`}>{x.label}</div>
-              <div className={`text-[12px] mt-1 ${x.id === desk ? "text-blue-100" : "text-slate-500"}`}>{x.open} open{x.hold ? ` · ${x.hold} on hold` : ""}</div>
+              <div className={`text-[12px] mt-1 ${x.id === desk ? "text-blue-100" : "text-slate-500"}`}>{x.open} Open{x.hold ? ` · ${x.hold} On Hold` : ""}</div>
             </button>
           ))}
         </div>
@@ -108,7 +108,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
         </div>
         {/* search + filters */}
         <div className="flex gap-2">
-          <SearchBox value={q} onChange={setQ} placeholder="Company, contact, lender, code…" />
+          <SearchBox value={q} onChange={setQ} placeholder="Company, Contact, Lender, Code…" />
           <button onClick={() => setShowFilters(true)} className={`relative h-11 px-3 rounded-xl border flex items-center gap-1.5 text-sm ${filterCount ? "border-blue-600 text-blue-600 bg-blue-50 dark:bg-blue-950/40" : "border-slate-300 dark:border-gray-700 text-slate-600 dark:text-gray-300 bg-white dark:bg-gray-900"}`}>
             <SlidersHorizontal className="w-4 h-4" /><span className="hidden sm:inline">Filters</span>{filterCount > 0 && <span className="text-[11px] font-bold">{filterCount}</span>}
           </button>
@@ -121,7 +121,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           ))}
         </div>}
         {data && <div className="grid grid-cols-3 gap-2">
-          {[["Records", String(data.totals.count)], [cfg?.valueLabel || "Value", cr(data.totals.value_cr)], cfg?.countsOn ? ["Disbursed", cr(data.totals.disbursed_cr)] : ["Expected fee", cr(data.totals.fee_cr)]].map(([l, v]) => (
+          {[["Records", String(data.totals.count)], [cfg?.valueLabel || "Value", cr(data.totals.value_cr)], cfg?.countsOn ? ["Disbursed", cr(data.totals.disbursed_cr)] : ["Expected Fee", cr(data.totals.fee_cr)]].map(([l, v]) => (
             <div key={l} className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 px-3 py-2.5"><div className="text-[11px] text-slate-500 truncate">{l}</div><div className="text-[15px] sm:text-lg font-bold text-slate-900 dark:text-white truncate">{v}</div></div>))}
         </div>}
         {/* list */}
@@ -129,7 +129,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           : !data.rows.length ? (
             <div className="py-14 text-center space-y-3">
               <div className="text-sm text-slate-500">{q ? `Nothing matches “${q}”.` : "Nothing in this view yet."}</div>
-              <button onClick={() => setCreating(true)} className="h-11 px-5 rounded-xl bg-blue-600 text-white text-sm font-semibold inline-flex items-center gap-1.5"><Plus className="w-4 h-4" />New {cfg.short.toLowerCase()} record</button>
+              <button onClick={() => setCreating(true)} className="h-11 px-5 rounded-xl bg-blue-600 text-white text-sm font-semibold inline-flex items-center gap-1.5"><Plus className="w-4 h-4" />New {cfg.short} Record</button>
             </div>
           ) : (<>
             <div className={`md:hidden space-y-2.5 ${loading ? "opacity-60" : ""}`}>
@@ -150,12 +150,12 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
                     <div className="mt-2 flex items-center gap-1.5 flex-wrap">
                       <span className={`text-[11.5px] px-2 py-0.5 rounded-full text-white ${r.stage_color || "bg-slate-400"}`}>{r.stage_label}</span>
                       {r.mandate && <span className="text-[11.5px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 flex items-center gap-1"><Briefcase className="w-3 h-3" />{r.mandate.deal_code}</span>}
-                      {(r.fields.lenders || []).length > 0 && <span className="text-[11.5px] text-slate-500">{r.fields.lenders.length} lenders</span>}
+                      {(r.fields.lenders || []).length > 0 && <span className="text-[11.5px] text-slate-500">{r.fields.lenders.length} Lenders</span>}
                     </div>
                     {(r.next_action || r.next_action_date || (!r.won && !r.lost)) && (
                       <div className={`mt-2 text-[12.5px] flex items-center gap-1.5 ${late ? "text-red-600 font-medium" : r.next_action ? "text-slate-600 dark:text-gray-300" : "text-amber-600"}`}>
                         {late ? <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" /> : <CalendarClock className="w-3.5 h-3.5 flex-shrink-0" />}
-                        <span className="truncate">{r.next_action || (r.won || r.lost ? "" : "No next action")}{r.next_action_date ? ` · ${fmtDate(r.next_action_date)}` : ""}</span>
+                        <span className="truncate">{r.next_action || (r.won || r.lost ? "" : "No Next Action")}{r.next_action_date ? ` · ${fmtDate(r.next_action_date)}` : ""}</span>
                       </div>
                     )}
                     {(r.hold_reason || r.lost_reason) && <div className="mt-1 text-[12px] text-amber-700 dark:text-amber-300 truncate">{r.hold_reason || r.lost_reason}</div>}
@@ -166,7 +166,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
             <div className={`hidden md:block rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 overflow-x-auto ${loading ? "opacity-60" : ""}`}>
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-200 dark:border-gray-800">
-                  {["Company", "Stage", cfg.valueLabel, ...listCols.map((f: any) => f.label), "Owner", "Next action"].map(h => <th key={h} className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
+                  {["Company", "Stage", cfg.valueLabel, ...listCols.map((f: any) => f.label), "Owner", "Next Action"].map(h => <th key={h} className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
                 <tbody>{data.rows.map((r: any) => {
                   const late = r.next_action_date && r.next_action_date < today() && !r.won && !r.lost;
                   return (
@@ -193,12 +193,12 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
       {showFilters && cfg && (
         <Sheet title="Filters" sub={cfg.label} onClose={() => setShowFilters(false)}
           footer={<div className="flex gap-2"><button onClick={() => { setStage(""); setOwner(""); setPriority(""); setDue(""); setSort("next"); }} className="h-12 px-5 rounded-xl text-slate-600 dark:text-gray-300">Clear</button>
-            <button onClick={() => setShowFilters(false)} className="flex-1 h-12 rounded-xl bg-blue-600 text-white font-semibold">Show {data?.total ?? ""} records</button></div>}>
+            <button onClick={() => setShowFilters(false)} className="flex-1 h-12 rounded-xl bg-blue-600 text-white font-semibold">Show {data?.total ?? ""} Records</button></div>}>
           <div className="p-4 space-y-4">
             {([["Owner", owner, setOwner, [["", "Everyone"], ["me", "Mine"], ...(cfg.team || []).map((u: any) => [u.id, u.name])]],
               ["Priority", priority, setPriority, [["", "Any"], ["High", "High"], ["Medium", "Medium"], ["Low", "Low"]]],
-              ["Follow-up", due, setDue, [["", "Any"], ["overdue", "Overdue"], ["week", "Due in 7 days"], ["none", "No next action"]]],
-              ["Sort", sort, setSort, [["next", "Next follow-up"], ["value", "Largest first"], ["updated", "Recently updated"], ["stage", "Furthest stage"], ["priority", "Priority"], ["company", "Company A–Z"]]],
+              ["Follow-up", due, setDue, [["", "Any"], ["overdue", "Overdue"], ["week", "Due in 7 Days"], ["none", "No Next Action"]]],
+              ["Sort", sort, setSort, [["next", "Next Follow-Up"], ["value", "Largest First"], ["updated", "Recently Updated"], ["stage", "Furthest Stage"], ["priority", "Priority"], ["company", "Company A–Z"]]],
             ] as [string, string, (s: string) => void, string[][]][]).map(([label, val, setter, opts]) => (
               <div key={label}><div className="text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{label}</div>
                 {opts.length > 6 ? <select value={val} onChange={e => setter(e.target.value)} className={inputCls}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
@@ -206,7 +206,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
               </div>
             ))}
             <div><div className="text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">Stage</div>
-              <select value={stage} onChange={e => setStage(e.target.value)} className={inputCls}><option value="">All stages</option>{cfg.stages.map((s: any) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
+              <select value={stage} onChange={e => setStage(e.target.value)} className={inputCls}><option value="">All Stages</option>{cfg.stages.map((s: any) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
           </div>
         </Sheet>
       )}

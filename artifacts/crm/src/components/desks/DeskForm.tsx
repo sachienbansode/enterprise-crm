@@ -55,7 +55,7 @@ export function DeskForm({ cfg, record, onClose, onSaved }: { cfg: any; record?:
         <div className="flex gap-2">
           <button onClick={onClose} className="h-12 px-5 rounded-xl text-slate-600 dark:text-gray-300 text-[15px]">Cancel</button>
           <button onClick={save} disabled={busy} className="flex-1 h-12 rounded-xl bg-blue-600 active:bg-blue-700 text-white text-[15px] font-semibold disabled:opacity-60 flex items-center justify-center gap-2">
-            {busy && <RefreshCw className="w-4 h-4 animate-spin" />}{editing ? "Save changes" : "Create"}</button>
+            {busy && <RefreshCw className="w-4 h-4 animate-spin" />}{editing ? "Save Changes" : "Create"}</button>
         </div>
       </div>}>
       <div className="p-3 sm:p-4 space-y-3">
