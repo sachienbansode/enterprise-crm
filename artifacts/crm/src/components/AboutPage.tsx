@@ -7,6 +7,8 @@ const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } ca
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
   { date: "08 Dec 2026", title: "NIYTRI Intelligence (NI)", items: [
+    "NI Learning: Export and Import — approved lessons move to another deployment, or ship with the app so every new deployment starts trained.",
+    "Investment Banking dashboard on phones: My Day is one panel with Overdue, Actions, Meetings and Priority tabs — no empty boxes or scroll-inside-scroll; first five shown, then Show All.",
     "About now explains how NIYTRI Intelligence works — how it reads your question, which data it can see, the checks it runs before answering and how it learns from feedback.",
     "The assistant is now NIYTRI Intelligence everywhere — NI on the phone tab bar, menu badge and admin menu (NI Settings, NI Learning, NI Logs, NI Prompts & Access).",
     "Older IB opportunities now show their deal size and estimated fee on the desks (copied from the old fields once, amounts in rupees / lakh read as crore correctly).",
@@ -65,7 +67,7 @@ const RELEASES: { date: string; title: string; items: string[] }[] = [
     "Opportunities and deals can be created only in verticals the user works in.",
     "Call audits, and the SRs they raise, belong to their business: AMC ones are seen only by AMC users. Mutual fund SR categories added (redemption, SIP, switch / STP / SWP, CAS, NAV / IDCW, nominee / bank mandate, KYC, distributor, SCORES).",
   ] },
-  { date: "18 Nov 2026", title: "Call Recording Audits (CRO team)", items: [
+  { date: "18 Nov 2026", title: "Call Recording Audits", items: [
     "Call Audits (CRO, Risk, Compliance, admins): add call recordings by uploading the files, by entering each file's name and path on the recorder server / shared drive, or both; date, time and number are read from the file name.",
     "Pick a random or risk-based sample, listen at 1×–2× with ±10 s skips, and answer a 10-point checklist (identity check, disclosures, no assured returns, product information, suitability, confidential information, instruction read-back, conduct, complaint logging, follow-up).",
     "Optional transcript and NI pre-check that suggests answers — the auditor decides.",

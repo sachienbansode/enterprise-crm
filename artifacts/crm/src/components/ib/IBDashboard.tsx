@@ -23,6 +23,9 @@ export default function IBDashboard({ t, isDark, onNav }: { t: any; isDark: bool
   useCurrUnit();
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<string>("");
+  const [showAll, setShowAll] = useState(false);
+  const narrow = typeof window !== "undefined" && window.innerWidth < 520;
   const [scope, setScope] = useState<"team" | "mine">(() => { try { return (localStorage.getItem("ib_dash_scope") as any) || "team"; } catch { return "team"; } });
   const c = isDark ? PALETTE.dark : PALETTE.light;
 
@@ -44,20 +47,10 @@ export default function IBDashboard({ t, isDark, onNav }: { t: any; isDark: bool
   const k = data.kpis, md = data.myDay;
   const today = new Date(new Date().toDateString());
 
-  const MyDayCard = ({ title, icon: Icon, n, tone, children, empty }: any) => (
-    <div className={`${card} p-4 flex flex-col min-h-[110px] sm:min-h-[180px]`}>
-      <div className="flex items-center gap-2 mb-2">
-        <Icon className={`w-4 h-4 ${tone}`} />
-        <div className={`text-xs font-bold uppercase tracking-wide ${t.text} flex-1`}>{title}</div>
-        <span className={`text-xs font-bold ${n ? tone : t.textMuted}`}>{n}</span>
-      </div>
-      <div className="space-y-1.5 overflow-y-auto max-h-56">{n ? children : <div className={`text-xs ${t.textMuted}`}>{empty}</div>}</div>
-    </div>
-  );
   const Row = ({ onClick, title, sub, warn }: any) => (
-    <button onClick={onClick} className={`w-full text-left rounded-lg px-2.5 py-1.5 ${t.bgCard2} hover:ring-1 hover:ring-blue-500/50`}>
-      <div className={`text-xs font-medium ${warn ? "text-red-500" : t.text} truncate`}>{title}</div>
-      {sub && <div className={`text-[10px] ${t.textMuted} truncate`}>{sub}</div>}
+    <button onClick={onClick} className={`w-full text-left rounded-xl px-3 py-2.5 ${t.bgCard2} hover:ring-1 hover:ring-blue-500/50 active:opacity-80`}>
+      <div className={`text-[13px] font-medium leading-snug ${warn ? "text-red-500" : t.text} line-clamp-2`}>{title}</div>
+      {sub && <div className={`text-[11px] ${t.textMuted} mt-0.5 line-clamp-2`}>{sub}</div>}
     </button>
   );
   const Kpi = ({ label, value, sub, onClick }: any) => (
@@ -72,7 +65,7 @@ export default function IBDashboard({ t, isDark, onNav }: { t: any; isDark: bool
       <BarChart data={rows} layout="vertical" margin={{ left: 4, right: 16, top: 4, bottom: 4 }}>
         <CartesianGrid horizontal={false} stroke={c.grid} />
         <XAxis type="number" tick={{ fill: c.axis, fontSize: 11 }} tickFormatter={fmt === money ? (v: number) => fmtAxisINR(v) : fmt} allowDecimals={!!fmt} axisLine={false} tickLine={false} />
-        <YAxis type="category" dataKey="name" width={130} tick={{ fill: c.axis, fontSize: 11 }} axisLine={false} tickLine={false} />
+        <YAxis type="category" dataKey="name" width={narrow ? 92 : 130} tick={{ fill: c.axis, fontSize: 11 }} axisLine={false} tickLine={false} />
         <Tooltip contentStyle={tip} cursor={{ fill: isDark ? "#ffffff0d" : "#0000000a" }} formatter={(v: any) => [fmt ? fmt(v) : v, ""]} separator="" />
         <Bar dataKey={dataKey} fill={c.s1} radius={[0, 4, 4, 0]} barSize={16} onClick={toLeads} style={{ cursor: "pointer" }} />
       </BarChart>
@@ -82,41 +75,67 @@ export default function IBDashboard({ t, isDark, onNav }: { t: any; isDark: bool
   const funnelMax = Math.max(1, ...data.funnel.map((f: any) => f.count));
 
   return (
-    <div className="p-4 sm:p-5 space-y-4 overflow-y-auto h-full">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-amber-600 flex items-center justify-center"><TrendingUp className="w-4 h-4 text-white" /></div>
-        <div className="mr-auto">
-          <div className={`text-base font-bold ${t.text}`}>Investment Banking</div>
-          <div className={`text-[11px] ${t.textMuted}`}>What happened, what matters, what needs action</div>
+    <div className="p-3 sm:p-5 space-y-4 overflow-y-auto overflow-x-hidden h-full">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+        <div className="flex items-center gap-2 min-w-0 flex-1 basis-[220px]">
+          <div className="w-8 h-8 rounded-lg bg-amber-600 flex items-center justify-center flex-shrink-0"><TrendingUp className="w-4 h-4 text-white" /></div>
+          <div className="min-w-0">
+            <div className={`text-base font-bold ${t.text} truncate`}>Investment Banking</div>
+            <div className={`text-[11px] ${t.textMuted} truncate`}>What happened, what matters, what needs action</div>
+          </div>
         </div>
-        <div className={`flex rounded-lg border ${t.border} overflow-hidden text-xs`}>
-          {(["team", "mine"] as const).map(s => <button key={s} onClick={() => setScope(s)} className={`px-3 py-1.5 ${scope === s ? "bg-blue-600 text-white" : t.textSub}`}>{s === "team" ? "Team" : "Mine"}</button>)}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className={`flex flex-1 sm:flex-none rounded-lg border ${t.border} overflow-hidden text-xs`}>
+            {(["team", "mine"] as const).map(s => <button key={s} onClick={() => setScope(s)} className={`flex-1 px-3 py-2 ${scope === s ? "bg-blue-600 text-white" : t.textSub}`}>{s === "team" ? "Team" : "Mine"}</button>)}
+          </div>
+          <button onClick={() => quickLog()} className="text-xs px-3 py-2 rounded-lg bg-violet-600 text-white flex items-center gap-1.5 flex-shrink-0"><Mic className="w-3.5 h-3.5" /> Quick Log</button>
+          <button onClick={load} aria-label="Refresh" className={`p-2 rounded-lg border ${t.border} ${t.textMuted} flex-shrink-0`}><RefreshCw className="w-4 h-4" /></button>
         </div>
-        <button onClick={() => quickLog()} className="text-xs px-3 py-1.5 rounded-lg bg-violet-600 text-white flex items-center gap-1.5"><Mic className="w-3.5 h-3.5" /> Quick Log</button>
-        <button onClick={load} aria-label="Refresh" className={`text-xs p-2 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button>
       </div>
 
-      {/* My Day */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        <MyDayCard title="Today's meetings" icon={CalendarClock} n={md.meetings.length} tone="text-blue-500" empty="No meetings logged for today.">
-          {md.meetings.map((m: any) => <Row key={m.id} onClick={() => openCompany(m.client_id)} title={`${time(m.occurred_at)} · ${m.title || m.type}`} sub={m.company} />)}
-        </MyDayCard>
-        <MyDayCard title="Pending actions" icon={ArrowRight} n={md.actions.length} tone="text-amber-500" empty="No next actions due in the next 2 days.">
-          {md.actions.map((a: any) => {
-            const late = new Date(a.next_action_date) < today;
-            return <Row key={a.id} onClick={toLeads} warn={late} title={a.next_action} sub={`${a.company || a.name} · ${late ? "overdue since " : ""}${d(a.next_action_date)}`} />;
-          })}
-        </MyDayCard>
-        <MyDayCard title="Overdue & due today" icon={AlertTriangle} n={md.overdueTasks.length} tone="text-red-500" empty="Nothing overdue or due today.">
-          {md.overdueTasks.map((x: any) => <Row key={x.id} onClick={() => openCompany(x.client_id)} warn={new Date(x.due_date) < today} title={x.title} sub={`${x.owner_name || "—"} · ${x.company || ""} · ${new Date(x.due_date) < today ? `overdue since ${d(x.due_date)}` : "due today"}`} />)}
-        </MyDayCard>
-        <MyDayCard title="Priority opportunities" icon={Star} n={md.priority.length} tone="text-violet-500" empty="No high-priority opportunities open.">
-          {md.priority.map((p: any) => <Row key={p.id} onClick={toLeads} title={p.name} sub={`${p.stage}${p.expected_fee ? ` · fee ${money(Number(p.expected_fee))}` : ""}${p.next_action ? ` · → ${p.next_action}` : ""}`} />)}
-        </MyDayCard>
-      </div>
+      {/* My Day — one panel with a tab per list: no empty boxes, no scroll-inside-scroll */}
+      {(() => {
+        const tabs = [
+          { id: "overdue", label: "Overdue & Today", short: "Overdue", icon: AlertTriangle, tone: "text-red-500", ring: "ring-red-500", n: md.overdueTasks.length, empty: "Nothing overdue or due today." },
+          { id: "actions", label: "Pending Actions", short: "Actions", icon: ArrowRight, tone: "text-amber-500", ring: "ring-amber-500", n: md.actions.length, empty: "No next actions due in the next 2 days." },
+          { id: "meetings", label: "Today's Meetings", short: "Meetings", icon: CalendarClock, tone: "text-blue-500", ring: "ring-blue-500", n: md.meetings.length, empty: "No meetings logged for today." },
+          { id: "priority", label: "Priority Opportunities", short: "Priority", icon: Star, tone: "text-violet-500", ring: "ring-violet-500", n: md.priority.length, empty: "No high-priority opportunities open." },
+        ];
+        const cur = tabs.find(x => x.id === tab) || tabs.find(x => x.n) || tabs[0];
+        const rows: any[] = cur.id === "overdue"
+          ? md.overdueTasks.map((x: any) => <Row key={x.id} onClick={() => openCompany(x.client_id)} warn={new Date(x.due_date) < today} title={x.title} sub={`${new Date(x.due_date) < today ? `Overdue since ${d(x.due_date)}` : "Due today"} · ${x.company || ""}${x.owner_name ? ` · ${x.owner_name}` : ""}`} />)
+          : cur.id === "actions"
+          ? md.actions.map((a: any) => { const late = new Date(a.next_action_date) < today; return <Row key={a.id} onClick={toLeads} warn={late} title={a.next_action} sub={`${late ? `Overdue since ${d(a.next_action_date)}` : `Due ${d(a.next_action_date)}`} · ${a.company || a.name}`} />; })
+          : cur.id === "meetings"
+          ? md.meetings.map((m: any) => <Row key={m.id} onClick={() => openCompany(m.client_id)} title={`${time(m.occurred_at)} · ${m.title || m.type}`} sub={m.company} />)
+          : md.priority.map((p: any) => <Row key={p.id} onClick={toLeads} title={p.name} sub={`${p.stage}${p.expected_fee ? ` · fee ${money(Number(p.expected_fee))}` : ""}${p.next_action ? ` · next: ${p.next_action}` : ""}`} />);
+        const LIMIT = 5;
+        return (
+          <div className={`${card} p-3 sm:p-4`}>
+            <div className="grid grid-cols-4 gap-2">
+              {tabs.map(x => (
+                <button key={x.id} onClick={() => { setTab(x.id); setShowAll(false); }}
+                  className={`rounded-xl px-2 py-2 text-left min-w-0 ${t.bgCard2} ${cur.id === x.id ? `ring-2 ${x.ring}` : "hover:ring-1 hover:ring-blue-500/40"}`}>
+                  <div className="flex items-center gap-1.5"><x.icon className={`w-3.5 h-3.5 flex-shrink-0 ${x.tone}`} /><span className={`text-lg font-bold leading-none ${x.n ? x.tone : t.textMuted}`}>{x.n}</span></div>
+                  <div className={`text-[11px] mt-1 ${t.textSub} truncate`}>{narrow ? x.short : x.label}</div>
+                </button>
+              ))}
+            </div>
+            <div className={`text-xs font-semibold ${t.text} mt-3 mb-2`}>{cur.label}</div>
+            {rows.length ? (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">{showAll ? rows : rows.slice(0, LIMIT)}</div>
+            ) : <div className={`text-xs ${t.textMuted} py-2`}>{cur.empty}</div>}
+            {rows.length > LIMIT && (
+              <button onClick={() => setShowAll(v => !v)} className="mt-2 w-full text-xs font-medium text-blue-500 py-2 rounded-lg hover:bg-blue-500/10">
+                {showAll ? "Show fewer" : `Show all ${rows.length}`}
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 [&>*]:min-w-0">
         <Kpi label="Open Pipeline" value={k.openOpportunities} sub={k.noNextAction ? `${k.noNextAction} without a next action` : "all have a next action"} onClick={toLeads} />
         <Kpi label="Transaction Value" value={money(k.pipelineValue)} sub="open opportunities" onClick={toLeads} />
         <Kpi label="Expected Fee" value={money(k.expectedFee)} sub="open opportunities" onClick={toLeads} />
@@ -125,7 +144,7 @@ export default function IBDashboard({ t, isDark, onNav }: { t: any; isDark: bool
         <Kpi label="Win Rate" value={k.winRate === null ? "—" : `${k.winRate}%`} sub="of decided opportunities" onClick={toLeads} />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 [&>*]:min-w-0">
         {/* Conversion funnel */}
         <div className={`${card} p-4`}>
           <div className={`text-sm font-semibold ${t.text}`}>Lead → Pitch → Mandate → Transaction</div>

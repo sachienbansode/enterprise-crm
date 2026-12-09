@@ -3,7 +3,7 @@ import { query, pool } from "../lib/db";
 import { encrypt, decrypt } from "../lib/crypto";
 import { visibleNames } from "../lib/visibility";
 import { VERTICALS, runScoped, schemaText, renderResults, makeMasker, type Scope } from "../lib/aiAgent";
-import { guardSql, ZERO_ROWS_HINT, lessonsFor } from "../lib/aiLearning";
+import { guardSql, ZERO_ROWS_HINT, lessonsFor, exportLessons, importLessons } from "../lib/aiLearning";
 import { agentTurn, isNarration, type AgentMsg } from "../lib/aiTools";
 
 const router = Router();
@@ -324,6 +324,25 @@ router.get("/lessons", async (req, res) => {
     const counts = Object.fromEntries((await query("SELECT status, COUNT(*)::int n FROM ai_lessons GROUP BY 1")).rows.map((r: any) => [r.status, r.n]));
     const fb = (await query("SELECT COUNT(*) FILTER (WHERE rating>0)::int up, COUNT(*) FILTER (WHERE rating<0)::int down FROM ai_feedback WHERE created_at > NOW() - interval '30 days'")).rows[0];
     res.json({ rows, counts, feedback_30d: fb });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+// Admin: carry what NI has learned to another deployment — export approved lessons, import a pack
+router.get("/lessons/export", async (req, res) => {
+  try {
+    if (!AI_ADMIN.test(String(req.user?.role || ""))) return res.status(403).json({ error: "Only administrators manage NI lessons" });
+    const pack = await exportLessons();
+    res.setHeader("Content-Disposition", `attachment; filename="ni-lessons.json"`);
+    res.json(pack);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+router.post("/lessons/import", async (req, res) => {
+  try {
+    if (!AI_ADMIN.test(String(req.user?.role || ""))) return res.status(403).json({ error: "Only administrators manage NI lessons" });
+    const b = req.body || {};
+    const list = Array.isArray(b) ? b : Array.isArray(b.lessons) ? b.lessons : null;
+    if (!list) return res.status(400).json({ error: "This is not an NI lessons file (expected a \"lessons\" list)" });
+    const r = await importLessons(list, "import", req.user?.name || "Admin");
+    res.json(r);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 async function testLessonSql(sql: string) {

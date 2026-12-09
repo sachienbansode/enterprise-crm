@@ -1,4 +1,6 @@
+import { createHash } from "crypto";
 import { query } from "./db";
+import BUNDLED from "../data/ni-lessons.json";
 import { VERTICALS } from "./aiAgent";
 import { BUSINESS_LINES } from "./businessLines";
 
@@ -22,6 +24,51 @@ export async function ensureAiLearning() {
     reviewed_by_name varchar(160), reviewed_at timestamptz, review_note text, uses integer DEFAULT 0, last_used_at timestamptz,
     created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now())`);
   await query("CREATE INDEX IF NOT EXISTS ix_ai_lessons_status ON ai_lessons (status, created_at DESC)");
+  // Portable learning: a fingerprint per lesson, so lessons can be exported from one deployment and loaded into another without duplicates
+  //   (computed by the database, so new, edited and imported lessons always carry it; same formula as lessonFingerprint below)
+  await query(`ALTER TABLE ai_lessons ADD COLUMN IF NOT EXISTS fingerprint text GENERATED ALWAYS AS (md5(
+      lower(btrim(regexp_replace(COALESCE(rule, ''), '\\s+', ' ', 'g'))) || '|' || lower(btrim(regexp_replace(COALESCE(question, ''), '\\s+', ' ', 'g'))))) STORED`);
+  await query("CREATE INDEX IF NOT EXISTS ix_ai_lessons_fp ON ai_lessons (fingerprint)");
+  // Lessons shipped with the app (src/data/ni-lessons.json) — every new deployment starts trained
+  const pack: any = BUNDLED;
+  if (Array.isArray(pack?.lessons) && pack.lessons.length) {
+    const r = await importLessons(pack.lessons, "bundled", "NIYTRI Intelligence pack");
+    if (r.added) console.log(`[ni] loaded ${r.added} bundled lesson(s)`);
+  }
+}
+
+// ── Portable lessons: export from one deployment, import (or ship in src/data/ni-lessons.json) to another ──
+const norm = (v: any) => String(v || "").replace(/[ \t\n\r\f\v]+/g, " ").trim().toLowerCase();
+export function lessonFingerprint(l: { rule?: string | null; question?: string | null }) {
+  return createHash("md5").update(`${norm(l.rule)}|${norm(l.question)}`).digest("hex");
+}
+export async function exportLessons() {
+  const rows = (await query(`SELECT title, rule, question, sql, source, reviewed_by_name, reviewed_at, created_at FROM ai_lessons
+                              WHERE status='approved' AND (COALESCE(rule,'') <> '' OR (COALESCE(question,'') <> '' AND COALESCE(sql,'') <> '')) ORDER BY created_at`)).rows;
+  return {
+    format: "niytri-ni-lessons", version: 1, exported_at: new Date().toISOString(),
+    note: "NIYTRI Intelligence lessons. Import in Admin → NI Settings → NI Learning, or ship as artifacts/api-server/src/data/ni-lessons.json.",
+    lessons: rows.map((r: any) => ({ title: r.title || null, rule: r.rule || null, question: r.question || null, sql: r.sql || null,
+      approved_by: r.reviewed_by_name || null, approved_at: r.reviewed_at || null })),
+  };
+}
+/** Add lessons as approved. A lesson this deployment already has (same rule + question, in any status — even rejected) is skipped. */
+export async function importLessons(list: any[], source: string, by: string) {
+  let added = 0, skipped = 0; const errors: string[] = [];
+  for (const l of (list || []).slice(0, 2000)) {
+    const rule = String(l?.rule || "").trim().slice(0, 4000) || null, question = String(l?.question || "").trim().slice(0, 2000) || null;
+    const sql = String(l?.sql || "").trim().slice(0, 20000) || null;
+    if (!rule && !(question && sql)) { skipped++; continue; }
+    if (sql) { const g = guardSql(sql); if (g) { errors.push(`${question || rule}: ${g.slice(0, 160)}`); skipped++; continue; } }
+    const fp = lessonFingerprint({ rule, question });
+    if ((await query("SELECT 1 FROM ai_lessons WHERE fingerprint=$1 LIMIT 1", [fp])).rows[0]) { skipped++; continue; }
+    await query(`INSERT INTO ai_lessons (title, rule, question, sql, source, status, proposed_by_name, reviewed_by_name, reviewed_at, review_note)
+                 VALUES ($1,$2,$3,$4,$5,'approved',$6,$6,NOW(),$7)`,
+      [String(l?.title || rule || question).slice(0, 200), rule, question, sql, source.slice(0, 20), by.slice(0, 160),
+       `Imported${l?.approved_by ? ` — approved by ${String(l.approved_by).slice(0, 80)} on the source deployment` : ""}`]);
+    added++;
+  }
+  return { added, skipped, errors: errors.slice(0, 20) };
 }
 
 const DESK_IDS = BUSINESS_LINES.map(l => l.id);

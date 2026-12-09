@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GraduationCap, CheckCircle2, XCircle, PauseCircle, Play, RefreshCw, ThumbsUp, ThumbsDown, Pencil, Database } from "lucide-react";
+import { GraduationCap, CheckCircle2, XCircle, PauseCircle, Play, RefreshCw, ThumbsUp, ThumbsDown, Pencil, Database, Download, Upload } from "lucide-react";
 import { appToast } from "../lib/dialog";
 
 // Admin → NI Settings → NI Learning: lessons NIYTRI Intelligence proposed from user feedback. Nothing is used until approved here.
@@ -77,6 +77,25 @@ function LessonCard({ l, onChanged }: { l: any; onChanged: () => void }) {
 
 export default function AdminAILearning() {
   const [status, setStatus] = useState("pending"); const [d, setD] = useState<any>(null); const [rev, setRev] = useState(0);
+  const exportPack = async () => {
+    try {
+      const r = await fetch("/api/ai/lessons/export"); const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Export failed");
+      const url = URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a"); a.href = url; a.download = "ni-lessons.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+      appToast(`Exported ${j.lessons.length} approved lesson(s)`, "success");
+    } catch (e: any) { appToast(e.message, "error"); }
+  };
+  const importPack = async (file?: File) => {
+    if (!file) return;
+    try {
+      const body = JSON.parse(await file.text());
+      const r = await fetch("/api/ai/lessons/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Import failed");
+      appToast(`Imported ${j.added} lesson(s)${j.skipped ? ` · ${j.skipped} already here or not valid` : ""}`, j.errors?.length ? "error" : "success");
+      setStatus("approved"); setRev(x => x + 1);
+    } catch (e: any) { appToast(e.message?.includes("JSON") ? "This is not an NI lessons file" : e.message, "error"); }
+  };
   useEffect(() => { setD(null); fetch(`/api/ai/lessons?status=${status}`).then(r => r.json()).then(setD).catch(() => setD({ rows: [], counts: {} })); }, [status, rev]);
   return (
     <div className="h-full overflow-y-auto bg-slate-50 dark:bg-gray-950">
@@ -88,6 +107,17 @@ export default function AdminAILearning() {
             <div className="text-[13px] text-slate-500">Lessons NIYTRI Intelligence proposed from 👍 / 👎 feedback. Nothing is used until you approve it; approved rules and verified queries guide every answer.</div>
           </div>
           <button onClick={() => setRev(r => r + 1)} className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800" aria-label="Refresh"><RefreshCw className="w-4 h-4" /></button>
+        </div>
+        <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-semibold text-slate-900 dark:text-white">Take NI's Learning to Another Deployment</div>
+            <div className="text-[12px] text-slate-500">Export approved lessons and import them elsewhere — or ship the file with the app so every new deployment starts trained.</div>
+          </div>
+          <div className="flex gap-2 flex-shrink-0">
+            <button onClick={exportPack} className="h-9 px-3 rounded-xl text-[13px] font-medium border border-slate-200 dark:border-gray-700 text-slate-700 dark:text-gray-200 flex items-center gap-1.5"><Download className="w-4 h-4" /> Export</button>
+            <label className="h-9 px-3 rounded-xl text-[13px] font-medium bg-violet-600 text-white flex items-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" /> Import
+              <input type="file" accept="application/json,.json" className="hidden" onChange={e => { importPack(e.target.files?.[0]); e.target.value = ""; }} /></label>
+          </div>
         </div>
         {d?.feedback_30d && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[["Good Answers (30 d)", d.feedback_30d.up, "text-emerald-600"], ["Wrong Answers (30 d)", d.feedback_30d.down, "text-red-600"], ["To Review", d.counts?.pending || 0, "text-amber-600"], ["Approved Lessons", d.counts?.approved || 0, "text-violet-600"]].map(([l, v, c]) => (

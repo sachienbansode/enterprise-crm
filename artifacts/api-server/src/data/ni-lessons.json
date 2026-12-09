@@ -1,0 +1,6 @@
+{
+  "format": "niytri-ni-lessons",
+  "version": 1,
+  "note": "NIYTRI Intelligence lessons that ship with the app. Every deployment loads these as approved at startup (lessons it already has, in any status, are left alone). To update: Admin → NI Settings → NI Learning → Export, then replace this file with the exported one and deploy.",
+  "lessons": []
+}
