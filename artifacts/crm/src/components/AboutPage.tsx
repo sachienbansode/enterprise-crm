@@ -9,6 +9,9 @@ const RELEASES: { date: string; title: string; items: string[] }[] = [
   { date: "09 Dec 2026", title: "User Guide with NIYTRI Intelligence", items: [
     "Menu → User Guide: how to use the CRM, showing only your verticals, IB desks and what your role can do. Search it, filter by section, and save your own copy as PDF.",
     "Ask NI how to do anything — create an opportunity, work a desk record, raise an SR. NI answers from the guide, within your access: it asks which vertical when you have several, says when something is outside your access, and does not explain administration settings.",
+    "NI Learning: new lessons are auto-approved when their example query passes the checks (switch on the page). The Learning Log shows what was proposed, auto-approved, rolled back or restored, and by whom; Roll Back takes a lesson out of use with a reason, Restore puts it back.",
+    "NI side panel: on a computer, dock NIYTRI Intelligence to the right (Dock to Side, or the NI button at the top) and keep using the app while you chat; expand to full page or close it — the chat is kept. On phones, the NI tab opens NI over the page you're on.",
+    "NI answers now offer tap-to-answer choices (e.g. which vertical, which topic) and suggested follow-up questions; numbered steps display correctly.",
     "UAT test users and test data use yopmail.com e-mail addresses.",
     "NI: answers that mention \"follow-ups\" are no longer cut short. IB Opportunities on phones has one + (the New button).",
   ] },

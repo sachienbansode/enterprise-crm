@@ -8612,12 +8612,22 @@ export function CRMApp() {
   };
 
   const navTo = (v: Vertical, p: Page) => { setIsAdmin(false); setActiveV(v); setActivePage(p); };
+  // ── NIYTRI Intelligence docked on the right (computer screens): chat while using the app; remembered per browser ──
+  const [niDock, setNiDockRaw] = useState<boolean>(() => { try { return localStorage.getItem("ni_dock") === "1"; } catch { return false; } });
+  const setNiDock = (v: boolean) => { setNiDockRaw(v); try { localStorage.setItem("ni_dock", v ? "1" : "0"); } catch { /* ignore */ } };
+  const lastPageRef = useRef<{ v: Vertical; p: Page; admin: boolean }>({ v: null as any, p: "workspace" as Page, admin: false });
+  useEffect(() => { if (activePage !== "ai") lastPageRef.current = { v: activeV, p: activePage, admin: isAdmin }; }, [activeV, activePage, isAdmin]);
+  const wide = () => typeof window !== "undefined" && window.innerWidth >= 1024;
+  const dockNI = () => { setNiDock(true); const l = lastPageRef.current; if (activePage === "ai") { setIsAdmin(l.admin); setActiveV(l.v); setActivePage(l.p); } };
+  // Phones: NI opens as a sheet over the page you're on (close it to carry on; the chat is kept); Expand opens the full NI page
+  const [niSheet, setNiSheet] = useState(false);
+  const openNI = () => { if (wide()) { if (niDock && activePage !== "ai") setNiDock(false); else dockNI(); } else if (activePage === "ai" && !activeV) return; else setNiSheet(true); };
   // ── Phone chrome: bottom tabs, quick actions, More menu ──
   const pipeV = (activeV || VERTICALS[0]?.id) as Vertical;
   const mobileTabs = [
     { id: "home", label: "Home", icon: TAB_ICONS.Home, active: !isAdmin && !activeV && activePage === "dashboard" && !moreOpen, onClick: () => navTo(null, "dashboard") },
     { id: "pipe", label: "Pipeline", icon: TAB_ICONS.TrendingUp, active: !isAdmin && !!activeV && (activePage === "leads" || activePage === "deals") && !moreOpen, onClick: () => navTo(pipeV, moduleVisible(pipeV as string, "leads") ? "leads" : ((firstVisibleModule(pipeV as string) || "dashboard") as Page)) },
-    { id: "ai", label: "NI", icon: TAB_ICONS.Sparkles, active: !isAdmin && activePage === "ai" && !moreOpen, onClick: () => navTo(null, "ai") },
+    { id: "ai", label: "NI", icon: TAB_ICONS.Sparkles, active: (!isAdmin && activePage === "ai" || niSheet) && !moreOpen, onClick: () => { setMoreOpen(false); setPlusOpen(false); if (activePage === "ai" && !activeV && !isAdmin) return; setNiSheet(v => !v); } },
     { id: "more", label: "More", icon: TAB_ICONS.LayoutGrid, active: moreOpen, onClick: () => { setPlusOpen(false); setMoreOpen(true); } },
   ];
 
@@ -8655,7 +8665,7 @@ export function CRMApp() {
       if (activePage === "admin-theme")    return <AdminTheme t={t} isDark={darkMode} setIsDark={setDarkMode} />;
       if (activePage === "admin-system")   return <AdminSystem t={t} />;
     }
-    if (!activeV && activePage === "ai")       return <AIAssistant t={t} loggedUser={loggedUser} isDark={darkMode} prompts={AI_SUGGESTED_PROMPTS[loggedUser?.role] || AI_SUGGESTED_PROMPTS.default} />;
+    if (!activeV && activePage === "ai")       return <AIAssistant t={t} loggedUser={loggedUser} isDark={darkMode} prompts={AI_SUGGESTED_PROMPTS[loggedUser?.role] || AI_SUGGESTED_PROMPTS.default} onDock={dockNI} />;
     if (!activeV && activePage === "clients")  return <ClientsModule t={t} loggedUser={loggedUser} />;
     if (!activeV && activePage === "service")  return <ServiceRequestModule t={t} isDark={darkMode} loggedUser={loggedUser} />;
     if (!activeV && activePage === "calendar") return <CalendarPage t={t} isDark={darkMode} loggedUser={loggedUser} />;
@@ -8725,7 +8735,7 @@ export function CRMApp() {
         </div>
       )}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-        <div className="print:hidden"><Header sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} onMobileMenu={() => setMobileSidebarOpen(true)} activeV={activeV} activePage={activePage} isDark={darkMode} setIsDark={setDarkMode} t={t} loggedUser={loggedUser} onNavAI={() => navTo(null, "ai")} onPIIRequests={() => setShowPIIRequests(true)} piiPendingCount={piiPendingCount} currUnit={currUnit} setCurrUnit={setCurrUnit} /></div>
+        <div className="print:hidden"><Header sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} onMobileMenu={() => setMobileSidebarOpen(true)} activeV={activeV} activePage={activePage} isDark={darkMode} setIsDark={setDarkMode} t={t} loggedUser={loggedUser} onNavAI={openNI} onPIIRequests={() => setShowPIIRequests(true)} piiPendingCount={piiPendingCount} currUnit={currUnit} setCurrUnit={setCurrUnit} /></div>
         {/^(compliance( officer)?|business head|auditor|read[- ]?only|viewer)$/i.test(String(loggedUser?.role || "").trim()) && (
           <div className="print:hidden flex-shrink-0 px-4 py-1.5 text-[12px] font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300 border-b border-amber-500/20 flex items-center gap-2">
             <EyeIcon className="w-3.5 h-3.5 flex-shrink-0" /> View-only access ({loggedUser.role}) — you can see everything in your verticals; changes are switched off.
@@ -8736,10 +8746,30 @@ export function CRMApp() {
             Showing your own opportunities, deals and service requests (assigned to you or created by you).
           </div>
         )}
-        <main className="flex-1 overflow-hidden m-main"><div key={`${isAdmin ? "admin" : activeV || "main"}/${activePage}`} className="h-full animate-in fade-in duration-300">{renderContent()}</div></main>
+        <main className="flex-1 overflow-hidden m-main flex">
+          <div key={`${isAdmin ? "admin" : activeV || "main"}/${activePage}`} className="h-full flex-1 min-w-0 animate-in fade-in duration-300">{renderContent()}</div>
+          {niDock && !(activePage === "ai" && !activeV && !isAdmin) && (
+            <aside className={`print:hidden hidden lg:flex flex-col w-[400px] xl:w-[440px] flex-shrink-0 border-l ${t.border} ${t.bgCard} shadow-[-8px_0_24px_-12px_rgba(0,0,0,0.25)]`} aria-label="NIYTRI Intelligence panel">
+              <AIAssistant t={t} loggedUser={loggedUser} isDark={darkMode} prompts={AI_SUGGESTED_PROMPTS[loggedUser?.role] || AI_SUGGESTED_PROMPTS.default}
+                docked onExpand={() => { setNiDock(false); navTo(null, "ai"); }} onClose={() => setNiDock(false)} />
+            </aside>
+          )}
+        </main>
       </div>
+      {niSheet && !(activePage === "ai" && !activeV && !isAdmin) && (
+        <div className="lg:hidden fixed inset-0 z-[70] print:hidden" role="dialog" aria-label="NIYTRI Intelligence">
+          <div className="absolute inset-0 bg-black/40 animate-in fade-in duration-200" onClick={() => setNiSheet(false)} />
+          <div className={`absolute inset-x-0 bottom-0 h-[88dvh] rounded-t-3xl overflow-hidden ${t.bgCard} shadow-2xl flex flex-col animate-in slide-in-from-bottom duration-300`}>
+            <div className="flex justify-center pt-2 pb-1 flex-shrink-0" onClick={() => setNiSheet(false)}><span className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-gray-700" /></div>
+            <div className="flex-1 min-h-0">
+              <AIAssistant t={t} loggedUser={loggedUser} isDark={darkMode} prompts={AI_SUGGESTED_PROMPTS[loggedUser?.role] || AI_SUGGESTED_PROMPTS.default}
+                docked onExpand={() => { setNiSheet(false); navTo(null, "ai"); }} onClose={() => setNiSheet(false)} />
+            </div>
+          </div>
+        </div>
+      )}
       <MobileTabBar hidden={navHidden} tabs={mobileTabs} plusOpen={plusOpen} onPlus={() => { setMoreOpen(false); setPlusOpen(v => !v); }} />
-      <MobileSheet open={plusOpen} onClose={() => setPlusOpen(false)} title="Quick Actions"><QuickActions onClose={() => setPlusOpen(false)} onAI={() => navTo(null, "ai")} /></MobileSheet>
+      <MobileSheet open={plusOpen} onClose={() => setPlusOpen(false)} title="Quick Actions"><QuickActions onClose={() => setPlusOpen(false)} onAI={() => openNI()} /></MobileSheet>
       <MobileSheet open={moreOpen} onClose={() => setMoreOpen(false)} title="Menu" full>
         <div className={`px-4 pb-3 ${t.text}`}><GlobalSearch isDark={darkMode} wide /></div>
         <MoreTopRow isDark={darkMode} setIsDark={setDarkMode} onPII={() => { setMoreOpen(false); setShowPIIRequests(true); }} piiCount={piiPendingCount} unit={currUnit} setUnit={setCurrUnit} />

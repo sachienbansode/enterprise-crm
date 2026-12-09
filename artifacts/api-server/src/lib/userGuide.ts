@@ -170,7 +170,7 @@ const STATIC: Static[] = [
   { id: "ni-feedback", section: S.ni, title: "Tell NI When an Answer Is Wrong", keywords: "feedback thumbs wrong answer correct learn",
     text: `- Tap 👍 or 👎 under any answer.
 - On 👎, say what was wrong — NI re-answers straight away with your correction.
-- The correction becomes a proposed lesson; once an administrator approves it, NI uses it for everyone.` },
+- The correction becomes a lesson NI uses for everyone once its checks pass; administrators see every lesson and can roll back any that is wrong.` },
   { id: "ni-limits", section: S.ni, title: "What NI Will Not Do", keywords: "limits access admin cannot",
     text: `- Show data or explain screens for verticals, desks or records outside your access.
 - Explain or change administration settings (users, roles, permissions, configuration) — please contact your administrator for those.
@@ -264,7 +264,8 @@ export async function guideForNI(user: any, question: string): Promise<string> {
 USER GUIDE — HOW TO USE THE CRM (answer "how do I / where is / what does" questions from this)
 This user's access: ${access}
 Rules for how-to questions:
-- Answer ONLY from the guide topics below, as short numbered steps using the exact screen and button names. Don't invent screens, buttons or fields. If the guide doesn't cover it, say so briefly and suggest asking their manager.
+- Broad questions ("how do I use this app", "what can I do here"): 2–3 sentences on what the CRM does for this user, then OPTIONS with up to 6 topic titles from their list below (as "How do I …" questions). Don't dump the whole guide.
+- Answer ONLY from the guide topics below, as short numbered steps (1., 2., 3. — one line each, no bullet points under the steps) using the exact screen and button names. Don't invent screens, buttons or fields. If the guide doesn't cover it, say so briefly and suggest asking their manager.
 - Explain only what this user can use. If they ask how to do something in a vertical or desk they don't have, or something their role can't do (e.g. a view-only role creating records), say plainly it isn't part of their access and stop — no steps.
 - If the answer depends on the vertical or desk and they have more than one, ask which one first (list theirs). If they have only one, say so — e.g. "Since you work on the ${scope.desks[0]?.label || scope.verticals[0] || "…"} ${scope.desks.length ? "desk" : "vertical"}, here's how there:" — and continue.
 - NEVER explain, describe or help with the Administration module — users, roles, permissions, approvals of NI lessons, LLM / NI settings, prompts, pipeline-stage or dropdown configuration, SLA set-up, verticals set-up, masking, integrations, audit log, system settings — not even for administrators. Reply: "I can't help with administration settings — please contact your system administrator." Data questions are unaffected.

@@ -3,7 +3,7 @@ import { query, pool } from "../lib/db";
 import { encrypt, decrypt } from "../lib/crypto";
 import { visibleNames } from "../lib/visibility";
 import { VERTICALS, runScoped, schemaText, renderResults, makeMasker, type Scope } from "../lib/aiAgent";
-import { guardSql, ZERO_ROWS_HINT, lessonsFor, exportLessons, importLessons } from "../lib/aiLearning";
+import { guardSql, ZERO_ROWS_HINT, lessonsFor, exportLessons, importLessons, autoApproveOn, lessonEvent } from "../lib/aiLearning";
 import { guideForNI } from "../lib/userGuide";
 import { agentTurn, isNarration, type AgentMsg } from "../lib/aiTools";
 
@@ -257,6 +257,14 @@ async function callLLM(config: any, apiKey: string, system: string, messages: an
 // ─── POST /api/ai/chat — agent: look up data (several queries if needed), then answer ───
 const MAX_ROUNDS = 5;
 
+/** "OPTIONS: a | b | c" (own line) — choices the user taps instead of typing (which vertical, which desk, which topic…). */
+function splitOptions(text: string): { body: string; options: string[] } {
+  const all = [...text.matchAll(/(?:^|\n)[ \t]*[*_]*[ \t]*OPTIONS[ \t]*[*_]*[ \t]*:[ \t]*[*_]*[ \t]*([^\n]+)/gi)];
+  const m = all[all.length - 1];
+  if (!m || m.index === undefined) return { body: text, options: [] };
+  const options = m[1].split("|").map(x => x.replace(/^[\s\-*•\d.)]+|[\s*]+$/g, "").trim()).filter(x => x.length > 1).slice(0, 8);
+  return { body: (text.slice(0, m.index) + text.slice(m.index + m[0].length)).trim(), options };
+}
 function splitFollowUps(text: string): { body: string; followUps: string[] } {
   // "FOLLOW-UPS: a | b | c" on one line, or "FOLLOW-UPS:" followed by bullet / numbered lines
   // Only a heading at the START of a line, with a colon — "There are 5 overdue follow-ups for…" in the answer is not the marker.
@@ -289,9 +297,12 @@ async function proposeLesson(o: { correction: { messageId: string; question: str
     [title || "Correction from user feedback", rule || null, o.correction.question, o.queries.length ? o.queries.slice(0, 3).join(";\n") : null, fb.id, o.user?.name || null,
      o.correction.answer.slice(0, 4000), o.correction.comment, o.response.slice(0, 4000)])).rows[0];
   await query("UPDATE ai_feedback SET lesson_id=$1 WHERE id=$2", [l.id, fb.id]);
+  await lessonEvent(l.id, "proposed", o.user?.name || null, `Correction: ${o.correction.comment}`.slice(0, 500));
+  const auto = await autoSettle(l.id);
   const admins = (await query("SELECT id FROM users WHERE role ILIKE 'super admin%' AND COALESCE(status,'Active')='Active'")).rows;
-  for (const a of admins) await query("INSERT INTO notifications (user_id, type, title, body, entity_type, entity_id) VALUES ($1,'ai_lesson','NIYTRI Intelligence lesson to review',$2,'ai_lesson',$3)",
-    [a.id, `${o.user?.name || "A user"} corrected an answer: ${title || o.correction.question.slice(0, 120)}`, l.id]).catch(() => {});
+  for (const a of admins) await query("INSERT INTO notifications (user_id, type, title, body, entity_type, entity_id) VALUES ($1,'ai_lesson',$2,$3,'ai_lesson',$4)",
+    [a.id, auto ? "NIYTRI Intelligence learned something (auto-approved)" : "NIYTRI Intelligence lesson to review",
+     `${o.user?.name || "A user"} corrected an answer: ${title || o.correction.question.slice(0, 120)}${auto ? " — roll back in NI Learning if it's wrong" : ""}`, l.id]).catch(() => {});
 }
 
 // 👍 / 👎 on an answer (👎 with a comment goes through /chat with { correction } so the user gets the corrected answer)
@@ -311,8 +322,12 @@ router.post("/feedback", async (req, res) => {
     // a confirmed-good answer that used data → proposed verified example (admin approves before it is used)
     if (rating > 0 && queries.length && q) {
       const dup = (await query("SELECT 1 FROM ai_lessons WHERE lower(question)=lower($1) AND status IN ('pending','approved') LIMIT 1", [q])).rows[0];
-      if (!dup) await query(`INSERT INTO ai_lessons (title, question, sql, source, feedback_id, status, proposed_by_name, corrected_answer)
-          VALUES ($1,$2,$3,'confirmed',$4,'pending',$5,$6)`, [`Verified: ${q.slice(0, 80)}`, q, queries.slice(0, 3).join(";\n"), fb.id, req.user!.name, m.text.slice(0, 4000)]);
+      if (!dup) {
+        const nl = (await query(`INSERT INTO ai_lessons (title, question, sql, source, feedback_id, status, proposed_by_name, corrected_answer)
+            VALUES ($1,$2,$3,'confirmed',$4,'pending',$5,$6) RETURNING id`, [`Verified: ${q.slice(0, 80)}`, q, queries.slice(0, 3).join(";\n"), fb.id, req.user!.name, m.text.slice(0, 4000)])).rows[0];
+        await lessonEvent(nl.id, "proposed", req.user!.name, "Answer marked good (👍)");
+        await autoSettle(nl.id);
+      }
     }
     res.json({ ok: true });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
@@ -322,11 +337,30 @@ router.post("/feedback", async (req, res) => {
 router.get("/lessons", async (req, res) => {
   try {
     if (!AI_ADMIN.test(String(req.user?.role || ""))) return res.status(403).json({ error: "Only administrators review AI lessons" });
-    const st = ["pending", "approved", "rejected", "disabled"].includes(String(req.query.status)) ? String(req.query.status) : "pending";
+    const st = ["pending", "approved", "rejected", "disabled", "rolled_back"].includes(String(req.query.status)) ? String(req.query.status) : "pending";
     const rows = (await query("SELECT * FROM ai_lessons WHERE status=$1 ORDER BY created_at DESC LIMIT 200", [st])).rows;
     const counts = Object.fromEntries((await query("SELECT status, COUNT(*)::int n FROM ai_lessons GROUP BY 1")).rows.map((r: any) => [r.status, r.n]));
     const fb = (await query("SELECT COUNT(*) FILTER (WHERE rating>0)::int up, COUNT(*) FILTER (WHERE rating<0)::int down FROM ai_feedback WHERE created_at > NOW() - interval '30 days'")).rows[0];
-    res.json({ rows, counts, feedback_30d: fb });
+    res.json({ rows, counts, feedback_30d: fb, auto_approve: await autoApproveOn() });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+// Admin: learning log (what was proposed, auto-approved, approved, rolled back…) and the auto-approve switch
+router.get("/lessons/log", async (req, res) => {
+  try {
+    if (!AI_ADMIN.test(String(req.user?.role || ""))) return res.status(403).json({ error: "Only administrators manage NI lessons" });
+    const rows = (await query(`SELECT e.*, l.title, l.rule, l.question, l.status AS lesson_status FROM ai_lesson_events e LEFT JOIN ai_lessons l ON l.id=e.lesson_id
+                                ORDER BY e.at DESC LIMIT 300`)).rows;
+    res.json({ rows });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+router.put("/lessons/settings", async (req, res) => {
+  try {
+    if (!AI_ADMIN.test(String(req.user?.role || ""))) return res.status(403).json({ error: "Only administrators manage NI lessons" });
+    const on = req.body?.auto_approve !== false;
+    await query(`INSERT INTO app_settings (key, value, updated_by, updated_at) VALUES ('ni_auto_approve', $1::jsonb, $2, NOW())
+                 ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=NOW()`, [JSON.stringify(on), req.user?.name || null]);
+    await query("INSERT INTO audit_logs (entity_type, user_name, action, details) VALUES ('ai_lesson',$1,$2,$3)", [req.user?.name || "", on ? "NI auto-approve on" : "NI auto-approve off", ""]).catch(() => {});
+    res.json({ auto_approve: on });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 // Admin: carry what NI has learned to another deployment — export approved lessons, import a pack
@@ -348,6 +382,32 @@ router.post("/lessons/import", async (req, res) => {
     res.json(r);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
+/** Auto-approval: when on, a new lesson is approved straight away if its example query passes the checks and runs; otherwise it waits for review. */
+async function autoSettle(id: string): Promise<boolean> {
+  if (!(await autoApproveOn())) return false;
+  const l = (await query("SELECT * FROM ai_lessons WHERE id=$1", [id])).rows[0];
+  if (!l || l.status !== "pending") return false;
+  if (!String(l.rule || "").trim() && !String(l.sql || "").trim()) return false;
+  if (String(l.sql || "").trim()) {
+    const bad = (await testLessonSql(l.sql).catch((e: any) => [{ ok: false, error: e.message }])).find((x: any) => !x.ok);
+    if (bad) {
+      const seen = (await query("SELECT 1 FROM ai_lesson_events WHERE lesson_id=$1 AND action='kept_for_review' LIMIT 1", [id])).rows[0];
+      if (!seen) await lessonEvent(id, "kept_for_review", "NIYTRI Intelligence", `Not auto-approved — example query failed: ${String(bad.error).slice(0, 300)}`);
+      return false;
+    }
+  }
+  await query(`UPDATE ai_lessons SET status='approved', auto_approved=true, reviewed_by_name='NIYTRI Intelligence (auto)', reviewed_at=NOW(), review_note='Auto-approved', updated_at=NOW() WHERE id=$1`, [id]);
+  await lessonEvent(id, "auto_approved", "NIYTRI Intelligence", "Checks passed — in use for everyone; roll back in NI Learning if wrong");
+  return true;
+}
+// With auto-approval on, lessons still waiting from before are settled shortly after start-up
+setTimeout(async () => {
+  try {
+    if (!(await autoApproveOn())) return;
+    const ids = (await query("SELECT id FROM ai_lessons WHERE status='pending' ORDER BY created_at LIMIT 100")).rows.map((r: any) => r.id);
+    for (const id of ids) await autoSettle(id);
+  } catch { /* tables not ready yet — next start */ }
+}, 20000);
 async function testLessonSql(sql: string) {
   const parts = String(sql || "").split(/;\s*\n/).map(x => x.trim()).filter(Boolean).slice(0, 3);
   const out: any[] = [];
@@ -372,7 +432,8 @@ router.patch("/lessons/:id", async (req, res) => {
     const b = req.body || {}; const prev = (await query("SELECT * FROM ai_lessons WHERE id=$1", [req.params.id])).rows[0];
     if (!prev) return res.status(404).json({ error: "Not found" });
     const next = { title: b.title ?? prev.title, rule: b.rule ?? prev.rule, question: b.question ?? prev.question, sql: b.sql ?? prev.sql, status: b.status ?? prev.status };
-    if (!["pending", "approved", "rejected", "disabled"].includes(next.status)) return res.status(400).json({ error: "Unknown status" });
+    if (!["pending", "approved", "rejected", "disabled", "rolled_back"].includes(next.status)) return res.status(400).json({ error: "Unknown status" });
+    if (next.status === "rolled_back" && prev.status !== "rolled_back" && !String(b.review_note || "").trim()) return res.status(400).json({ error: "Say why this learning is being rolled back" });
     if (next.status === "approved") {
       if (!String(next.rule || "").trim() && !String(next.sql || "").trim()) return res.status(400).json({ error: "Add a rule or an example query before approving" });
       if (String(next.sql || "").trim()) {
@@ -384,6 +445,9 @@ router.patch("/lessons/:id", async (req, res) => {
     const r = (await query(`UPDATE ai_lessons SET title=$2::text, rule=$3::text, question=$4::text, sql=$5::text, status=$6::text, review_note=COALESCE($7::text, review_note),
         reviewed_by_name = CASE WHEN $6::text <> status THEN $8::text ELSE reviewed_by_name END, reviewed_at = CASE WHEN $6::text <> status THEN NOW() ELSE reviewed_at END, updated_at=NOW()
         WHERE id=$1 RETURNING *`, [prev.id, next.title, next.rule || null, next.question || null, next.sql || null, next.status, b.review_note || null, req.user?.name || null])).rows[0];
+    if (next.status !== prev.status)
+      await lessonEvent(prev.id, next.status === "rolled_back" ? "rolled_back" : prev.status === "rolled_back" && next.status === "approved" ? "restored" : next.status, req.user?.name || null, b.review_note || null);
+    else await lessonEvent(prev.id, "edited", req.user?.name || null, b.review_note || null);
     await query("INSERT INTO audit_logs (entity_type, entity_id, user_name, action, details) VALUES ('ai_lesson',$1,$2,$3,$4)",
       [prev.id, req.user?.name || "", next.status !== prev.status ? `AI lesson ${next.status}` : "AI lesson edited", String(next.title || "").slice(0, 200)]).catch(() => {});
     res.json(r);
@@ -528,6 +592,7 @@ HOW TO ANSWER (when you have what you need)
   type: "bar" (categories), "hbar" (long names / rankings), "line" or "area" (over time), "pie" (share of a whole, ≤ 7 slices), "stacked" (categories × parts).
   format: "inr" (rupees), "number" or "percent". Up to 3 series. Keep the table too when people need the exact rows.
 - Personal data may appear masked (e.g. XXXX) — show it as given.
+- When the user has to pick something (which vertical, which desk, which record, which topic) — or a question is broad, like "how do I use this app" — keep the text short and give the choices on their own line: OPTIONS: <choice> | <choice> | …  (2–8 short choices, written as what the user would say, e.g. "Create an IB record"). They appear as buttons; the tapped one is sent as the user's next message. Don't also list the same choices in the text.
 - Finish with one final line: FOLLOW-UPS: <question> | <question> | <question>  (three short, natural next questions for this user).`;
     system += await lessonsFor(correction ? correction.question : message);   // approved lessons from user feedback
     system += await guideForNI(req.user, userQuestion).catch(() => "");   // User Guide: how-to answers within the user's access; never the Admin module
@@ -592,7 +657,8 @@ Start with one short line saying what was wrong before, then the corrected answe
     }
 
     if (!answer) answer = "I couldn't put an answer together for that. Could you rephrase or narrow it down?";
-    const { body, followUps } = splitFollowUps(answer);
+    const split = splitFollowUps(answer);
+    const { body, options } = splitOptions(split.body); const followUps = split.followUps;
     // Mask personal data in the text; in chart / KPI blocks only string values are masked (numbers stay intact for plotting)
     const maskBlock = (json: string) => {
       try {
@@ -625,7 +691,7 @@ Start with one short line saying what was wrong before, then the corrected answe
         const title = userQuestion.replace(/\s+/g, " ").slice(0, 80) + (userQuestion.length > 80 ? "…" : "");
         convId = (await query("INSERT INTO ai_conversations (user_id, title) VALUES ($1,$2) RETURNING id", [userId, title])).rows[0].id;
       }
-      const meta = { queries: ranQueries.slice(0, 6), followUps, recordCount: ranQueries.length ? records : null, sourceLabel: ranQueries.length ? "Live CRM data" : "General answer (no CRM data used)" };
+      const meta = { queries: ranQueries.slice(0, 6), followUps, options, recordCount: ranQueries.length ? records : null, sourceLabel: ranQueries.length ? "Live CRM data" : "General answer (no CRM data used)" };
       if (!correction) await query("INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1,'user',$2)", [convId, message]);
       aiMessageId = (await query("INSERT INTO ai_messages (conversation_id, role, text, meta) VALUES ($1,'ai',$2,$3::jsonb) RETURNING id",
         [convId, response, JSON.stringify({ ...meta, corrected_from: correction?.messageId || undefined })])).rows[0].id;
@@ -636,7 +702,7 @@ Start with one short line saying what was wrong before, then the corrected answe
     if (correction) proposeLesson({ correction, response, queries: ranQueries, user: req.user, convId, aiMessageId, config, apiKey }).catch(e => console.error("[AI] lesson:", e.message));
     res.json({
       conversation_id: convId, message_id: aiMessageId, corrected: !!correction,
-      response, followUps, configured: true, sqlUsed: ranQueries.length > 0,
+      response, followUps, options, configured: true, sqlUsed: ranQueries.length > 0,
       recordCount: ranQueries.length ? records : null,
       sourceLabel: ranQueries.length ? "Live CRM data" : "General answer (no CRM data used)",
       queries: ranQueries, usedFallback: !!config.__used?.fallback, latencyMs,
@@ -671,7 +737,7 @@ router.get("/conversations/:id", async (req, res) => {
   const c = (await query("SELECT id, title, created_at, updated_at FROM ai_conversations WHERE id=$1 AND user_id=$2", [req.params.id, req.user!.id])).rows[0];
   if (!c) return res.status(404).json({ error: "Not found" });
   const m = await query("SELECT id, role, text, meta, created_at FROM ai_messages WHERE conversation_id=$1 ORDER BY created_at", [c.id]);
-  res.json({ ...c, messages: m.rows.map((x: any) => ({ id: x.id, from: x.role, text: x.text, at: x.created_at, followUps: x.meta?.followUps, recordCount: x.meta?.recordCount ?? null, sourceLabel: x.meta?.sourceLabel })) });
+  res.json({ ...c, messages: m.rows.map((x: any) => ({ id: x.id, from: x.role, text: x.text, at: x.created_at, followUps: x.meta?.followUps, options: x.meta?.options, recordCount: x.meta?.recordCount ?? null, sourceLabel: x.meta?.sourceLabel })) });
 });
 router.patch("/conversations/:id", async (req, res) => {
   const title = String(req.body?.title || "").trim().slice(0, 200);

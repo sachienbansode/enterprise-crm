@@ -29,12 +29,27 @@ export async function ensureAiLearning() {
   await query(`ALTER TABLE ai_lessons ADD COLUMN IF NOT EXISTS fingerprint text GENERATED ALWAYS AS (md5(
       lower(btrim(regexp_replace(COALESCE(rule, ''), '\\s+', ' ', 'g'))) || '|' || lower(btrim(regexp_replace(COALESCE(question, ''), '\\s+', ' ', 'g'))))) STORED`);
   await query("CREATE INDEX IF NOT EXISTS ix_ai_lessons_fp ON ai_lessons (fingerprint)");
+  // Auto-approval (admin setting, on by default) with a full learning log and rollback
+  await query("ALTER TABLE ai_lessons ADD COLUMN IF NOT EXISTS auto_approved boolean DEFAULT false");
+  await query(`CREATE TABLE IF NOT EXISTS ai_lesson_events (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), lesson_id uuid NOT NULL, action varchar(30) NOT NULL, by_name varchar(160), note text, at timestamptz DEFAULT now())`);
+  await query("CREATE INDEX IF NOT EXISTS ix_ai_lesson_events_at ON ai_lesson_events (at DESC)");
+  await query(`INSERT INTO app_settings (key, value) VALUES ('ni_auto_approve', 'true') ON CONFLICT DO NOTHING`);
   // Lessons shipped with the app (src/data/ni-lessons.json) — every new deployment starts trained
   const pack: any = BUNDLED;
   if (Array.isArray(pack?.lessons) && pack.lessons.length) {
     const r = await importLessons(pack.lessons, "bundled", "NIYTRI Intelligence pack");
     if (r.added) console.log(`[ni] loaded ${r.added} bundled lesson(s)`);
   }
+}
+
+// ── Auto-approval and the learning log ──
+export async function autoApproveOn(): Promise<boolean> {
+  const r = (await query("SELECT value FROM app_settings WHERE key='ni_auto_approve'").catch(() => ({ rows: [] as any[] }))).rows[0];
+  return r ? r.value !== false && r.value !== "false" : true;
+}
+export async function lessonEvent(lessonId: string, action: string, by: string | null, note?: string | null) {
+  await query("INSERT INTO ai_lesson_events (lesson_id, action, by_name, note) VALUES ($1,$2,$3,$4)", [lessonId, action, by, note ? String(note).slice(0, 2000) : null]).catch(() => {});
 }
 
 // ── Portable lessons: export from one deployment, import (or ship in src/data/ni-lessons.json) to another ──
@@ -66,6 +81,8 @@ export async function importLessons(list: any[], source: string, by: string) {
                  VALUES ($1,$2,$3,$4,$5,'approved',$6,$6,NOW(),$7)`,
       [String(l?.title || rule || question).slice(0, 200), rule, question, sql, source.slice(0, 20), by.slice(0, 160),
        `Imported${l?.approved_by ? ` — approved by ${String(l.approved_by).slice(0, 80)} on the source deployment` : ""}`]);
+    const nid = (await query("SELECT id FROM ai_lessons WHERE fingerprint=$1 ORDER BY created_at DESC LIMIT 1", [fp])).rows[0]?.id;
+    if (nid) await lessonEvent(nid, source === "bundled" ? "loaded_from_pack" : "imported", by, null);
     added++;
   }
   return { added, skipped, errors: errors.slice(0, 20) };
