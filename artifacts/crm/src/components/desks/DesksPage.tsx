@@ -100,7 +100,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           <div className="min-w-0 flex-1"><div className="text-[13px] text-slate-500 truncate">{d.sub}</div></div>
           {cfg?.can_admin && <button onClick={() => setAdmin(true)} title="Dropdown values" className="hidden sm:flex h-9 px-3 rounded-xl border border-slate-200 dark:border-gray-700 text-xs text-slate-600 dark:text-gray-300 items-center gap-1.5"><Settings2 className="w-4 h-4" />Dropdowns</button>}
           <button onClick={exportCsv} title="Export" className="h-9 w-9 rounded-xl border border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300 flex items-center justify-center"><Download className="w-4 h-4" /></button>
-          <button onClick={() => setCreating(true)} disabled={!cfg} className="hidden sm:flex h-9 px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold items-center gap-1.5 disabled:opacity-50"><Plus className="w-4 h-4" />New</button>
+          <button onClick={() => setCreating(true)} disabled={!cfg} className="flex flex-shrink-0 h-9 px-3 sm:px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold items-center gap-1.5 disabled:opacity-50"><Plus className="w-4 h-4" />New</button>
         </div>}
         {/* views */}
         <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0">
@@ -189,7 +189,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           </>)}
       </div>
       {/* phone: floating New */}
-      {cfg && <button onClick={() => setCreating(true)} aria-label="New record" className="sm:hidden fixed right-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-40 w-14 h-14 rounded-full bg-blue-600 text-white shadow-xl shadow-blue-600/30 flex items-center justify-center active:scale-95"><Plus className="w-7 h-7" /></button>}
+      {/* New record: the header "New" button (one + on phones — the app's own + stays for quick actions) */}
       {showFilters && cfg && (
         <Sheet title="Filters" sub={cfg.label} onClose={() => setShowFilters(false)}
           footer={<div className="flex gap-2"><button onClick={() => { setStage(""); setOwner(""); setPriority(""); setDue(""); setSort("next"); }} className="h-12 px-5 rounded-xl text-slate-600 dark:text-gray-300">Clear</button>

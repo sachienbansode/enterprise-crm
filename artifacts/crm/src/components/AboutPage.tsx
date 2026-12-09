@@ -6,6 +6,12 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "09 Dec 2026", title: "User Guide with NIYTRI Intelligence", items: [
+    "Menu → User Guide: how to use the CRM, showing only your verticals, IB desks and what your role can do. Search it, filter by section, and save your own copy as PDF.",
+    "Ask NI how to do anything — create an opportunity, work a desk record, raise an SR. NI answers from the guide, within your access: it asks which vertical when you have several, says when something is outside your access, and does not explain administration settings.",
+    "UAT test users and test data use yopmail.com e-mail addresses.",
+    "NI: answers that mention \"follow-ups\" are no longer cut short. IB Opportunities on phones has one + (the New button).",
+  ] },
   { date: "08 Dec 2026", title: "NIYTRI Intelligence (NI)", items: [
     "NI Learning: Export and Import — approved lessons move to another deployment, or ship with the app so every new deployment starts trained.",
     "Investment Banking dashboard on phones: My Day is one panel with Overdue, Actions, Meetings and Priority tabs — no empty boxes or scroll-inside-scroll; first five shown, then Show All.",

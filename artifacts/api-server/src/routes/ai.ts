@@ -4,6 +4,7 @@ import { encrypt, decrypt } from "../lib/crypto";
 import { visibleNames } from "../lib/visibility";
 import { VERTICALS, runScoped, schemaText, renderResults, makeMasker, type Scope } from "../lib/aiAgent";
 import { guardSql, ZERO_ROWS_HINT, lessonsFor, exportLessons, importLessons } from "../lib/aiLearning";
+import { guideForNI } from "../lib/userGuide";
 import { agentTurn, isNarration, type AgentMsg } from "../lib/aiTools";
 
 const router = Router();
@@ -258,8 +259,10 @@ const MAX_ROUNDS = 5;
 
 function splitFollowUps(text: string): { body: string; followUps: string[] } {
   // "FOLLOW-UPS: a | b | c" on one line, or "FOLLOW-UPS:" followed by bullet / numbered lines
-  const m = text.match(/\n?\s*[#*_]*\s*FOLLOW-?UPS?\s*[*_]*\s*:?\s*[*_]*\s*([\s\S]+)$/i);
-  if (!m) return { body: text.trim(), followUps: [] };
+  // Only a heading at the START of a line, with a colon — "There are 5 overdue follow-ups for…" in the answer is not the marker.
+  const all = [...text.matchAll(/(?:^|\n)[ \t]*[#*_]*[ \t]*(?:suggested[ \t]+)?FOLLOW[- ]?UPS?(?:[ \t]+QUESTIONS?)?[ \t]*[*_]*[ \t]*:[ \t]*[*_]*[ \t]*([\s\S]+)$/gi)];
+  const m = all[all.length - 1];
+  if (!m || m.index === undefined) return { body: text.trim(), followUps: [] };
   const followUps = m[1].split(/\||\n/).map(x => x.replace(/^[\s\-*•\d.)]+|[\s*]+$/g, "").trim()).filter(x => x.length > 1).slice(0, 3);
   return { body: text.slice(0, m.index).trim(), followUps };
 }
@@ -527,6 +530,7 @@ HOW TO ANSWER (when you have what you need)
 - Personal data may appear masked (e.g. XXXX) — show it as given.
 - Finish with one final line: FOLLOW-UPS: <question> | <question> | <question>  (three short, natural next questions for this user).`;
     system += await lessonsFor(correction ? correction.question : message);   // approved lessons from user feedback
+    system += await guideForNI(req.user, userQuestion).catch(() => "");   // User Guide: how-to answers within the user's access; never the Admin module
     if (correction) {
       message = `${correction.question}
 

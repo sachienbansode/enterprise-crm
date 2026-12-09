@@ -214,6 +214,12 @@ export default function AIAssistant({ t, loggedUser, isDark, prompts }: { t: any
       setMessages(m => [...m.filter(x => x.id !== "pending"), { id: `e${Date.now()}`, from: "ai", text: "I couldn't reach the CRM server. Please check your connection and try again." }]);
     } finally { setBusy(false); }
   };
+  // Asked from the User Guide ("Ask NI"): start a new chat with that question
+  useEffect(() => {
+    let q = ""; try { q = sessionStorage.getItem("ni_ask") || ""; sessionStorage.removeItem("ni_ask"); } catch { /* ignore */ }
+    if (q) setTimeout(() => send(q), 300);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Feedback loop: 👍 confirms an answer; 👎 + what's wrong → NIYTRI Intelligence re-answers with the correction and proposes a lesson for an admin ──
   const [voted, setVoted] = useState<Record<string, 1 | -1>>({});
   const [fixFor, setFixFor] = useState<string | null>(null); const [fixText, setFixText] = useState("");
