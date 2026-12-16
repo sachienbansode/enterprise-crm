@@ -112,6 +112,7 @@ function toFields(line: BusinessLine, r: any) {
     if (f.core === "notes") d[f.k] = r.notes;
     if (f.core === "close_date") d[f.k] = r.expected_close ? String(r.expected_close instanceof Date ? r.expected_close.toISOString() : r.expected_close).slice(0, 10) : d[f.k];
     if (f.core === "probability") d[f.k] = r.probability;
+    if (f.core === "name") d[f.k] = r.name;
     if (f.kind === "company") d[f.k] = r.client_id ? { id: r.client_id, name: r.company_name } : d[f.k] || null;
   }
   return d;
@@ -192,6 +193,10 @@ function inView(line: BusinessLine, r: any, f: Record<string, any>) {
   const st = stageOf(line, r.stage);
   const open = !st?.won && !st?.lost && !st?.hold;
   if (f.open && !open) return false;
+  if (f.notClosed && (st?.won || st?.lost)) return false;
+  if (f.won && !st?.won) return false;
+  if (f.due) { const t = new Date().toISOString().slice(0, 10), w = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+    if (!r.next_action_date || (f.due === "overdue" ? !(r.next_action_date < t) : !(r.next_action_date >= t && r.next_action_date <= w))) return false; }
   if (f.hold && !st?.hold) return false;
   if (f.closed && !(st?.won || st?.lost)) return false;
   if (f.lostOnly && !st?.lost) return false;
@@ -209,7 +214,8 @@ router.get("/:line/records", async (req, res) => {
     const all = await deskRows(req, line);
     const views = line.views.map(v => ({ id: v.id, label: v.label, count: all.filter(r => inView(line, r, v.filter)).length }));
     const view = line.views.find(v => v.id === q.view) || line.views[0];
-    let rows = all.filter(r => inView(line, r, view.filter));
+    const tile = q.tile ? (line.tiles || []).find(x => x.id === q.tile) : undefined;   // tapped on the desk dashboard
+    let rows = all.filter(r => inView(line, r, tile ? tile.filter : view.filter));
     const stages = line.stages.map(s => ({ id: s.id, label: s.label, color: s.color, count: rows.filter(r => r.stage === s.id).length })).filter(s => s.count);
     if (q.stage) rows = rows.filter(r => r.stage === q.stage);
     if (q.owner) rows = rows.filter(r => (q.owner === "me" ? r.owner_id === req.user?.id : r.owner_id === q.owner));
@@ -217,6 +223,7 @@ router.get("/:line/records", async (req, res) => {
     for (const [k, v] of Object.entries(q)) if (k.startsWith("f_") && v) rows = rows.filter(r => String(r.fields[k.slice(2)] ?? "") === v);
     if (q.due === "overdue") rows = rows.filter(r => r.next_action_date && r.next_action_date < new Date().toISOString().slice(0, 10));
     if (q.due === "week") rows = rows.filter(r => r.next_action_date && r.next_action_date <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10));
+    if (q.due === "next7") rows = rows.filter(r => r.next_action_date && r.next_action_date >= new Date().toISOString().slice(0, 10) && r.next_action_date <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10));
     if (q.due === "none") rows = rows.filter(r => !r.next_action_date && !r.won && !r.lost);
     if (q.q?.trim()) {
       const s = q.q.trim().toLowerCase();
@@ -237,7 +244,25 @@ router.get("/:line/records", async (req, res) => {
       fee_cr: Math.round(rows.reduce((a, r) => a + (r.expected_fee || 0), 0) / 1e5) / 100,
       disbursed_cr: Math.round(rows.reduce((a, r) => a + (num(r.fields.disbursed_cr) || 0), 0) * 100) / 100 };
     const page = Math.max(1, parseInt(q.page || "1", 10) || 1);
-    res.json({ view: view.id, views, stages, totals, total: rows.length, page, rows: rows.slice((page - 1) * 50, page * 50) });
+    res.json({ view: tile ? "" : view.id, tile: tile?.id || null, views, stages, totals, total: rows.length, page, rows: rows.slice((page - 1) * 50, page * 50) });
+  } catch (e) { fail(res, e); }
+});
+
+// ── Desk dashboard: the desk's tiles (counts, ₹ Cr totals); each tile opens its records (records?tile=…) ──
+export function tileValues(line: BusinessLine, all: any[]) {
+  return (line.tiles || []).map(tl => {
+    const rows = all.filter(r => inView(line, r, tl.filter));
+    const sum = (fn: (r: any) => number) => Math.round(rows.reduce((a, r) => a + (fn(r) || 0), 0) * 100) / 100;
+    const value = tl.agg === "count" ? rows.length : tl.agg === "value" ? sum(r => r.value_cr) : tl.agg === "fee" ? sum(r => (r.expected_fee || 0) / 1e7)
+      : sum(r => num(r.fields[tl.agg]) || 0);
+    return { id: tl.id, label: tl.label, hint: tl.hint || null, value, kind: tl.agg === "count" ? "count" : "cr", records: rows.length };
+  });
+}
+router.get("/:line/dashboard", async (req, res) => {
+  try {
+    const line = await withOptions(await lineFor(req, req.params.line));
+    const all = await deskRows(req, line);
+    res.json({ line: line.id, label: line.label, as_of: new Date().toISOString(), tiles: tileValues(line, all) });
   } catch (e) { fail(res, e); }
 });
 
@@ -246,7 +271,8 @@ router.get("/:line/export.csv", async (req, res) => {
   try {
     const line = await withOptions(await lineFor(req, req.params.line));
     const view = line.views.find(v => v.id === req.query.view) || line.views[0];
-    const rows = (await deskRows(req, line)).filter(r => inView(line, r, view.filter));
+    const tile = req.query.tile ? (line.tiles || []).find(x => x.id === req.query.tile) : undefined;
+    const rows = (await deskRows(req, line)).filter(r => inView(line, r, tile ? tile.filter : view.filter));
     const cols = line.fields.filter(f => !["lenders", "tranches"].includes(f.kind));
     const esc = (v: any) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const head = ["Code", "Stage", ...cols.map(f => f.label), "Lenders", "Disbursed (₹ Cr)", "First disbursement", "On hold / lost reason", "Created by", "Last updated"];
@@ -295,7 +321,8 @@ function splitFields(line: BusinessLine, input: Record<string, any>, prev: Recor
     else v = clean(v);
     if (f.kind === "select" && v != null && f.options) v = f.options.find(o => o.toLowerCase() === String(v).toLowerCase()) ?? v;   // "working capital" → "Working Capital"
     if (f.kind === "multi" && f.options) v = (v as string[]).map(x => f.options!.find(o => o.toLowerCase() === x.toLowerCase()) ?? x);
-    if (f.kind === "select" && v != null && f.options && !f.options.includes(v)) throw Object.assign(new Error(`${f.label}: "${v}" is not one of the options`), { status: 400 });
+    // a value the record already has stays allowed even if an admin later removed it from the list ("records keep the value they already have")
+    if (f.kind === "select" && v != null && f.options && !f.options.includes(v) && v !== prev[f.k]) throw Object.assign(new Error(`${f.label}: "${v}" is not one of the options`), { status: 400 });
     switch (f.core) {
       case "value": cols.value_estimate = crText(v); details[f.k] = v; break;
       case "priority": cols.priority = v || "Medium"; break;
@@ -306,6 +333,7 @@ function splitFields(line: BusinessLine, input: Record<string, any>, prev: Recor
       case "notes": cols.notes = v; break;
       case "close_date": cols.expected_close = v; details[f.k] = v; break;
       case "probability": cols.probability = v == null ? null : Math.round(v); break;
+      case "name": if (v) cols.name = String(v).slice(0, 250); break;   // empty keeps the current / default name
       default: details[f.k] = v;
     }
   }
@@ -335,7 +363,7 @@ router.post("/:line/records", async (req, res) => {
       await insertPerson(comp.id, { name: details.contact_name, designation: details.contact_designation, mobile: details.contact_mobile, email: details.contact_email, role_type: "Key contact" }, req.user, "crm").catch(() => {});
     }
     const kind = details.transaction_type || details.facility_type || details.type_of_deal || line.short;
-    const name = String(req.body?.name || `${compName} — ${kind}`).slice(0, 250);
+    const name = String(cols.name || req.body?.name || `${compName} — ${kind}`).slice(0, 250);
     const n = (await query(`SELECT COALESCE(MAX(NULLIF(regexp_replace(lead_code, '^${line.prefix}-', ''), lead_code)::int), 1000) AS m FROM leads WHERE lead_code ~ '^${line.prefix}-[0-9]+$'`)).rows[0].m;
     const code = `${line.prefix}-${Number(n) + 1}`;
     const r = (await query(

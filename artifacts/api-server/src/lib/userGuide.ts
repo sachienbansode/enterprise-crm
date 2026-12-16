@@ -118,6 +118,7 @@ const STATIC: Static[] = [
     text: `- Investment Banking work is split into **desks** — each with its own fields, stages and views: Equity Fundraising, Debt Syndication, Real Estate Debt and ECM & Merchant Banking (you see the ones assigned to you).
 - Open **Investment Banking → Opportunities** (Pipeline on a phone). The desk cards at the top switch desk and show open / on-hold counts.
 - Under the desk: **views** (e.g. All Open, Signed Mandates, On Hold), search, filters, **stage chips** and totals for the view.
+- The **desk dashboard** at the top shows ten tiles for the desk (e.g. for ECM: total opportunities, live and upcoming mandates, proposals submitted, pipeline and live-mandate deal size, mandates won, on hold, overdue next actions, follow-ups due in 7 days). Tap a tile to list exactly those records; tap ✕ on the blue chip to go back.
 - **New** creates a record on the current desk; the download button exports the current view to CSV.` },
   { id: "ib-new", section: S.ib, title: "Create an IB Record (Any Desk)", need: { ib: true, write: true }, keywords: "new ib record create opportunity mandate equity debt real estate ecm",
     text: `1. In Investment Banking → Opportunities pick the desk, then tap **New**.

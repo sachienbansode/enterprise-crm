@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, SlidersHorizontal, Download, RefreshCw, AlertTriangle, Briefcase, CalendarClock, ChevronLeft, ChevronRight, Settings2 } from "lucide-react";
+import { Plus, SlidersHorizontal, Download, RefreshCw, AlertTriangle, Briefcase, CalendarClock, ChevronLeft, ChevronRight, Settings2, LayoutGrid, ChevronDown, X } from "lucide-react";
 import { useOpenRequest } from "../../lib/openRecord";
 import { appToast } from "../../lib/dialog";
 import { DeskForm } from "./DeskForm";
@@ -53,7 +53,11 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
   const [page, setPage] = useState(1); const [data, setData] = useState<any>(null); const [loading, setLoading] = useState(false);
   const [showFilters, setShowFilters] = useState(false); const [creating, setCreating] = useState(false); const [openId, setOpenId] = useState<string | null>(null);
   const [admin, setAdmin] = useState(false); const [rev, setRev] = useState(0);
-  const setDesk = (id: string) => { setDeskState(id); write(LS, id); setView(""); setStage(""); setPage(1); };
+  // desk dashboard tiles: tap one to list its records
+  const [tile, setTile] = useState(""); const [dash, setDash] = useState<any>(null);
+  const [dashOpen, setDashOpenRaw] = useState(read(`${LS}_dash`, "1") === "1");
+  const setDashOpen = (v: boolean) => { setDashOpenRaw(v); write(`${LS}_dash`, v ? "1" : "0"); };
+  const setDesk = (id: string) => { setDeskState(id); write(LS, id); setView(""); setStage(""); setTile(""); setPage(1); };
 
   const loadDesks = useCallback(() => fetch(`/api/lines?vertical=${vertical}`).then(r => r.json()).then(d => {
     const list = Array.isArray(d) ? d : []; setDesks(list);
@@ -61,25 +65,27 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
   }).catch(() => setDesks([])), [vertical]); // eslint-disable-line
   useEffect(() => { loadDesks(); }, [loadDesks, rev]);
   useEffect(() => { setCfg(null); fetch(`/api/lines/${desk}/config`).then(r => r.ok ? r.json() : null).then(setCfg).catch(() => {}); }, [desk, rev]);
-  useEffect(() => { setPage(1); }, [view, stage, q, owner, priority, due, sort]);
+  useEffect(() => { setPage(1); }, [view, stage, q, owner, priority, due, sort, tile]);
+  useEffect(() => { setDash(null); fetch(`/api/lines/${desk}/dashboard`).then(r => r.ok ? r.json() : null).then(setDash).catch(() => {}); }, [desk, rev]);
   useEffect(() => {
     if (!desk) return;
     const p = new URLSearchParams({ page: String(page), sort });
-    if (view) p.set("view", view); if (stage) p.set("stage", stage); if (q.trim()) p.set("q", q.trim());
+    if (tile) p.set("tile", tile); else if (view) p.set("view", view); if (stage) p.set("stage", stage); if (q.trim()) p.set("q", q.trim());
     if (owner) p.set("owner", owner); if (priority) p.set("priority", priority); if (due) p.set("due", due);
     setLoading(true);
-    const h = setTimeout(() => fetch(`/api/lines/${desk}/records?${p}`).then(r => r.json()).then(d => { setData(d); if (!view && d.view) setView(d.view); }).catch(() => {}).finally(() => setLoading(false)), 200);
+    const h = setTimeout(() => fetch(`/api/lines/${desk}/records?${p}`).then(r => r.json()).then(d => { setData(d); if (!view && !tile && d.view) setView(d.view); }).catch(() => {}).finally(() => setLoading(false)), 200);
     return () => clearTimeout(h);
-  }, [desk, view, stage, q, owner, priority, due, sort, page, rev]);
+  }, [desk, view, stage, q, owner, priority, due, sort, page, rev, tile]);
   // opened from search / My Workspace / NIYTRI Intelligence: switch to its desk and open it
   useOpenRequest("lead", id => fetch(`/api/lines/records/${id}`).then(r => r.ok ? r.json() : null).then(d => { if (d?.line) { if (d.line !== desk) setDesk(d.line); setOpenId(id); } }));
 
   const refresh = () => setRev(r => r + 1);
   const exportCsv = async () => {
-    const r = await fetch(`/api/lines/${desk}/export.csv?view=${view}`); if (!r.ok) return appToast("Export failed", "error");
+    const r = await fetch(`/api/lines/${desk}/export.csv?${tile ? `tile=${tile}` : `view=${view}`}`); if (!r.ok) return appToast("Export failed", "error");
     const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = `${desk}-${view || "all"}-${today()}.csv`; a.click();
   };
   const filterCount = [stage, owner, priority, due].filter(Boolean).length + (sort !== "next" ? 1 : 0);
+  const hasName = !!cfg?.fields?.some((f: any) => f.core === "name");
   const listCols = useMemo(() => (cfg?.fields || []).filter((f: any) => f.list && !["company", "user"].includes(f.kind) && f.core !== "next_action_date" && f.core !== "value").slice(0, 4), [cfg]);
 
   if (desks && !desks.length) return <div className="p-8 text-center text-sm text-slate-500">No desks are available to you.</div>;
@@ -102,9 +108,25 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           <button onClick={exportCsv} title="Export" className="h-9 w-9 rounded-xl border border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300 flex items-center justify-center"><Download className="w-4 h-4" /></button>
           <button onClick={() => setCreating(true)} disabled={!cfg} className="flex flex-shrink-0 h-9 px-3 sm:px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold items-center gap-1.5 disabled:opacity-50"><Plus className="w-4 h-4" />New</button>
         </div>}
+        {/* desk dashboard */}
+        {dash?.tiles?.length > 0 && <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800">
+          <button onClick={() => setDashOpen(!dashOpen)} className="w-full flex items-center gap-2 px-3.5 py-2.5 text-left">
+            <LayoutGrid className="w-4 h-4 text-blue-600" /><span className="flex-1 text-[13px] font-semibold text-slate-900 dark:text-white">{d?.label} Dashboard</span>
+            <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${dashOpen ? "rotate-180" : ""}`} /></button>
+          {dashOpen && <div className="flex sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-2 px-3 pb-3 overflow-x-auto no-scrollbar">
+            {dash.tiles.map((x: any) => (
+              <button key={x.id} onClick={() => { setTile(tile === x.id ? "" : x.id); setStage(""); }} title={x.hint || `Show these ${x.records} records`}
+                className={`flex-shrink-0 w-[36%] sm:w-auto text-left rounded-xl px-3 py-2 border transition ${tile === x.id ? "border-blue-600 bg-blue-50 dark:bg-blue-950/40" : "border-slate-200 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 hover:border-blue-400"}`}>
+                <div className="text-[11px] leading-tight text-slate-500 dark:text-gray-400 line-clamp-2 min-h-[2.2em]">{String(x.label).replace(/\s*\(₹ Cr\)/, "")}</div>
+                <div className={`text-[16px] sm:text-[18px] font-bold mt-0.5 whitespace-nowrap ${x.id === "overdue" && x.value ? "text-red-600" : "text-slate-900 dark:text-white"}`}>{x.kind === "cr" ? cr(x.value) : x.value}</div>
+              </button>))}
+          </div>}
+        </div>}
         {/* views */}
         <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0">
-          {(data?.views || []).map((v: any) => <Chip key={v.id} on={view === v.id} onClick={() => { setView(v.id); setStage(""); }} count={v.count}>{v.label}</Chip>)}
+          {tile && <button onClick={() => setTile("")} className="flex-shrink-0 h-9 pl-3.5 pr-2.5 rounded-full text-[13px] font-medium bg-blue-600 text-white flex items-center gap-1.5">
+            {dash?.tiles?.find((x: any) => x.id === tile)?.label || "Dashboard"}<X className="w-3.5 h-3.5" /></button>}
+          {(data?.views || []).map((v: any) => <Chip key={v.id} on={!tile && view === v.id} onClick={() => { setTile(""); setView(v.id); setStage(""); }} count={v.count}>{v.label}</Chip>)}
         </div>
         {/* search + filters */}
         <div className="flex gap-2">
@@ -141,7 +163,8 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
                     <span className={`absolute left-0 top-3 bottom-3 w-1 rounded-r-full ${r.stage_color || "bg-slate-300"}`} />
                     <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
-                        <div className="text-[15px] font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">{r.company || r.name}</div>
+                        <div className="text-[15px] font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2">{hasName ? r.name : r.company || r.name}</div>
+                        {hasName && r.company && <div className="text-[12.5px] text-slate-600 dark:text-gray-300 truncate">{r.company}</div>}
                         <div className="text-[12.5px] text-slate-500 truncate">{[r.code, ...extra].join(" · ")}</div>
                       </div>
                       <div className="text-right flex-shrink-0"><div className="text-[15px] font-bold text-slate-900 dark:text-white">{r.value_cr != null ? cr(r.value_cr) : ""}</div>
@@ -166,12 +189,12 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
             <div className={`hidden md:block rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 overflow-x-auto ${loading ? "opacity-60" : ""}`}>
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-200 dark:border-gray-800">
-                  {["Company", "Stage", cfg.valueLabel, ...listCols.map((f: any) => f.label), "Owner", "Next Action"].map(h => <th key={h} className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
+                  {[hasName ? "Project / Company" : "Company", cfg.stageLabel || "Stage", cfg.valueLabel, ...listCols.map((f: any) => f.label), "Owner", "Next Action"].map(h => <th key={h} className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
                 <tbody>{data.rows.map((r: any) => {
                   const late = r.next_action_date && r.next_action_date < today() && !r.won && !r.lost;
                   return (
                     <tr key={r.id} onClick={() => setOpenId(r.id)} className="border-b border-slate-100 dark:border-gray-800 hover:bg-slate-50 dark:hover:bg-gray-800/50 cursor-pointer align-top">
-                      <td className="px-3 py-2.5 max-w-[240px]"><div className="font-medium text-slate-900 dark:text-white">{r.company || r.name}</div><div className="text-[11px] text-slate-500 font-mono">{r.code}{r.mandate ? ` · ${r.mandate.deal_code}` : ""}</div></td>
+                      <td className="px-3 py-2.5 max-w-[240px]"><div className="font-medium text-slate-900 dark:text-white">{hasName ? r.name : r.company || r.name}</div>{hasName && r.company && <div className="text-[12px] text-slate-600 dark:text-gray-300">{r.company}</div>}<div className="text-[11px] text-slate-500 font-mono">{r.code}{r.mandate ? ` · ${r.mandate.deal_code}` : ""}</div></td>
                       <td className="px-3 py-2.5 whitespace-nowrap"><span className={`text-[11px] px-2 py-0.5 rounded-full text-white ${r.stage_color || "bg-slate-400"}`}>{r.stage_label}</span>
                         {(r.hold_reason || r.lost_reason) && <div className="text-[11px] text-amber-600 mt-0.5 max-w-[180px] truncate">{r.hold_reason || r.lost_reason}</div>}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap font-semibold text-slate-900 dark:text-white">{r.value_cr != null ? cr(r.value_cr) : "—"}</td>
@@ -197,7 +220,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           <div className="p-4 space-y-4">
             {([["Owner", owner, setOwner, [["", "Everyone"], ["me", "Mine"], ...(cfg.team || []).map((u: any) => [u.id, u.name])]],
               ["Priority", priority, setPriority, [["", "Any"], ["High", "High"], ["Medium", "Medium"], ["Low", "Low"]]],
-              ["Follow-up", due, setDue, [["", "Any"], ["overdue", "Overdue"], ["week", "Due in 7 Days"], ["none", "No Next Action"]]],
+              ["Follow-up", due, setDue, [["", "Any"], ["overdue", "Overdue"], ["next7", "Due in 7 Days"], ["none", "No Next Action"]]],
               ["Sort", sort, setSort, [["next", "Next Follow-Up"], ["value", "Largest First"], ["updated", "Recently Updated"], ["stage", "Furthest Stage"], ["priority", "Priority"], ["company", "Company A–Z"]]],
             ] as [string, string, (s: string) => void, string[][]][]).map(([label, val, setter, opts]) => (
               <div key={label}><div className="text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{label}</div>
@@ -205,7 +228,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
                   : <div className="flex flex-wrap gap-1.5">{opts.map(([v, l]) => <button key={v} onClick={() => setter(v)} className={`min-h-[40px] px-3.5 rounded-xl text-sm border ${val === v ? "bg-blue-600 border-blue-600 text-white" : "border-slate-300 dark:border-gray-700 text-slate-700 dark:text-gray-200"}`}>{l}</button>)}</div>}
               </div>
             ))}
-            <div><div className="text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">Stage</div>
+            <div><div className="text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{cfg.stageLabel || "Stage"}</div>
               <select value={stage} onChange={e => setStage(e.target.value)} className={inputCls}><option value="">All Stages</option>{cfg.stages.map((s: any) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
           </div>
         </Sheet>

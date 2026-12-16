@@ -61,7 +61,7 @@ export function DeskForm({ cfg, record, onClose, onSaved }: { cfg: any; record?:
       <div className="p-3 sm:p-4 space-y-3">
         {!editing && (
           <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5">
-            <label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">Stage</label>
+            <label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{cfg.stageLabel || "Stage"}</label>
             <select value={stage} onChange={e => setStage(e.target.value)} className={inputCls}>
               {cfg.stages.filter((s: any) => !s.hold && !s.lost && !s.won).map((s: any) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>

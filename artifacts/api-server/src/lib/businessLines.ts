@@ -13,10 +13,12 @@ export type LineField = {
 };
 export type LineStage = { id: string; label: string; color: string; won?: boolean; lost?: boolean; hold?: boolean; reasons?: string[] };
 export type LineView = { id: string; label: string; filter: Record<string, any> };
+/** Desk dashboard tile: which records (same filter shape as views, plus due: overdue | next7) and what to show (count, sum of a field, fee). */
+export type LineTile = { id: string; label: string; filter: Record<string, any>; agg: "count" | "value" | "fee" | string; hint?: string };
 export type BusinessLine = {
   id: string; vertical: string; verticalName: string; label: string; short: string; prefix: string; sub: string;
   stages: LineStage[]; fields: LineField[]; views: LineView[]; sections: string[];
-  convertTo?: "mandate"; countsOn?: "first_disbursement"; valueLabel: string;
+  convertTo?: "mandate"; countsOn?: "first_disbursement"; valueLabel: string; tiles?: LineTile[]; stageLabel?: string;
 };
 
 const SECTORS_EQ = ["Consumer Products", "Consumer Services", "Retail", "Manufacturing", "Healthcare", "Technology / AI", "Financial Services",
@@ -44,8 +46,10 @@ const followUp = (section = "Next step"): LineField[] => [
   { k: "next_action", label: "Next action", kind: "text", core: "next_action", section, card: true },
   { k: "next_action_date", label: "Next follow-up date", kind: "date", core: "next_action_date", section, list: true, card: true },
   { k: "pending_with", label: "Presently pending with", kind: "select", options: ["Client / company", "Promoter", "Investor / lender", "Internal team", "Legal / advisor", "Management"], section },
+  { k: "pending_on", label: "Presently pending on (person)", kind: "text", section, placeholder: "Name of the person the next action is waiting on" },
   { k: "pending_item", label: "Pending item", kind: "text", section, placeholder: "Pitch deck, financials, valuation…" },
 ];
+export const ECM_PENDING_ITEMS = ["PPT", "Report", "Company valuation", "Investor data", "Financial model", "Meeting", "Other"];
 const lenderBlock = (section = "Lenders"): LineField[] => [
   { k: "lenders", label: "Potential lenders", kind: "lenders", section, help: "Each lender approached for this mandate, with where the discussion stands." },
 ];
@@ -94,7 +98,7 @@ const RAW_LINES: BusinessLine[] = [
       { k: "coverage_status", label: "Coverage status", kind: "select", options: ["Active Coverage", "Nurture", "Dormant", "Closed"], section: "Coverage", list: true },
       { k: "current_engagement", label: "Current engagement", kind: "select", options: ["Initial Meeting", "Follow-up", "Information Awaited", "Opportunity Identified", "Mandate Discussion", "No Active Discussion"], section: "Coverage", list: true },
       { k: "work_status", label: "Work status", kind: "select", options: ["No Current Work", "Potential Opportunity", "Pitching", "Active Mandate", "Completed", "Lost"], section: "Coverage", list: true, card: true },
-      { k: "no_work_reason", label: "Why no current work", kind: "select", options: ["No current requirement", "Timing not right", "Valuation mismatch", "No response", "Not a strategic fit", "Internal / promoter decision", "Mandate given to another advisor", "Other", "Not applicable / not assessed"], section: "Coverage" },
+      { k: "no_work_reason", label: "Why no current work (comments)", kind: "select", options: ["No current requirement", "Timing not right", "Valuation mismatch", "No response", "Not a strategic fit", "Internal / promoter decision", "Mandate given to another advisor", "Other", "Not applicable / not assessed"], section: "Coverage" },
       { k: "transaction_type", label: "Transaction type", kind: "select", options: ["Primary Fundraise", "Secondary", "M&A Advisory", "Pre-IPO", "IPO / Capital Markets", "Debt Raise", "Strategic Partnership", "Other", "Not Yet Identified"], section: "Transaction", list: true },
       { k: "potential_raise_cr", label: "Potential raise / deal size (₹ Cr)", kind: "money", core: "value", section: "Transaction", list: true, card: true },
       { k: "priority", label: "Priority", kind: "select", options: ["High", "Medium", "Low"], core: "priority", section: "Transaction", list: true },
@@ -106,6 +110,18 @@ const RAW_LINES: BusinessLine[] = [
       { k: "fee_status", label: "Advisory fee status", kind: "select", options: ["Not due", "Invoiced", "Partly received", "Received"], section: "Fees & closure" },
       { k: "latest_update", label: "Latest update / notes", kind: "textarea", core: "notes", section: "Notes" },
       { k: "meeting_notes_link", label: "Meeting notes link (OneDrive)", kind: "url", section: "Notes" },
+    ],
+    tiles: [
+      { id: "total", label: "Total opportunities", filter: { notClosed: true }, agg: "count" },
+      { id: "potential", label: "Potential fundraises", filter: { open: true, field: "work_status", in: ["Potential Opportunity", "Pitching"] }, agg: "count" },
+      { id: "mandates", label: "Active mandates", filter: { open: true, stageFrom: "mandate" }, agg: "count" },
+      { id: "pipeline", label: "Potential raise (₹ Cr)", filter: { open: true }, agg: "value" },
+      { id: "mandate_value", label: "Active mandate size (₹ Cr)", filter: { open: true, stageFrom: "mandate" }, agg: "value" },
+      { id: "fee", label: "Expected advisory fee (₹ Cr)", filter: { open: true }, agg: "fee" },
+      { id: "won", label: "Fees received (won)", filter: { won: true }, agg: "count" },
+      { id: "hold", label: "On hold", filter: { hold: true }, agg: "count" },
+      { id: "overdue", label: "Overdue next actions", filter: { notClosed: true, due: "overdue" }, agg: "count" },
+      { id: "next7", label: "Follow-ups due in 7 days", filter: { notClosed: true, due: "next7" }, agg: "count" },
     ],
     views: [
       { id: "coverage", label: "Company coverage", filter: { open: true } },
@@ -164,6 +180,18 @@ const RAW_LINES: BusinessLine[] = [
       ...disbursal(),
       { k: "latest_update", label: "Latest update / notes", kind: "textarea", core: "notes", section: "Notes" },
     ],
+    tiles: [
+      { id: "total", label: "Total opportunities", filter: { notClosed: true }, agg: "count" },
+      { id: "mandates", label: "Signed mandates", filter: { open: true, stageFrom: "mandate" }, agg: "count" },
+      { id: "pipeline", label: "Mandate amount (₹ Cr)", filter: { open: true }, agg: "value" },
+      { id: "mandate_value", label: "Signed mandate amount (₹ Cr)", filter: { open: true, stageFrom: "mandate" }, agg: "value" },
+      { id: "disbursed", label: "Disbursed deals", filter: { field: "has_disbursement" }, agg: "count" },
+      { id: "disbursed_amt", label: "Disbursed amount (₹ Cr)", filter: { field: "has_disbursement" }, agg: "disbursed_cr" },
+      { id: "success_fee", label: "Success fee (₹ Cr)", filter: { field: "has_disbursement" }, agg: "success_fee_cr" },
+      { id: "hold", label: "On hold", filter: { hold: true }, agg: "count" },
+      { id: "overdue", label: "Overdue next actions", filter: { notClosed: true, due: "overdue" }, agg: "count" },
+      { id: "next7", label: "Follow-ups due in 7 days", filter: { notClosed: true, due: "next7" }, agg: "count" },
+    ],
     views: [
       { id: "early", label: "Early stage", filter: { open: true, stageBefore: "mandate" } },
       { id: "mandates", label: "Signed mandates", filter: { open: true, stageFrom: "mandate" } },
@@ -176,7 +204,7 @@ const RAW_LINES: BusinessLine[] = [
 
   // ── B03 Real Estate Debt (BRD p.10, 23, 41-42) — stages exactly as the business uses them ──
   {
-    id: "ib_re", vertical: "ib", verticalName: "Investment Banking", label: "Real Estate Debt", short: "Real estate", prefix: "RE",
+    id: "ib_re", vertical: "ib", verticalName: "Investment Banking", label: "Real Estate Debt", short: "Real estate", prefix: "RE", stageLabel: "Stage of discussion",
     sub: "Real estate funding — land, construction, inventory, LRD, structuring", valueLabel: "Deal size", countsOn: "first_disbursement",
     sections: ["Client", "Contact", "Deal", "Lenders", "Next step", "Disbursement & fees", "Notes"],
     stages: [
@@ -208,6 +236,18 @@ const RAW_LINES: BusinessLine[] = [
       ...disbursal(),
       { k: "latest_update", label: "Latest update / notes", kind: "textarea", core: "notes", section: "Notes" },
     ],
+    tiles: [
+      { id: "total", label: "Total opportunities", filter: { notClosed: true }, agg: "count" },
+      { id: "mandates", label: "Mandates signed", filter: { open: true, stageFrom: "mandate" }, agg: "count" },
+      { id: "pipeline", label: "Deal size (₹ Cr)", filter: { open: true }, agg: "value" },
+      { id: "mandate_value", label: "Signed mandate size (₹ Cr)", filter: { open: true, stageFrom: "mandate" }, agg: "value" },
+      { id: "disbursed", label: "Disbursed deals", filter: { field: "has_disbursement" }, agg: "count" },
+      { id: "disbursed_amt", label: "Disbursed amount (₹ Cr)", filter: { field: "has_disbursement" }, agg: "disbursed_cr" },
+      { id: "success_fee", label: "Success fee (₹ Cr)", filter: { field: "has_disbursement" }, agg: "success_fee_cr" },
+      { id: "hold", label: "On hold", filter: { hold: true }, agg: "count" },
+      { id: "overdue", label: "Overdue next actions", filter: { notClosed: true, due: "overdue" }, agg: "count" },
+      { id: "next7", label: "Follow-ups due in 7 days", filter: { notClosed: true, due: "next7" }, agg: "count" },
+    ],
     views: [
       { id: "pipeline", label: "Pipeline", filter: { open: true } },
       { id: "mandates", label: "Mandate signed", filter: { open: true, stageFrom: "mandate" } },
@@ -237,6 +277,7 @@ const RAW_LINES: BusinessLine[] = [
     fields: [
       ...company().filter(f => f.k !== "sub_sector"),
       ...contact(),
+      { k: "project_name", label: "Project name", kind: "text", core: "name", section: "Transaction", placeholder: "Name of the client / opportunity (defaults to Company — Transaction type)" },
       { k: "origination", label: "Origination / reference", kind: "select", options: ["Internal Reference", "External Reference", "Direct Approach", "Chairman Referral", "Inbound enquiry"], core: "source", section: "Transaction" },
       { k: "referred_by", label: "Referred by", kind: "text", section: "Transaction" },
       { k: "transaction_type", label: "Transaction type", kind: "select", options: ["Equity Fundraise", "Debt Fundraise", "Roadshow", "IPO", "QIP", "Rights Issue", "Pre-IPO", "M&A", "Valuation", "Buyback", "Real Estate Fundraise", "Other"], section: "Transaction", list: true, card: true },
@@ -257,8 +298,23 @@ const RAW_LINES: BusinessLine[] = [
       { k: "lead_received", label: "Lead received date", kind: "date", section: "Dates" },
       { k: "first_interaction", label: "First interaction date", kind: "date", section: "Dates" },
       { k: "last_meeting", label: "Last meeting date", kind: "date", section: "Dates" },
-      ...followUp(),
+      ...followUp().flatMap(f => f.k !== "pending_item" ? [f] : [
+        { k: "pending_item", label: "Pending item", kind: "select", options: ECM_PENDING_ITEMS, section: f.section },
+        { k: "pending_note", label: "Pending item details", kind: "text", section: f.section, placeholder: "Anything specific about what is pending" },
+      ]),
       { k: "latest_update", label: "Remarks", kind: "textarea", core: "notes", section: "Notes" },
+    ],
+    tiles: [
+      { id: "total", label: "Total opportunities", filter: { notClosed: true }, agg: "count", hint: "Not closed, dropped or lost" },
+      { id: "live", label: "Live mandates", filter: { open: true, field: "pipeline_category", in: ["Live"], stageFrom: "mandate" }, agg: "count" },
+      { id: "upcoming", label: "Upcoming mandates", filter: { open: true, field: "pipeline_category", in: ["Upcoming"] }, agg: "count" },
+      { id: "proposals", label: "Proposals submitted", filter: { open: true, stageIn: ["pitch"] }, agg: "count" },
+      { id: "pipeline", label: "Pipeline deal size (₹ Cr)", filter: { open: true }, agg: "value" },
+      { id: "live_value", label: "Live mandate deal size (₹ Cr)", filter: { open: true, field: "pipeline_category", in: ["Live"], stageFrom: "mandate" }, agg: "value" },
+      { id: "won", label: "Mandates won", filter: { stageIn: ["mandate", "execution", "closed"] }, agg: "count" },
+      { id: "hold", label: "On-hold opportunities", filter: { hold: true }, agg: "count" },
+      { id: "overdue", label: "Overdue next actions", filter: { notClosed: true, due: "overdue" }, agg: "count" },
+      { id: "next7", label: "Follow-ups due in 7 days", filter: { notClosed: true, due: "next7" }, agg: "count" },
     ],
     views: [
       { id: "all", label: "All open", filter: { open: true } },
@@ -297,6 +353,8 @@ export const BUSINESS_LINES: BusinessLine[] = RAW_LINES.map(l => ({
   stages: l.stages.map(st => ({ ...st, label: titleCase(st.label), reasons: st.reasons?.map(titleCase) })),
   views: l.views.map(v => ({ ...v, label: titleCase(v.label), filter: v.filter.in ? { ...v.filter, in: v.filter.in.map(titleCase) } : v.filter })),
   fields: l.fields.map(f => ({ ...f, label: titleCase(f.label), section: titleCase(f.section), options: f.options?.map(titleCase) })),
+  tiles: l.tiles?.map(x => ({ ...x, label: titleCase(x.label), filter: x.filter.in ? { ...x.filter, in: x.filter.in.map(titleCase) } : x.filter })),
+  stageLabel: l.stageLabel ? titleCase(l.stageLabel) : undefined,
 }));
 export const LENDER_STATUSES = ["To Approach", "Approached", "Interested", "Meeting Held", "Heads of Terms", "Due Diligence", "Sanctioned", "Declined"];
 void tc;

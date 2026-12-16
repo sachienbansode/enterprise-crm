@@ -47,7 +47,7 @@ function StageSheet({ cfg, rec, onClose, onDone }: { cfg: any; rec: any; onClose
     );
   };
   return (
-    <Sheet title="Move Stage" sub={`${rec.code} · now: ${rec.stage_label}`} onClose={onClose}
+    <Sheet title={`Move ${cfg.stageLabel || "Stage"}`} sub={`${rec.code} · now: ${rec.stage_label}`} onClose={onClose}
       footer={<button onClick={go} disabled={!ok || busy} className="w-full h-12 rounded-xl bg-blue-600 text-white text-[15px] font-semibold disabled:opacity-50 flex items-center justify-center gap-2">{busy && <RefreshCw className="w-4 h-4 animate-spin" />}{st ? `Move to ${st.label}` : "Pick a Stage"}</button>}>
       <div className="p-3 space-y-1">
         {flow.map((s: any, i: number) => <Row key={s.id} s={s} i={i} />)}
@@ -126,14 +126,14 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
   );
   return (
     <Sheet wide onClose={onClose}
-      title={<span className="flex items-center gap-2 flex-wrap">{rec.company || rec.name}</span>}
-      sub={<span className="flex items-center gap-1.5 flex-wrap"><span className="font-mono">{rec.code}</span>·<span>{cfg.label}</span>{rec.owner_name && <>·<span>{rec.owner_name}</span></>}</span>}>
+      title={<span className="flex items-center gap-2 flex-wrap">{cfg.fields?.some((f: any) => f.core === "name") ? rec.name : rec.company || rec.name}</span>}
+      sub={<span className="flex items-center gap-1.5 flex-wrap"><span className="font-mono">{rec.code}</span>·{cfg.fields?.some((f: any) => f.core === "name") && rec.company && <><span>{rec.company}</span>·</>}<span>{cfg.label}</span>{rec.owner_name && <>·<span>{rec.owner_name}</span></>}</span>}>
       <div className="p-3 sm:p-4 space-y-3">
         {/* status card */}
         <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5">
           <button onClick={() => rec.can_edit && setMove(true)} className="w-full flex items-center gap-2 text-left">
             <span className={`w-2.5 h-2.5 rounded-full ${rec.stage_color || "bg-slate-400"}`} />
-            <span className="text-[15px] font-semibold text-slate-900 dark:text-white flex-1">{rec.stage_label}</span>
+            <span className="text-[15px] font-semibold text-slate-900 dark:text-white flex-1">{cfg.stageLabel && <span className="block text-[11px] font-medium text-slate-500">{cfg.stageLabel}</span>}{rec.stage_label}</span>
             {rec.can_edit && <span className="text-xs text-blue-600 dark:text-blue-400 flex items-center">Move <ChevronRight className="w-4 h-4" /></span>}
           </button>
           {(rec.hold_reason || rec.lost_reason) && <div className="text-[13px] text-amber-700 dark:text-amber-300 mt-1">{rec.hold_reason || rec.lost_reason}</div>}

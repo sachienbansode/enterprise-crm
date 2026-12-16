@@ -6,6 +6,13 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "16 Dec 2026", title: "IB Desk Dashboards and ECM Fields", items: [
+    "Every IB desk has its own dashboard of ten tiles at the top of Opportunities. ECM: Total Opportunities, Live Mandates, Upcoming Mandates, Proposals Submitted, Pipeline Deal Size, Live Mandate Deal Size, Mandates Won, On-Hold, Overdue Next Actions, Follow-Ups Due in 7 Days. Tap a tile to see exactly those records (and export them).",
+    "ECM: Project Name (editable; defaults to Company — Transaction Type) shown on cards, list, record and search; Pending Item is now a drop-down (PPT, Report, Company Valuation, Investor Data, Financial Model, Meeting, Other) with Pending Item Details for free text — earlier free-text items moved there.",
+    "All desks: Presently Pending On (Person) next to Presently Pending With.",
+    "Labels: Equity — Why No Current Work (Comments); Real Estate — the stage is shown as Stage of Discussion.",
+    "A record keeps a dropdown value an admin later removed from the list — it can still be saved.",
+  ] },
   { date: "09 Dec 2026", title: "User Guide with NIYTRI Intelligence", items: [
     "Menu → User Guide: how to use the CRM, showing only your verticals, IB desks and what your role can do. Search it, filter by section, and save your own copy as PDF.",
     "Ask NI how to do anything — create an opportunity, work a desk record, raise an SR. NI answers from the guide, within your access: it asks which vertical when you have several, says when something is outside your access, and does not explain administration settings.",

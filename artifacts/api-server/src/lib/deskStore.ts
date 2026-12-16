@@ -1,5 +1,5 @@
 import { query } from "./db";
-import { BUSINESS_LINES, LENDER_STATUSES, type BusinessLine, type LineField } from "./businessLines";
+import { BUSINESS_LINES, LENDER_STATUSES, lineById, type BusinessLine, type LineField } from "./businessLines";
 
 // Proper tables for business-line desks. The common opportunity (code, company, stage, owner, priority, next action, value text)
 // stays in `leads`; every desk-specific BRD field gets a typed column in that desk's own table (1 row per opportunity),
@@ -81,6 +81,14 @@ export async function ensureDeskTables() {
   await migrateFromDetails();
   await titleCaseStoredValues();
   await backfillAmounts();
+  await ecmPendingItems();
+}
+/** ECM "Pending item" became a drop-down: free text that isn't one of the values moves to "Pending item details" and the item becomes "Other". */
+async function ecmPendingItems() {
+  const opts = (lineById("ib_ecm")?.fields.find(f => f.k === "pending_item")?.options || []).map(o => o.toLowerCase());
+  if (!opts.length) return;
+  await query(`UPDATE ib_ecm_opportunities SET pending_note = COALESCE(NULLIF(pending_note, ''), pending_item), pending_item = 'Other', updated_at = now()
+                WHERE COALESCE(pending_item, '') <> '' AND lower(pending_item) <> ALL($1::text[])`, [opts]).catch(e => console.error("[desks] pending items:", e.message));
 }
 
 /** Records from before the desks kept size / fee only in leads (value_estimate text, expected_fee ₹): fill the desk's own columns once. */
