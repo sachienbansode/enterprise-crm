@@ -1,10 +1,26 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, RefreshCw, AlertTriangle } from "lucide-react";
 import { appToast } from "../../lib/dialog";
 import { FieldInput, Sheet, inputCls, type DeskField } from "./DeskFields";
+import { useVoiceTarget, type VoiceResult, type VField, type VoiceTarget } from "../../lib/voice";
+import { VoiceBanner } from "../VoiceFill";
+
+/** The desk form's fields as the 🎤 voice fill sees them (stage + reason as extra choices). */
+export function deskVoiceFields(cfg: any, editing: boolean): VField[] {
+  const stageOpts = cfg.stages.filter((s: any) => editing || (!s.hold && !s.lost && !s.won));
+  const reasons: string[] = [...new Set<string>(cfg.stages.flatMap((s: any) => s.reasons || []))];
+  return [
+    { k: "__stage", label: cfg.stageLabel || "Stage", kind: "select", options: stageOpts.map((s: any) => ({ value: s.id, label: s.label })) },
+    ...(editing ? [{ k: "__reason", label: "Reason (only for On Hold / Lost / Dropped)", kind: "select", options: reasons }] : []),
+    ...cfg.fields.filter((f: any) => !f.computed && f.kind !== "tranches").map((f: any) => ({
+      k: f.k, label: f.label, kind: f.kind, required: !!f.required, help: f.help,
+      options: f.kind === "user" ? (cfg.team || []).map((u: any) => ({ value: u.id, label: u.name })) : f.options,
+    })),
+  ];
+}
 
 // Create / edit a desk record. Phones: one scrolling page of collapsible sections, the first open; only the company is required.
-export function DeskForm({ cfg, record, onClose, onSaved }: { cfg: any; record?: any; onClose: () => void; onSaved: (id: string) => void }) {
+export function DeskForm({ cfg, record, onClose, onSaved, voiceInit }: { cfg: any; record?: any; onClose: () => void; onSaved: (id: string) => void; voiceInit?: { values: Record<string, any>; result: VoiceResult } | null }) {
   const editing = !!record;
   const fields: DeskField[] = cfg.fields;
   const initial = useMemo(() => {
@@ -13,15 +29,42 @@ export function DeskForm({ cfg, record, onClose, onSaved }: { cfg: any; record?:
     return v;
   }, [record, fields]);
   const [v, setV] = useState<Record<string, any>>(initial);
-  const [stage, setStage] = useState<string>(cfg.stages.find((s: any) => !s.hold && !s.lost)?.id);
+  const [stage, setStage] = useState<string>(record?.stage || cfg.stages.find((s: any) => !s.hold && !s.lost)?.id);
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(cfg.sections.map((s: string, i: number) => [s, i < 2 || !editing && i < 2])));
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
-  const set = (k: string, x: any) => setV(o => {
+  // 🎤 Speak to fill: this form is the voice target while open; filled fields are highlighted until edited
+  // a company's own value is copied into the desk only if the desk accepts it (company sectors use another list than desk sectors)
+  const fits = (k: string, x: any) => { const f = fields.find(y => y.k === k); return !!f && (f.kind !== "select" || !f.options?.length || f.options.includes(x)); };
+  const [voice, setVoice] = useState<VoiceResult | null>(null); const [voiceKeys, setVoiceKeys] = useState<Set<string>>(new Set());
+  const [reason, setReason] = useState(""); const [usedVoice, setUsedVoice] = useState(false);
+  const stageOpts = cfg.stages.filter((s: any) => editing || (!s.hold && !s.lost && !s.won));
+  const vFields: VField[] = useMemo(() => deskVoiceFields(cfg, editing), [cfg, editing]);
+  const target: VoiceTarget = {
+    id: editing ? `desk-record:${record.id}` : `desk:${cfg.id}`, label: editing ? `${record.code} ${record.company || ""} — edit` : `New — ${cfg.label}`, fields: vFields,
+    getValues: () => ({ ...v, __stage: stage }),
+    apply: (vals, res) => {
+      const keys = new Set(Object.keys(vals));
+      if (vals.__stage) setStage(vals.__stage);
+      if (vals.__reason) setReason(vals.__reason);
+      setV(o => {
+        const n = { ...o }; for (const [k, x] of Object.entries(vals)) if (!k.startsWith("__")) n[k] = x;
+        const c = fields.find(f => f.kind === "company"); const x = c ? n[c.k] : null;   // existing company → its sector / city / website if blank
+        if (x?.id) for (const a of ["sector", "city", "website"]) if (!n[a] && x[a] && fits(a, x[a])) n[a] = x[a];
+        return n;
+      });
+      const secs = new Set(fields.filter(f => keys.has(f.k)).map(f => f.section));
+      setOpen(o => ({ ...o, ...Object.fromEntries([...secs].map(sx => [sx, true])) }));
+      setVoiceKeys(old => new Set([...old, ...keys])); setVoice(res); setUsedVoice(true); setErr("");
+    },
+  };
+  useVoiceTarget(target);
+  useEffect(() => { if (voiceInit) target.apply(voiceInit.values, voiceInit.result); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (k: string, x: any) => { setVoiceKeys(o => { if (!o.has(k)) return o; const n = new Set(o); n.delete(k); return n; }); setV(o => {
     const n = { ...o, [k]: x };
     const c = fields.find(f => f.kind === "company");   // picking an existing company fills sector / city / website if blank
-    if (c && k === c.k && x?.id) for (const [a, b] of [["sector", "sector"], ["city", "city"], ["website", "website"]]) if (!n[a] && x[b] && fields.some(f => f.k === a)) n[a] = x[b];
+    if (c && k === c.k && x?.id) for (const [a, b] of [["sector", "sector"], ["city", "city"], ["website", "website"]]) if (!n[a] && x[b] && fits(a, x[b])) n[a] = x[b];
     return n;
-  });
+  }); };
   const companyF = fields.find(f => f.kind === "company")!;
   // live computed values shown under the fields (the server stores them)
   const calc = useMemo(() => {
@@ -38,8 +81,12 @@ export function DeskForm({ cfg, record, onClose, onSaved }: { cfg: any; record?:
   const save = async () => {
     setErr("");
     if (!v[companyF.k] || !(v[companyF.k].id || String(v[companyF.k].name || "").trim())) { setErr(`${companyF.label} is required`); setOpen(o => ({ ...o, [companyF.section]: true })); return; }
-    const body = editing ? { fields: changed() } : { fields: v, stage };
-    if (editing && !Object.keys(body.fields).length) { onClose(); return; }
+    const stageMove = editing && stage && stage !== record.stage;
+    const st = cfg.stages.find((x: any) => x.id === stage);
+    if (stageMove && (st?.hold || st?.lost) && !reason) { setErr(`Pick a reason for "${st.label}"`); return; }
+    const body: any = editing ? { fields: changed(), ...(stageMove ? { stage, reason: reason || undefined } : {}) } : { fields: v, stage };
+    if (usedVoice) body.via = "voice";
+    if (editing && !Object.keys(body.fields).length && !stageMove) { onClose(); return; }
     setBusy(true);
     try {
       const r = await fetch(editing ? `/api/lines/records/${record.id}` : `/api/lines/${cfg.id}/records`, { method: editing ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -59,12 +106,18 @@ export function DeskForm({ cfg, record, onClose, onSaved }: { cfg: any; record?:
         </div>
       </div>}>
       <div className="p-3 sm:p-4 space-y-3">
-        {!editing && (
+        <VoiceBanner result={voice} onDismiss={() => { setVoice(null); setVoiceKeys(new Set()); }} />
+        {(!editing || stage !== record.stage) && (
           <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5">
             <label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{cfg.stageLabel || "Stage"}</label>
-            <select value={stage} onChange={e => setStage(e.target.value)} className={inputCls}>
-              {cfg.stages.filter((s: any) => !s.hold && !s.lost && !s.won).map((s: any) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            <select value={stage} onChange={e => setStage(e.target.value)} className={`${inputCls} ${voiceKeys.has("__stage") ? "ring-2 ring-violet-500" : ""}`}>
+              {stageOpts.map((s: any) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
+            {editing && <div className="text-[11.5px] text-violet-600 mt-1">Moves from {record.stage_label} when you save.</div>}
+            {editing && (cfg.stages.find((x: any) => x.id === stage)?.hold || cfg.stages.find((x: any) => x.id === stage)?.lost) && (
+              <select value={reason} onChange={e => setReason(e.target.value)} className={`${inputCls} mt-2`}>
+                <option value="">Pick a reason…</option>{(cfg.stages.find((x: any) => x.id === stage)?.reasons || []).map((r: string) => <option key={r}>{r}</option>)}
+              </select>)}
           </div>
         )}
         {cfg.sections.map((sec: string) => {
@@ -80,8 +133,8 @@ export function DeskForm({ cfg, record, onClose, onSaved }: { cfg: any; record?:
               {open[sec] && (
                 <div className="px-3.5 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-3.5">
                   {fs.map(f => (
-                    <div key={f.k} className={["textarea", "lenders", "tranches", "multi", "company"].includes(f.kind) || (f.kind === "select" && (f.options || []).length <= 4) || f.kind === "yesno" ? "sm:col-span-2" : ""}>
-                      <label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{f.label}{f.required && <span className="text-red-500"> *</span>}</label>
+                    <div key={f.k} className={`${["textarea", "lenders", "tranches", "multi", "company"].includes(f.kind) || (f.kind === "select" && (f.options || []).length <= 4) || f.kind === "yesno" ? "sm:col-span-2" : ""} ${voiceKeys.has(f.k) ? "rounded-xl ring-2 ring-violet-500 ring-offset-4 ring-offset-white dark:ring-offset-gray-900" : ""}`}>
+                      <label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{voiceKeys.has(f.k) && <span className="text-violet-600" title={voice?.fields?.[f.k]?.said ? `From “${voice.fields[f.k].said}”` : "Filled by voice"}>✨ </span>}{f.label}{f.required && <span className="text-red-500"> *</span>}</label>
                       {f.computed
                         ? <div className="h-11 px-3 rounded-xl bg-slate-100 dark:bg-gray-800 text-sm text-slate-700 dark:text-gray-200 flex items-center">{calc[f.k] || record?.fields?.[f.k] != null && `₹${record.fields[f.k]} Cr` || "—"}</div>
                         : <FieldInput f={f} value={v[f.k]} onChange={x => set(f.k, x)} team={cfg.team || []} />}

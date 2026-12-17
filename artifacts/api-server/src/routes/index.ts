@@ -1,5 +1,6 @@
 import linesRouter from "./lines";
 import guideRouter from "./guide";
+import voiceRouter from "./voice";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { requireAdmin, requireSuperAdmin } from "../lib/session";
 import { isReadOnlyRole } from "../lib/visibility";
@@ -104,6 +105,7 @@ router.use("/ib", ibMandatesRouter); // IB Phase 2: milestones, investors, match
 router.use("/ib", ibRouter);
 router.use("/interactions", interactionsRouter);
 router.use("/tasks", tasksRouter);
+router.use("/voice", voiceRouter); // 🎤 Speak to fill: transcribe + map speech onto the open form (nothing saved)
 router.use("/guide", guideRouter); // in-app User Guide, scoped to the user
 router.use("/lines", linesRouter); // business-line desks (IB: Equity Fundraising, Debt Syndication, Real Estate Debt, ECM)
 router.use("/workspace", workspaceRouter); // My Workspace: to-do, follow-ups, reminders, opportunity updates

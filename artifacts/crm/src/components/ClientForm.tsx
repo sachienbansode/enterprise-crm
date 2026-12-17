@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { appConfirm } from "../lib/dialog";
 import { myVerticalIds } from "../lib/myVerticals";
+import { useVoiceTarget, type VoiceResult } from "../lib/voice";
+import { VoiceBanner } from "./VoiceFill";
 import { X, Plus, Trash2, User, Phone, Mail, MapPin, AlertCircle } from "lucide-react";
 
 
@@ -214,6 +216,33 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
     }
   };
 
+  // 🎤 Speak to fill — client master fields (the user checks the form and saves)
+  const [voice, setVoice] = useState<VoiceResult | null>(null);
+  useEffect(() => { if (!open) setVoice(null); }, [open]);
+  const myV = VERTICALS.filter(v => { const m = myVerticalIds(); return !m || m.includes(v.id); });
+  useVoiceTarget(open ? {
+    id: isEdit ? `client-edit:${editClient?.id}` : "client:new", label: isEdit ? `Edit client ${editClient?.name || ""}` : "New client", fields: [
+      { k: "name", label: "Client name", kind: "text", required: true, help: "person or company name" },
+      { k: "type", label: "Client type", kind: "select", options: CLIENT_TYPES, help: "Individual for a person, Non-Individual for a company / trust / fund" },
+      { k: "category", label: "Category", kind: "select", options: categories.length ? categories : undefined },
+      { k: "mobile", label: "Mobile", kind: "phone" }, { k: "landline", label: "Landline", kind: "phone" }, { k: "email", label: "E-mail", kind: "email" },
+      { k: "address", label: "Address", kind: "textarea" }, { k: "pan", label: "PAN", kind: "text", help: "10 characters, e.g. ABCDE1234F" },
+      { k: "date_of_birth", label: "Date of birth", kind: "date" }, { k: "date_of_incorporation", label: "Date of incorporation", kind: "date" },
+      { k: "status", label: "Status", kind: "select", options: STATUSES }, { k: "kyc_status", label: "KYC status", kind: "select", options: KYC_STATUSES },
+      { k: "fatca_status", label: "FATCA status", kind: "select", options: FATCA_STATUSES }, { k: "risk_profile", label: "Risk profile", kind: "select", options: RISK_PROFILES },
+      { k: "demat_account", label: "Demat account", kind: "text" }, { k: "dp_id", label: "DP ID", kind: "text" }, { k: "ckyc_id", label: "CKYC ID", kind: "text" },
+      { k: "rm_id", label: "Relationship manager", kind: "user", options: users.map(u => ({ value: u.id, label: u.name })) },
+      { k: "verticals", label: "Verticals / businesses", kind: "multi", options: myV.map(v => ({ value: v.id, label: v.label })) },
+      { k: "notes", label: "Notes", kind: "textarea" },
+    ],
+    getValues: () => ({ ...form, contacts: undefined }),
+    apply: (vals, res) => {
+      setForm(f => ({ ...f, ...vals, pan: vals.pan ? String(vals.pan).toUpperCase().replace(/\s+/g, "") : f.pan,
+        verticals: Array.isArray(vals.verticals) ? [...new Set([...(f.verticals || []), ...vals.verticals])] : f.verticals }));
+      setVoice(res); setActiveSection("basic"); setError("");
+    },
+  } : null);
+
   if (!open) return null;
 
   const SECTIONS = [
@@ -265,6 +294,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6">
+          {voice && <div className="mb-4"><VoiceBanner result={voice} onDismiss={() => setVoice(null)} /></div>}
           {/* ── BASIC INFO ── */}
           {activeSection === "basic" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

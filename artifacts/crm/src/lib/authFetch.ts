@@ -33,7 +33,14 @@ export function installAuthFetch() {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const isApi = url.startsWith("/api/") || url.startsWith(`${window.location.origin}/api/`);
     const token = (() => { try { return localStorage.getItem("niytri_token"); } catch { return null; } })();
-    if (!isApi || !token) return orig(input, init);
+    if (!isApi) return orig(input, init);
+    if (!token) {
+      // Not signed in yet (login screen): screens that load data in the background would only get 401s from the server — answer them
+      // here instead, so the browser console stays clean. Sign-in / OTP / Microsoft 365 / health calls still go to the server.
+      const path = url.replace(window.location.origin, "").split("?")[0];
+      if (/^\/api\/(healthz?|auth\/(login|verify-otp|resend-otp|dev-otp|logout|m365\/.*))$/.test(path)) return orig(input, init);
+      return new Response(JSON.stringify({ error: "Not signed in", code: "NOT_SIGNED_IN" }), { status: 401, headers: { "Content-Type": "application/json" } });
+    }
 
     const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
     // Always use the session token — a caller passing "Bearer undefined" / "Bearer null" must not end the session

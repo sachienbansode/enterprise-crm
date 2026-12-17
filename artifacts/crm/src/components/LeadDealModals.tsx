@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useVoiceTarget, type VoiceResult } from "../lib/voice";
+import { VoiceBanner } from "./VoiceFill";
 import { X, Maximize2, Minimize2, TrendingUp, Briefcase, Search, AlertCircle, ArrowRight, Flag, IndianRupee, User, ArrowLeft, ChevronRight, Layers, FileText } from "lucide-react";
 import { DEAL_KINDS, kindOf, type DealKind, type KindField } from "./dealKinds";
 import { StageFlowPrompt } from "./StagePath";
@@ -400,6 +402,38 @@ export function LeadModal({ open, onClose, onSaved, vertical, verticalId, editLe
     } catch (err: any) { setError(err.message); } finally { setSaving(false); }
   };
 
+  // 🎤 Speak to fill — this lead / opportunity form (checked and saved by the user)
+  const [voice, setVoice] = useState<VoiceResult | null>(null);
+  useEffect(() => { if (!open) setVoice(null); }, [open]);
+  const opt = (xs: string[]) => (xs.length ? xs : undefined);
+  useVoiceTarget(open ? {
+    id: editLead ? `lead-edit:${editLead.id}` : `lead:${verticalId}`, label: `${editLead ? "Edit" : "New"} ${vertical} lead / opportunity`, fields: [
+      ...(editLead ? [] : [{ k: "name", label: "Lead / opportunity name", kind: "text", required: true, help: "e.g. client name — product" }]),
+      { k: "client", label: "Linked client / company", kind: "client" },
+      { k: "stage", label: "Stage", kind: "select", options: stages.map((x: any) => ({ value: x.stage_id, label: x.label })) },
+      { k: "priority", label: "Priority", kind: "select", options: ["Critical", "High", "Medium", "Low"] },
+      { k: "value_estimate", label: "Value / size", kind: "money_rupees" }, { k: "expected_fee", label: "Expected fee / revenue", kind: "money_rupees" },
+      { k: "probability", label: "Probability (%)", kind: "pct" },
+      { k: "source", label: "Source", kind: "select", options: opt(sources) }, { k: "sub_source", label: "Sub-source / referred by", kind: "text" },
+      { k: "product", label: "Product", kind: "select", options: opt(products) }, { k: "deal_type", label: "Deal type", kind: "select", options: opt(dealTypes) },
+      { k: "opportunity_type", label: "Opportunity type", kind: "select", options: opt(oppTypes) },
+      { k: "assigned_rm_id", label: "Assigned RM / owner", kind: "user", options: users.map((u: any) => ({ value: u.id, label: u.name })) },
+      { k: "expected_close", label: "Expected close date", kind: "date" },
+      { k: "next_action", label: "Next action", kind: "text" }, { k: "next_action_date", label: "Next action date", kind: "date" },
+      { k: "lost_reason", label: "Lost reason (only if lost)", kind: "select", options: opt(lostReasons) }, { k: "lost_comment", label: "Lost comment", kind: "text" },
+      { k: "notes", label: "Notes", kind: "textarea" },
+    ],
+    getValues: () => ({ ...form, client: form.client_name || undefined }),
+    apply: (vals, res) => {
+      setForm(f => {
+        const n: any = { ...f };
+        for (const [k, v] of Object.entries(vals)) if (k !== "client") n[k] = v == null ? "" : String(v);
+        if (vals.client) { n.client_id = vals.client.id || ""; n.client_name = vals.client.name || ""; if (!editLead && !f.name.trim() && !vals.name) n.name = vals.client.name; }
+        return n;
+      });
+      setVoice(res); setError("");
+    },
+  } : null);
   if (!open) return null;
   const curStage = stages.find(s => s.stage_id === form.stage);
   const noun = isIB ? "Opportunity" : "Lead";
@@ -412,6 +446,7 @@ export function LeadModal({ open, onClose, onSaved, vertical, verticalId, editLe
       footer={<>{skipAsk && <div className="mb-3"><StageFlowPrompt prompt={skipAsk} stages={stages.map((x: any) => ({ id: x.stage_id, label: x.label }))} busy={saving}
         onMove={(_id, extra) => handleSave({ skip_confirmed: true, stage_comment: extra?.stage_comment })} onCancel={() => setSkipAsk(null)} /></div>}<Footer error={error} saving={saving} onClose={onClose} onSave={() => handleSave()} icon={TrendingUp} label={isEdit ? "Save changes" : `Create ${noun.toLowerCase()}`} /></>}>
 
+      {voice && <div className="px-1 pb-3"><VoiceBanner result={voice} onDismiss={() => setVoice(null)} /></div>}
       <Section title={isIB ? "Opportunity" : "Lead"}>
         <F label={`${noun} name`} req span2 bad={bad === "name"} hint={lockedHint}>
           <input value={form.name} onChange={e => set("name", e.target.value)} disabled={isEdit} autoFocus={!isEdit}
@@ -658,6 +693,30 @@ export function DealModal({ open, onClose, onSaved, vertical, verticalId, editDe
     } catch (err: any) { setError(err.message); } finally { setSaving(false); }
   };
 
+  // 🎤 Speak to fill — this deal form; from the "what kind of deal" step it goes to the general form
+  const [voice, setVoice] = useState<VoiceResult | null>(null);
+  useEffect(() => { if (!open) setVoice(null); }, [open]);
+  useVoiceTarget(open ? {
+    id: editDeal ? `deal-edit:${editDeal.id}` : `deal:${verticalId}`, label: `${editDeal ? "Edit" : "New"} ${vertical} deal`, fields: [
+      { k: "name", label: "Deal name", kind: "text", required: true, help: "e.g. client name — product" },
+      { k: "client", label: "Linked client / company", kind: "client" },
+      { k: "stage", label: "Stage", kind: "select", options: stages.map((x: any) => ({ value: x.stage_id, label: x.label })) },
+      { k: "deal_type", label: "Deal type", kind: "select", options: dealTypes.length ? dealTypes : undefined },
+      { k: "type", label: "Sub-type / product", kind: "text" }, { k: "value", label: "Deal value", kind: "money_rupees" },
+      { k: "rm_id", label: "RM / owner", kind: "user", options: users.map((u: any) => ({ value: u.id, label: u.name })) },
+      { k: "expected_close", label: "Expected close date", kind: "date" }, { k: "notes", label: "Notes", kind: "textarea" },
+    ],
+    getValues: () => ({ ...form, client: form.client_name || undefined }),
+    apply: (vals, res) => {
+      setForm(f => {
+        const n: any = { ...f };
+        for (const [k, v] of Object.entries(vals)) if (k !== "client") n[k] = v == null ? "" : String(v);
+        if (vals.client) { n.client_id = vals.client.id || ""; n.client_name = vals.client.name || ""; if (!f.name.trim() && !vals.name) n.name = vals.client.name; }
+        return n;
+      });
+      setStep("form"); setVoice(res); setError("");
+    },
+  } : null);
   if (!open) return null;
   const noun = isIB ? "Mandate / Deal" : "Deal";
   const chooseKind = (k: DealKind | null) => {
@@ -699,6 +758,7 @@ export function DealModal({ open, onClose, onSaved, vertical, verticalId, editDe
       footer={<>{skipAsk && <div className="mb-3"><StageFlowPrompt prompt={skipAsk} stages={stages.map((x: any) => ({ id: x.stage_id, label: x.label }))} busy={saving}
         onMove={(_id, extra) => handleSave({ skip_confirmed: true, stage_comment: extra?.stage_comment })} onCancel={() => setSkipAsk(null)} /></div>}<Footer error={error} saving={saving} onClose={onClose} onSave={() => handleSave()} icon={Briefcase} label={isEdit ? "Save changes" : `Create ${isIB ? "mandate" : "deal"}`} /></>}>
 
+      {voice && <div className="px-1 pb-3"><VoiceBanner result={voice} onDismiss={() => setVoice(null)} /></div>}
       <Section title={isIB ? "Mandate" : "Deal"}>
         <F label={isIB ? "Mandate name" : "Deal name"} req span2 bad={bad === "name"}>
           <input value={form.name} onChange={e => set("name", e.target.value)} autoFocus={!isEdit} className={inputCls} placeholder={isIB ? "e.g. ABC Ltd — IPO (BRLM)" : "e.g. ABC Corp - IPO Subscription ₹50L"} />

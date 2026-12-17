@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, SlidersHorizontal, Download, RefreshCw, AlertTriangle, Briefcase, CalendarClock, ChevronLeft, ChevronRight, Settings2, LayoutGrid, ChevronDown, X } from "lucide-react";
 import { useOpenRequest } from "../../lib/openRecord";
+import { useVoiceFormRequest } from "../../lib/voice";
 import { appToast } from "../../lib/dialog";
 import { DeskForm } from "./DeskForm";
 import { DeskRecord } from "./DeskRecord";
@@ -79,6 +80,8 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
   // opened from search / My Workspace / NIYTRI Intelligence: switch to its desk and open it
   useOpenRequest("lead", id => fetch(`/api/lines/records/${id}`).then(r => r.ok ? r.json() : null).then(d => { if (d?.line) { if (d.line !== desk) setDesk(d.line); setOpenId(id); } }));
 
+  // 🎤 "new ECM lead …" spoken anywhere → this desk's New form opens and is filled
+  useVoiceFormRequest(t => t.startsWith("desk:"), t => { const id = t.slice(5); setOpenId(null); if (id !== desk) setDesk(id); setCreating(true); });
   const refresh = () => setRev(r => r + 1);
   const exportCsv = async () => {
     const r = await fetch(`/api/lines/${desk}/export.csv?${tile ? `tile=${tile}` : `view=${view}`}`); if (!r.ok) return appToast("Export failed", "error");
@@ -233,7 +236,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           </div>
         </Sheet>
       )}
-      {creating && cfg && <DeskForm cfg={cfg} onClose={() => setCreating(false)} onSaved={id => { setCreating(false); refresh(); setOpenId(id); }} />}
+      {creating && cfg && cfg.id === desk && <DeskForm key={desk} cfg={cfg} onClose={() => setCreating(false)} onSaved={id => { setCreating(false); refresh(); setOpenId(id); }} />}
       {openId && cfg && cfg.id === desk && <DeskRecord key={openId} id={openId} cfg={cfg} t={t} onClose={() => setOpenId(null)} onChanged={refresh} />}
       {admin && cfg && <OptionsAdmin cfg={cfg} onClose={() => setAdmin(false)} onSaved={() => { setAdmin(false); refresh(); }} />}
     </div>

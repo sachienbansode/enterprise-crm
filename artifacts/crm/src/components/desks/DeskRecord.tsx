@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Pencil, ArrowRightLeft, MessageSquarePlus, ListTodo, Briefcase, Phone, Mail, ChevronRight, RefreshCw, History, PauseCircle, XCircle, CheckCircle2, Circle, Globe, CalendarClock, UserCheck, PlusCircle, MessageSquare, FileText, Activity, Info } from "lucide-react";
 import { appToast } from "../../lib/dialog";
 import { RecordActivity, RecordDocuments } from "../RecordActivity";
-import { DeskForm } from "./DeskForm";
+import { DeskForm, deskVoiceFields } from "./DeskForm";
+import { useVoiceTarget, type VoiceResult } from "../../lib/voice";
 import { Sheet, inputCls, areaCls, showValue, cr, fmtDate, type DeskField } from "./DeskFields";
 
 const stamp = (s?: string) => (s ? new Date(s).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
@@ -107,6 +108,13 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const h = () => { load(); setRk(k => k + 1); }; window.addEventListener("quicklog:saved", h); return () => window.removeEventListener("quicklog:saved", h); }, [load]);
   const changed = () => { load(); onChanged(); };
+  // 🎤 on an open record: what's said opens Edit with the changes filled in (and a stage move if one was said) — the user checks and saves
+  const [voiceInit, setVoiceInit] = useState<{ values: Record<string, any>; result: VoiceResult } | null>(null);
+  useVoiceTarget(rec && rec.can_edit && !edit ? {
+    id: `desk-record:${rec.id}`, label: `${rec.code} ${rec.company || ""} — update`, fields: deskVoiceFields(cfg, true),
+    getValues: () => ({ ...rec.fields, __stage: rec.stage }),
+    apply: (values, result) => { setVoiceInit({ values, result }); setEdit(true); },
+  } : null);
   const convert = async () => {
     const r = await fetch(`/api/lines/records/${id}/convert`, { method: "POST" }); const d = await r.json().catch(() => ({}));
     if (!r.ok) return appToast(d.error || "Could not create the mandate", "error");
@@ -224,7 +232,7 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
         {tab === "activity" && <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3"><RecordActivity type="lead" id={rec.id} t={t} refreshKey={rk} /></div>}
         {tab === "docs" && <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3"><RecordDocuments type="lead" id={rec.id} vertical="Investment Banking" clientId={rec.client_id} t={t} /></div>}
       </div>
-      {edit && <DeskForm cfg={cfg} record={rec} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); changed(); }} />}
+      {edit && <DeskForm cfg={cfg} record={rec} voiceInit={voiceInit} onClose={() => { setEdit(false); setVoiceInit(null); }} onSaved={() => { setEdit(false); setVoiceInit(null); changed(); }} />}
       {move && <StageSheet cfg={cfg} rec={rec} onClose={() => setMove(false)} onDone={() => { setMove(false); changed(); }} />}
       {task && <TaskSheet rec={rec} cfg={cfg} onClose={() => setTask(false)} />}
     </Sheet>

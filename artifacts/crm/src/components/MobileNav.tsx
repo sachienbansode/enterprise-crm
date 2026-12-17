@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Home, TrendingUp, Plus, Sparkles, LayoutGrid, Mic, ScanLine, X, CalendarDays, Sun, Moon, KeyRound } from "lucide-react";
+import { Home, TrendingUp, Plus, Sparkles, LayoutGrid, Mic, ScanLine, X, CalendarDays, Sun, Moon, KeyRound, AudioLines } from "lucide-react";
 
 // Phone-only app chrome: a floating bottom tab bar (hides while scrolling down, returns on scroll up),
 // a centre "+" button with quick actions, and a "More" sheet holding the full menu.
@@ -82,6 +82,7 @@ export function MobileSheet({ open, onClose, title, children, full }: { open: bo
 export function QuickActions({ onClose, onAI }: { onClose: () => void; onAI: () => void }) {
   const fire = (name: string, detail: any = {}) => { onClose(); setTimeout(() => window.dispatchEvent(new CustomEvent(name, { detail })), 120); };
   const acts = [
+    { label: "Speak to Fill", sub: "Say it — new lead, deal, client or IB record, filled for you to check", icon: AudioLines, tone: "from-fuchsia-600 to-violet-600", go: () => { onClose(); setTimeout(() => window.dispatchEvent(new CustomEvent("voice:start")), 150); } },
     { label: "Quick Log", sub: "Speak or type a call / meeting note", icon: Mic, tone: "from-violet-500 to-purple-600", go: () => fire("quicklog:open") },
     { label: "Record Meeting", sub: "Transcript with each person named", icon: CalendarDays, tone: "from-rose-500 to-red-600", go: () => fire("recorder:open") },
     { label: "Scan Card / QR", sub: "Draft company + contact to approve", icon: ScanLine, tone: "from-sky-500 to-blue-600", go: () => fire("cardscan:open") },

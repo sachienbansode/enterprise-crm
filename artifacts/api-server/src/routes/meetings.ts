@@ -1,5 +1,5 @@
 import { Router, raw } from "express";
-import { existsSync, mkdirSync, appendFileSync, statSync, createReadStream, readFileSync, unlinkSync, readdirSync, rmSync } from "fs";
+import { existsSync, mkdirSync, writeFileSync, appendFileSync, statSync, createReadStream, readFileSync, unlinkSync, readdirSync, rmSync } from "fs";
 import { spawn } from "child_process";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -767,4 +767,21 @@ export async function transcribeAudioFile(path: string, mime: string): Promise<{
   if (c.groq_api_key) { try { return { text: fmt((await transcribeGroq(path, mime)).segments), source: "groq-whisper" }; } catch (e: any) { fails.push(`Groq: ${e.message}`); } }
   if (c.llm_transcribe) { try { const l = await transcribeLLM(path, mime); return { text: fmt(l.segments), source: `llm:${l.via}` }; } catch (e: any) { fails.push(`LLM: ${e.message}`); } }
   throw new Error(fails.join(" · ") || "Transcription is not set up — add an Azure Speech or Groq key, or switch on 'Transcribe with the LLM key' (Admin → Integrations → Meeting Recording)");
+}
+
+/** Short voice clip (🎤 Speak to fill): Groq first (fastest), then Azure Speech, then the LLM key. Respects the "NI transcription" switch.
+ *  The clip is written to a temp file only for the call and deleted straight after — audio is not kept. */
+export async function transcribeClip(audio: Buffer, mime: string): Promise<{ text: string; source: string }> {
+  const c = await speechCfg();
+  if (c.enabled === false) throw new Error("NI transcription is switched off");
+  const file = join(tmpdir(), `voice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extFor(mime)}`);
+  writeFileSync(file, audio);
+  const fails: string[] = [];
+  const txt = (segs: Seg[]) => segs.map(s => s.text.trim()).filter(Boolean).join(" ");
+  try {
+    if (c.groq_api_key) { try { return { text: txt((await transcribeGroq(file, mime)).segments), source: "groq-whisper" }; } catch (e: any) { fails.push(`Groq: ${e.message}`); } }
+    if (c.endpoint && c.api_key) { try { return { text: txt((await transcribeAzure(file, mime)).segments), source: "azure-speech" }; } catch (e: any) { fails.push(`Azure: ${e.message}`); } }
+    if (c.llm_transcribe) { try { const l = await transcribeLLM(file, mime); return { text: txt(l.segments), source: `llm:${l.via}` }; } catch (e: any) { fails.push(`LLM: ${e.message}`); } }
+    throw new Error(fails.join(" · ") || "No speech-to-text service is set up");
+  } finally { try { unlinkSync(file); } catch { /* ignore */ } }
 }

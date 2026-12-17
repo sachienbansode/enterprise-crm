@@ -27,6 +27,8 @@ import AdminRecordings from "./components/AdminRecordings";
 import AIAssistant from "./components/AIAssistant";
 import GlobalSearch from "./components/GlobalSearch";
 import UserGuide from "./components/UserGuide";
+import VoiceFill, { VoiceButton } from "./components/VoiceFill";
+import { useVoiceFormRequest } from "./lib/voice";
 import AboutPage from "./components/AboutPage";
 import UpdateBanner from "./components/UpdateBanner";
 import { versionLabel, APP_VERSION } from "./lib/version";
@@ -2699,6 +2701,9 @@ function Header({ sidebarOpen, setSidebarOpen, onMobileMenu, activeV, activePage
           })}
         </div>
         <div className="hidden md:flex items-center gap-2.5">
+        <Tip label="Speak to fill — say what to create or change; the open form fills in for you to check (Ctrl+Space)">
+          <VoiceButton label />
+        </Tip>
         <Tip label="Record a meeting — transcript with each person named">
           <button onClick={() => window.dispatchEvent(new CustomEvent("recorder:open", { detail: {} }))} aria-label="Record Meeting" className={`p-2 rounded-lg ${isDark ? "bg-gray-800 text-red-400 hover:bg-gray-700" : "bg-slate-100 text-red-600 hover:bg-slate-200"} transition-colors`}>
             <span className="block w-4 h-4 rounded-full border-2 border-current p-[2px]"><span className="block w-full h-full rounded-full bg-current" /></span>
@@ -2765,6 +2770,7 @@ function ClientsModule({ t, loggedUser }: { t: ReturnType<typeof useTheme>; logg
   const [selected, setSelected] = useState<any | null>(null);
   const [createClientOpen, setCreateClientOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<any>(null);
+  useVoiceFormRequest(x => x === "client:new", () => { setEditingClient(null); setCreateClientOpen(true); });   // 🎤 "add a client …" spoken anywhere
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -3296,6 +3302,7 @@ function LeadsPipeline({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
   const [viewMode, setViewMode] = useState<"board" | "list">("board");
   const [showCreate, setShowCreate] = useState(false);
   const [editingLead, setEditingLead] = useState<any>(null);
+  useVoiceFormRequest(x => x === `lead:${vId}`, () => { setEditingLead(null); setShowCreate(true); });   // 🎤 "new lead …" spoken anywhere
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("created_at_desc");
 
@@ -3912,6 +3919,7 @@ function DealsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<typeof u
   const [viewMode, setViewMode] = useState<"list" | "board">("list");
   const [showCreate, setShowCreate] = useState(false);
   const [editingDeal, setEditingDeal] = useState<any>(null);
+  useVoiceFormRequest(x => x === `deal:${vId}`, () => { setEditingDeal(null); setShowCreate(true); });   // 🎤 "new deal …" spoken anywhere
   const [dealTab, setDealTab] = useState<"activity" | "documents">("activity");
   const [dealActivityKey, setDealActivityKey] = useState(0);
   const [sortBy, setSortBy] = useState("created_at_desc");
@@ -8564,6 +8572,28 @@ export function CRMApp() {
   const [plusOpen, setPlusOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => { setNavHidden(false); setMoreOpen(false); setPlusOpen(false); }, [activeV, activePage, isAdmin]);
+  // (NI panel / sheet and 🎤 hooks live here — every hook must run before the sign-in early returns below, or React stops with error #310 right after login)
+  const navTo = (v: Vertical, p: Page) => { setIsAdmin(false); setActiveV(v); setActivePage(p); };
+  // ── NIYTRI Intelligence docked on the right (computer screens): chat while using the app; remembered per browser ──
+  const [niDock, setNiDockRaw] = useState<boolean>(() => { try { return localStorage.getItem("ni_dock") === "1"; } catch { return false; } });
+  const setNiDock = (v: boolean) => { setNiDockRaw(v); try { localStorage.setItem("ni_dock", v ? "1" : "0"); } catch { /* ignore */ } };
+  const lastPageRef = useRef<{ v: Vertical; p: Page; admin: boolean }>({ v: null as any, p: "workspace" as Page, admin: false });
+  useEffect(() => { if (activePage !== "ai") lastPageRef.current = { v: activeV, p: activePage, admin: isAdmin }; }, [activeV, activePage, isAdmin]);
+  const wide = () => typeof window !== "undefined" && window.innerWidth >= 1024;
+  const dockNI = () => { setNiDock(true); const l = lastPageRef.current; if (activePage === "ai") { setIsAdmin(l.admin); setActiveV(l.v); setActivePage(l.p); } };
+  // 🎤 Speak to fill with no form open: go to the page that owns the form the user meant (the page then opens it)
+  useEffect(() => {
+    const go = (e: any) => {
+      const t = String(e.detail?.target || ""); setNiSheet(false); setMoreOpen(false); setPlusOpen(false);
+      if (t.startsWith("desk:")) { try { localStorage.setItem("niytri_desk", t.slice(5)); } catch { /* ignore */ } if (!(activeV === "ib" && activePage === "leads")) navTo("ib" as Vertical, "leads"); }
+      else if (t === "client:new") { if (!(activePage === "clients" && !activeV)) navTo(null, "clients"); }
+      else if (/^(lead|deal):/.test(t)) { const [k, v] = t.split(":"); const p = (k === "lead" ? "leads" : "deals") as Page; if (!(activeV === v && activePage === p)) navTo(v as Vertical, p); }
+    };
+    window.addEventListener("voice:open-form", go); return () => window.removeEventListener("voice:open-form", go);
+  });
+  // Phones: NI opens as a sheet over the page you're on (close it to carry on; the chat is kept); Expand opens the full NI page
+  const [niSheet, setNiSheet] = useState(false);
+  const openNI = () => { if (wide()) { if (niDock && activePage !== "ai") setNiDock(false); else dockNI(); } else if (activePage === "ai" && !activeV) return; else setNiSheet(true); };
   if (authStep === "login") return <LoginScreen
     onAppLogin={(email) => { setLoginEmail(email); setAuthStep("otp"); }}
     onM365Login={(token, userJson) => {
@@ -8611,17 +8641,6 @@ export function CRMApp() {
     }
   };
 
-  const navTo = (v: Vertical, p: Page) => { setIsAdmin(false); setActiveV(v); setActivePage(p); };
-  // ── NIYTRI Intelligence docked on the right (computer screens): chat while using the app; remembered per browser ──
-  const [niDock, setNiDockRaw] = useState<boolean>(() => { try { return localStorage.getItem("ni_dock") === "1"; } catch { return false; } });
-  const setNiDock = (v: boolean) => { setNiDockRaw(v); try { localStorage.setItem("ni_dock", v ? "1" : "0"); } catch { /* ignore */ } };
-  const lastPageRef = useRef<{ v: Vertical; p: Page; admin: boolean }>({ v: null as any, p: "workspace" as Page, admin: false });
-  useEffect(() => { if (activePage !== "ai") lastPageRef.current = { v: activeV, p: activePage, admin: isAdmin }; }, [activeV, activePage, isAdmin]);
-  const wide = () => typeof window !== "undefined" && window.innerWidth >= 1024;
-  const dockNI = () => { setNiDock(true); const l = lastPageRef.current; if (activePage === "ai") { setIsAdmin(l.admin); setActiveV(l.v); setActivePage(l.p); } };
-  // Phones: NI opens as a sheet over the page you're on (close it to carry on; the chat is kept); Expand opens the full NI page
-  const [niSheet, setNiSheet] = useState(false);
-  const openNI = () => { if (wide()) { if (niDock && activePage !== "ai") setNiDock(false); else dockNI(); } else if (activePage === "ai" && !activeV) return; else setNiSheet(true); };
   // ── Phone chrome: bottom tabs, quick actions, More menu ──
   const pipeV = (activeV || VERTICALS[0]?.id) as Vertical;
   const mobileTabs = [
@@ -8768,6 +8787,7 @@ export function CRMApp() {
           </div>
         </div>
       )}
+      <VoiceFill readOnly={/^(compliance( officer)?|business head|auditor|read[- ]?only|viewer|(amc )?cro|chief risk officer|(amc )?risk analyst)$/i.test(String(loggedUser?.role || "").trim())} />
       <MobileTabBar hidden={navHidden} tabs={mobileTabs} plusOpen={plusOpen} onPlus={() => { setMoreOpen(false); setPlusOpen(v => !v); }} />
       <MobileSheet open={plusOpen} onClose={() => setPlusOpen(false)} title="Quick Actions"><QuickActions onClose={() => setPlusOpen(false)} onAI={() => openNI()} /></MobileSheet>
       <MobileSheet open={moreOpen} onClose={() => setMoreOpen(false)} title="Menu" full>

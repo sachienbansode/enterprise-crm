@@ -375,7 +375,7 @@ router.post("/:line/records", async (req, res) => {
        cols.probability ?? null, feeRupees(line, details), details.transaction_type || details.facility_type || details.type_of_deal || null, "{}",
        st.hold ? clean(req.body?.reason) : null, st.lost ? clean(req.body?.reason) : null, st.lost ? clean(req.body?.comment) : null, req.user?.id || null, req.user?.name || null])).rows[0];
     await writeDesk(line, r.id, details, details.lenders, details.tranches);
-    await logEvent(r.id, req.user, "created", { to: st.label, comment: clean(req.body?.comment) });
+    await logEvent(r.id, req.user, "created", { to: st.label, comment: [clean(req.body?.comment), req.body?.via === "voice" ? "Filled by voice (🎤 Speak to fill)" : null].filter(Boolean).join(" — ") || null });
     await logAudit({ entityType: "lead", entityId: r.id, entityCode: code, action: "CREATE", userId: req.user?.id, userName: req.user?.name, userRole: req.user?.role,
       recordDisplay: `${name} (${code}) — ${line.label}`, after: r });
     res.status(201).json({ id: r.id, code });
@@ -439,6 +439,7 @@ router.patch("/records/:id", async (req, res) => {
         }
       }
     }
+    if (b.via === "voice" && changed) await logEvent(r.id, user, "comment", { comment: "Updated by voice (🎤 Speak to fill) — checked and saved by the user" });
     // stage
     if (b.stage && b.stage !== r.stage) {
       const st = stageOf(line, b.stage); const prev = stageOf(line, r.stage);

@@ -71,6 +71,15 @@ const STATIC: Static[] = [
 3. Need to change it? **Reopen** with a reason, or **Reschedule** to a new time. Every change is kept in the meeting's trail.` },
 
   // ── Capture ──
+  { id: "speak", section: S.capture, title: "🎤 Speak to Fill — Talk Instead of Typing", need: { write: true }, keywords: "voice speak dictate mic microphone fill form whisper talk",
+    text: `- One button: **Speak** at the top (computer, or **Ctrl+Space**), **+ → Speak to Fill** on a phone, or the round 🎤 that floats on any open form.
+- **A form is open** (new / edit IB record, lead, deal, client): say the details in your own words — English or Hinglish — e.g. "IPO for Peregrine Defence, around 80 crore, high priority, send the fee proposal by Friday, Riya will handle it". Tap stop.
+- **A record is open:** say the change — "make it 90 crore, move to term sheet, next action call the CFO on Monday" — and Edit opens with the changes filled in.
+- **Nothing open:** say what to create ("new retail lead…", "add a client…", "new ECM lead…") — the right form opens and fills.
+- You see each field it filled, the words it came from, what is still needed and anything it heard but couldn't place. Filled fields are marked ✨ on the form.
+- Say a correction any time with **Speak a Change** ("not Friday, Monday"). Then check the form and press **Save** — nothing is saved by voice alone.
+- Prefer typing? Tap the keyboard icon. If the microphone is blocked, allow it for the site (lock icon in the address bar).
+- Only options you can use are filled (e.g. verticals outside your access are listed as not filled). History shows "Filled by voice".` },
   { id: "quicklog", section: S.capture, title: "Quick Log — Speak or Type a Call / Meeting Note", need: { write: true }, keywords: "quick log voice dictate call note meeting note mic",
     text: `1. Tap the centre **+** → **Quick Log** (or the Quick Log button on a dashboard).
 2. Speak or type what happened in your own words — e.g. "Met CFO of Acme, they need ₹50 Cr term loan, send teaser by Friday".

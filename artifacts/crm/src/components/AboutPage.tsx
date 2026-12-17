@@ -6,6 +6,13 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "17 Dec 2026", title: "🎤 Speak to Fill", items: [
+    "One button to fill forms by voice: Speak at the top (Ctrl+Space), + → Speak to Fill on phones, or the 🎤 that floats on any open form. Words appear live as you speak.",
+    "Works on new and edit IB desk records (incl. stage, owner, lenders), leads / opportunities, deals and the client master. On an open record it opens Edit with the changes; with nothing open it opens the right form.",
+    "Shows each field it filled with the words it came from, what is still needed and what it couldn't place; filled fields are marked ✨. Speak a Change to correct. Nothing is saved until you press Save; History notes \"Filled by voice\".",
+    "Accurate names and Hinglish through the speech-to-text already set up for meetings (Groq Whisper / Azure Speech); without one it uses the phone's own recognition. Audio is not stored.",
+    "Fix: right after signing in the screen could stay blank until a refresh (React error after login); the sign-in page no longer fires background calls that showed 401 errors in the console.",
+  ] },
   { date: "16 Dec 2026", title: "IB Desk Dashboards and ECM Fields", items: [
     "Every IB desk has its own dashboard of ten tiles at the top of Opportunities. ECM: Total Opportunities, Live Mandates, Upcoming Mandates, Proposals Submitted, Pipeline Deal Size, Live Mandate Deal Size, Mandates Won, On-Hold, Overdue Next Actions, Follow-Ups Due in 7 Days. Tap a tile to see exactly those records (and export them).",
     "ECM: Project Name (editable; defaults to Company — Transaction Type) shown on cards, list, record and search; Pending Item is now a drop-down (PPT, Report, Company Valuation, Investor Data, Financial Model, Meeting, Other) with Pending Item Details for free text — earlier free-text items moved there.",
