@@ -1,13 +1,14 @@
 import { query } from "./db";
 import { visibleNames, isReadOnlyRole, OWN_RECORDS_ROLE, CALL_AUDIT_ROLE } from "./visibility";
 import { BUSINESS_LINES, type BusinessLine } from "./businessLines";
+import { rolePages } from "./rolePages";
 
 // In-app User Guide — the one source for the Help page, the PDF and NIYTRI Intelligence's "how do I…" answers.
 // Every user gets only the topics for what they can use: their verticals, their IB desks, write vs view-only, call audits.
 // The Administration module is deliberately NOT in the guide (and NI will not explain it to anyone).
 
 export type GuideTopic = { id: string; section: string; title: string; text: string; keywords?: string };
-export type GuideScope = { verticals: string[]; desks: { id: string; label: string }[]; readOnly: boolean; ownOnly: boolean; audit: boolean; role: string; name: string };
+export type GuideScope = { verticals: string[]; desks: { id: string; label: string }[]; readOnly: boolean; ownOnly: boolean; audit: boolean; role: string; name: string; pages?: Record<string, boolean> | null };
 type Need = { vertical?: string; anyVertical?: string[]; desk?: string; write?: boolean; audit?: boolean; ib?: boolean };
 type Static = GuideTopic & { need?: Need };
 
@@ -24,7 +25,7 @@ export async function guideScope(user: any): Promise<GuideScope> {
   const desks = BUSINESS_LINES.filter(l => verticals.includes(l.verticalName) && (!mine || MANAGER.test(String(user?.role || "")) || mine.includes(l.id)))
     .map(l => ({ id: l.id, label: l.label }));
   const role = String(user?.role || "");
-  return { verticals, desks, readOnly: isReadOnlyRole(role), ownOnly: OWN_RECORDS_ROLE.test(role.trim()), audit: CALL_AUDIT_ROLE.test(role), role, name: String(user?.name || "") };
+  return { verticals, desks, readOnly: isReadOnlyRole(role), ownOnly: OWN_RECORDS_ROLE.test(role.trim()), audit: CALL_AUDIT_ROLE.test(role), role, name: String(user?.name || ""), pages: await rolePages(role) };
 }
 
 const S = { start: "Getting Started", ws: "My Workspace", capture: "Capture on the Go", clients: "Clients", opp: "Opportunities & Deals", ib: "Investment Banking", sr: "Service Requests", amc: "AMC — Call Audits", ni: "NIYTRI Intelligence", more: "Calendar, Dashboards & More" };
@@ -247,7 +248,18 @@ export async function guideFor(user: any): Promise<{ scope: GuideScope; topics: 
     if (n.anyVertical && !n.anyVertical.some(v => scope.verticals.includes(v))) return false;
     return true;
   };
-  const topics: GuideTopic[] = STATIC.filter(t => ok(t.need)).map(({ need: _n, ...t }) => t);
+  const off = (k: string) => scope.pages?.[k] === false;   // a page-limited role (e.g. IB User): no topics for pages it doesn't have
+  const topics: GuideTopic[] = STATIC.filter(t => ok(t.need) && !(off("ServiceRequests") && t.section === S.sr) && !(off("ClientRegistry") && t.section === S.clients))
+    .map(({ need: _n, ...t }) => {
+      if (!scope.pages) return t;
+      if (t.id === "navigate") {
+        const main = ["Overall Dashboard", "My Workspace", "Client Registry", "Service Requests", "NIYTRI Intelligence", "My Calendar", "User Guide", "About"]
+          .filter(x => !(x === "Overall Dashboard" && off("OverallDashboard")) && !(x === "Client Registry" && off("ClientRegistry")) && !(x === "Service Requests" && off("ServiceRequests")) && !(x === "NIYTRI Intelligence" && off("AIAssistant")));
+        return { ...t, text: t.text.replace(/Main \([^)]*\)/, `Main (${main.join(", ")})`) };
+      }
+      if (t.id === "dashboards" && off("OverallDashboard")) return { ...t, text: "- Your **Home** is your vertical's dashboard (e.g. Investment Banking → Dashboard: My Day, desk tiles).\n- Tap a tile or chart to open the records behind it." };
+      return t;
+    });
   if (!scope.readOnly) { const i = topics.findIndex(t => t.id === "readonly"); if (i >= 0) topics.splice(i, 1); }
   const stageTopics = await verticalStages(scope.verticals);
   const deskTopics = BUSINESS_LINES.filter(l => scope.desks.some(d => d.id === l.id)).map(l => deskTopic(l, !scope.readOnly));

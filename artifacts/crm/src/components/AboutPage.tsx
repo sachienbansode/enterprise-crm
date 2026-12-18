@@ -6,6 +6,13 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "18 Dec 2026", title: "IB User Role — Investment Banking Only", items: [
+    "New role IB User: Investment Banking dashboard, desks, mandates & deals, companies & promoters, investors and documents, with full create / edit rights — plus My Workspace, NIYTRI Intelligence, My Calendar, User Guide and About.",
+    "Home is the IB dashboard. No Overall Dashboard, Client Registry, Service Requests, Call Audits, other verticals or Administration — hidden from the menu, and refused by link or API too. Search, NI and the User Guide leave service requests out.",
+    "Admin → User Roles: new option Limit to Ticked Pages — a role with it on sees only the pages ticked for it. Existing roles are unchanged.",
+    "Fix: when the server was slow or not answering, signing in waited and then showed the OTP screen although no code was sent (and MFA was off). Now it stops after 25 seconds with a clear message; the OTP screen opens only when the server really sent a code.",
+    "Deploys can no longer freeze the app: the database step gives up a busy table after 10 seconds instead of making every request wait, and the app closes database sessions left open for over a minute.",
+  ] },
   { date: "18 Dec 2026", title: "🎤 Speak to Fill — See What's Captured, Speak What's Missing", items: [
     "After every round the sheet shows Captured So Far — all fields filled by voice on this form, the latest marked New or Updated — and the form's banner counts them all.",
     "Still To Fill lists the empty fields (required first, marked *). Tap one and just say the value — it goes into that field. Speak All Needed Fields asks for the required ones together; the form banner has Speak To Add.",

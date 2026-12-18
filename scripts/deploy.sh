@@ -15,7 +15,8 @@ main() {
 
   bash scripts/build-prod.sh
   set -a; source <(sudo cat /etc/niytri-crm.env); set +a
-  bash scripts/db-migrate.sh
+  # schema sync; if the DB is busy it gives up quickly — the restart still happens (the server applies its schema at start-up)
+  bash scripts/db-migrate.sh || echo "!! DB scripts not applied — continuing with the restart"
   pm2 restart niytri-crm --update-env
   pm2 save
   echo "=== Deploy complete ==="

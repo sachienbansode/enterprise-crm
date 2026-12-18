@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { pageOff } from "./rolePages";
 
 // Open a record from anywhere (global search, links): go to its page, and that page selects it.
 // The request is kept in sessionStorage so it survives the page switch; pages already open get an event.
@@ -7,7 +8,7 @@ const V_ID: Record<string, string> = { "Retail Broking": "retail", "Corporate Br
 const KEY = "niytri_open";
 
 export function openRecord(kind: RecordKind, rec: { id: string; vertical?: string; verticals?: string[] | null; cin?: string | null; deal_code?: string }) {
-  if (kind === "client" && rec.cin && (rec.verticals || []).includes("ib")) { // IB companies open in Company 360
+  if (kind === "client" && ((rec.cin && (rec.verticals || []).includes("ib")) || pageOff("ClientRegistry"))) { // IB companies (and everyone without Client Registry) open in Company 360
     window.dispatchEvent(new CustomEvent("company:open", { detail: { id: rec.id } })); return;
   }
   const vid = V_ID[rec.vertical || ""] || "ib";

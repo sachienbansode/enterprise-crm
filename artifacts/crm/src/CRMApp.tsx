@@ -8,6 +8,7 @@ import { kindOf } from "./components/dealKinds";
 import MeetingReminders from "./components/MeetingReminders";
 import ExecutiveDashboard from "./components/ExecutiveDashboard";
 import { serverLogout } from "./lib/authFetch";
+import { setRolePages, pageOff } from "./lib/rolePages";
 import { RecordActivity, RecordDocuments } from "./components/RecordActivity";
 import { QuickLog } from "./components/QuickLog";
 import CompanyMaster from "./components/ib/CompanyMaster";
@@ -1988,6 +1989,7 @@ const VERTICAL_ROLES = [
   { role: "AMC Sales Head", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Documents", "AMC Service Requests", "NIYTRI Intelligence"], desc: "AMC sales pipeline and reports" },
   { role: "AMC RM", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Service Requests"], desc: "AMC relationship manager" },
   { role: "AMC Investor Service", vertical: "AMC", access: ["AMC Clients", "AMC Service Requests"], desc: "AMC investor service desk" },
+  { role: "IB User", vertical: "Investment Banking", access: ["IB Dashboard", "IB Opportunities (desks)", "IB Mandates & Deals", "IB Companies & Promoters", "IB Investors", "IB Documents", "My Workspace", "NIYTRI Intelligence", "My Calendar", "User Guide"], desc: "Investment Banking only — IB pages plus the common pages; no Overall Dashboard, Client Registry, Service Requests or Administration" },
   { role: "AMC-CRO", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Documents", "AMC Service Requests", "Call Audits", "NIYTRI Intelligence"], desc: "AMC Chief Risk Officer — full access to the AMC vertical, including Call Audits" },
   { role: "AMC CRO", vertical: "AMC", access: ["Call Audits", "AMC Dashboard", "AMC Clients", "AMC Service Requests"], desc: "AMC Chief Risk Officer — call audits; view-only elsewhere" },
   { role: "AMC Risk Analyst", vertical: "AMC", access: ["Call Audits", "AMC Dashboard", "AMC Clients", "AMC Service Requests"], desc: "CRO team — call audits; view-only elsewhere" },
@@ -2081,12 +2083,16 @@ function LoginScreen({ onAppLogin, onM365Login, onM365MFA, isDark, m365Error }: 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError("Please enter a valid email address."); return; }
     if (!password) { setError("Please enter your password."); return; }
     setError(""); setM365Hint(false); setLoading(true);
+    // never wait forever, and never show the OTP screen unless the server asked for it
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 25000);
     try {
       const res = await fetch(`${API_BASE}/api/auth/login`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password }), signal: ctl.signal,
       });
-      const data = await res.json();
+      clearTimeout(timer);
+      const data = await res.json().catch(() => null);
+      if (!data) { setError(res.status >= 500 ? `The server is not responding right now (error ${res.status}). Please try again in a minute.` : `Sign-in failed (error ${res.status}). Please try again.`); setLoading(false); return; }
       if (!res.ok) {
         setError(data.error || "Login failed");
         if (data.auth_type === "m365") setM365Hint(true);
@@ -2101,12 +2107,15 @@ function LoginScreen({ onAppLogin, onM365Login, onM365MFA, isDark, m365Error }: 
         localStorage.setItem("niytri_token", data.token);
         localStorage.setItem("niytri_user", JSON.stringify(data.user));
         onM365Login(data.token, JSON.stringify(data.user));
-      } else {
-        // MFA enabled path: API returns requiresOtp: true
+      } else if (data.requiresOtp) {
+        // MFA enabled path: the server sent a code to the user's e-mail
         onAppLogin(email);
+      } else {
+        setError("Sign-in failed — unexpected answer from the server. Please try again.");
       }
-    } catch {
-      onAppLogin(email);
+    } catch (e: any) {
+      clearTimeout(timer);
+      setError(e?.name === "AbortError" ? "The server took too long to answer. Please try again in a minute — if it keeps happening, tell your administrator." : "Couldn't reach the server — check your connection and try again.");
     }
     setLoading(false);
   };
@@ -2473,21 +2482,21 @@ function Sidebar({ open, onClose, activeV, setActiveV, activePage, setPage, isDa
           )}
           {(!globalCollapsed || !open) && (
             <div className={open ? `${sb.sectionMain} space-y-0.5` : "space-y-0.5"}>
-              <button title="Overall Dashboard" onClick={() => nav(null, "dashboard")} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "dashboard" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
+              {!pageOff("OverallDashboard") && <button title="Overall Dashboard" onClick={() => nav(null, "dashboard")} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "dashboard" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
                 <LayoutDashboard className="w-4 h-4 flex-shrink-0" />{open && <span>Overall Dashboard</span>}
-              </button>
+              </button>}
               <button title="My Workspace" onClick={() => { setIsAdmin(false); nav(null, "workspace"); }} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "workspace" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
                 <WorkspaceIcon className="w-4 h-4 flex-shrink-0" />{open && <span>My Workspace</span>}
               </button>
-              <button title="Client Registry" onClick={() => nav(null, "clients")} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "clients" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
+              {!pageOff("ClientRegistry") && <button title="Client Registry" onClick={() => nav(null, "clients")} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "clients" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
                 <User className="w-4 h-4 flex-shrink-0" />{open && <span>Client Registry</span>}
-              </button>
-              <button title="Service Requests" onClick={() => nav(null, "service")} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "service" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
+              </button>}
+              {!pageOff("ServiceRequests") && <button title="Service Requests" onClick={() => nav(null, "service")} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "service" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
                 <MessageSquare className="w-4 h-4 flex-shrink-0" />{open && <span>Service Requests</span>}
-              </button>
-              <button title="NIYTRI Intelligence" onClick={() => { setIsAdmin(false); nav(null, "ai"); }} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "ai" && !isAdmin ? "bg-violet-600 text-white" : sItem}`}>
+              </button>}
+              {!pageOff("AIAssistant") && <button title="NIYTRI Intelligence" onClick={() => { setIsAdmin(false); nav(null, "ai"); }} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "ai" && !isAdmin ? "bg-violet-600 text-white" : sItem}`}>
                 <Sparkles className="w-4 h-4 flex-shrink-0" />{open && <><span className="flex-1 text-left">NIYTRI Intelligence</span><span className="text-[9px] bg-violet-500/30 text-violet-300 px-1.5 py-0.5 rounded-full font-bold">NI</span></>}
-              </button>
+              </button>}
               <button title="My Calendar" onClick={() => { setIsAdmin(false); nav(null, "calendar"); }} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "calendar" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
                 <Calendar className="w-4 h-4 flex-shrink-0" />{open && <span>My Calendar</span>}
               </button>
@@ -4840,6 +4849,7 @@ function AdminUsers({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: boo
 function AdminUserRoles({ t }: { t: ReturnType<typeof useTheme> }) {
   const PERMS = (() => {
     const pages: { key: string; label: string; group: string }[] = [];
+    pages.push({ key: "PageLimits", label: "Limit to Ticked Pages", group: "Global" });
     pages.push({ key: "OverallDashboard", label: "Overall Dashboard", group: "Global" });
     pages.push({ key: "ClientRegistry", label: "Client Registry", group: "Global" });
     pages.push({ key: "ServiceRequests", label: "Service Requests", group: "Global" });
@@ -8361,7 +8371,7 @@ export function CRMApp() {
   const setCurrUnit = (u: string) => { setUnit(u as CurrUnit); setCurrUnitState(u); };
   const [isAdmin, setIsAdmin] = useState(false);
   const [m365Error, setM365Error] = useState("");
-  const [, setVerticalsKey] = useState(0);
+  const [verticalsKey, setVerticalsKey] = useState(0);
   const [visRev, setVisRev] = useState(0); // bump to reload vertical/module visibility
   const [showPIIRequests, setShowPIIRequests] = useState(false);
   const [piiPendingCount, setPiiPendingCount] = useState(0);
@@ -8511,6 +8521,24 @@ export function CRMApp() {
     setMobileSidebarOpen(false); // close the mobile drawer after navigating
   }, [isAdmin, activeV, activePage]);
 
+  // Page rights of the user's role (Admin → User Roles). A page-limited role (e.g. IB User) never sees the pages switched off
+  // for it — not in the menu, not by link — and its Home is its own vertical's dashboard instead of the Overall Dashboard.
+  const [pagesRev, setPagesRev] = useState(0); const [pagesKnown, setPagesKnown] = useState(false);
+  useEffect(() => {
+    setPagesKnown(false);
+    if (authStep !== "app") { setRolePages(null); return; }
+    const done = (p: any) => { setRolePages(p ?? null); setPagesKnown(true); setPagesRev(k => k + 1); };
+    fetch("/api/auth/me", { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(d => done(d?.pages)).catch(() => done(null));
+  }, [authStep, loggedUser?.id, loggedUser?.role]);
+  const homeV = (pageOff("OverallDashboard") ? (myVerticalIds(loggedUser)?.[0] || VERTICALS[0]?.id || null) : null) as Vertical;
+  const amcAudits = VERTICALS.some(v => v.id === "amc");
+  const blockedMain = !isAdmin && ((!activeV && ((activePage === "dashboard" && pageOff("OverallDashboard")) || (activePage === "clients" && pageOff("ClientRegistry"))
+    || (activePage === "service" && pageOff("ServiceRequests")) || (activePage === "ai" && pageOff("AIAssistant"))))
+    || (activePage === "callaudits" && !amcAudits && (activeV === "amc" || !activeV)));
+  // until the role's page rights are known, don't open the Overall Dashboard (a page-limited role would only be refused)
+  const waitPages = authStep === "app" && !pagesKnown && !isAdmin && !activeV && activePage === "dashboard";
+  useEffect(() => { if (blockedMain) { setActiveV(homeV); setActivePage("dashboard"); } }, [blockedMain, homeV, pagesRev, verticalsKey]);
+
   // M365 callback: token + user in URL → use API user directly, then go to app
   if (m365Token && m365UserJson) {
     return (
@@ -8644,11 +8672,11 @@ export function CRMApp() {
   // ── Phone chrome: bottom tabs, quick actions, More menu ──
   const pipeV = (activeV || VERTICALS[0]?.id) as Vertical;
   const mobileTabs = [
-    { id: "home", label: "Home", icon: TAB_ICONS.Home, active: !isAdmin && !activeV && activePage === "dashboard" && !moreOpen, onClick: () => navTo(null, "dashboard") },
+    { id: "home", label: "Home", icon: TAB_ICONS.Home, active: !isAdmin && activeV === homeV && activePage === "dashboard" && !moreOpen, onClick: () => navTo(homeV, "dashboard") },
     { id: "pipe", label: "Pipeline", icon: TAB_ICONS.TrendingUp, active: !isAdmin && !!activeV && (activePage === "leads" || activePage === "deals") && !moreOpen, onClick: () => navTo(pipeV, moduleVisible(pipeV as string, "leads") ? "leads" : ((firstVisibleModule(pipeV as string) || "dashboard") as Page)) },
     { id: "ai", label: "NI", icon: TAB_ICONS.Sparkles, active: (!isAdmin && activePage === "ai" || niSheet) && !moreOpen, onClick: () => { setMoreOpen(false); setPlusOpen(false); if (activePage === "ai" && !activeV && !isAdmin) return; setNiSheet(v => !v); } },
     { id: "more", label: "More", icon: TAB_ICONS.LayoutGrid, active: moreOpen, onClick: () => { setPlusOpen(false); setMoreOpen(true); } },
-  ];
+  ].filter(tb => !(tb.id === "ai" && pageOff("AIAssistant")));
 
 
   const renderContent = () => {
@@ -8684,6 +8712,7 @@ export function CRMApp() {
       if (activePage === "admin-theme")    return <AdminTheme t={t} isDark={darkMode} setIsDark={setDarkMode} />;
       if (activePage === "admin-system")   return <AdminSystem t={t} />;
     }
+    if (blockedMain || waitPages) return <div className="h-full flex items-center justify-center"><RefreshCw className={`w-5 h-5 animate-spin ${t.textMuted}`} /></div>;
     if (!activeV && activePage === "ai")       return <AIAssistant t={t} loggedUser={loggedUser} isDark={darkMode} prompts={AI_SUGGESTED_PROMPTS[loggedUser?.role] || AI_SUGGESTED_PROMPTS.default} onDock={dockNI} />;
     if (!activeV && activePage === "clients")  return <ClientsModule t={t} loggedUser={loggedUser} />;
     if (!activeV && activePage === "service")  return <ServiceRequestModule t={t} isDark={darkMode} loggedUser={loggedUser} />;
@@ -8704,11 +8733,11 @@ export function CRMApp() {
             <EyeOff className={`w-8 h-8 mx-auto ${t.textMuted}`} />
             <div className={`text-sm font-semibold ${t.text}`}>Not available</div>
             <div className={`text-xs ${t.textMuted}`}>
-              {alt ? `This section of ${vLabel} has been turned off by your administrator.` : `${vLabel} has been turned off by your administrator.`}
+              {alt ? `This section of ${vLabel} has been turned off by your administrator.` : (myVerticalIds(loggedUser) && !myVerticalIds(loggedUser)!.includes(activeV as string)) ? `${vLabel} isn't part of your access.` : `${vLabel} has been turned off by your administrator.`}
             </div>
-            <button onClick={() => alt ? navTo(activeV, alt as Page) : navTo(null as any, "dashboard" as Page)}
+            <button onClick={() => alt ? navTo(activeV, alt as Page) : navTo(homeV as any, "dashboard" as Page)}
               className="text-xs px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white">
-              {alt ? "Go to an available section" : "Go to the main dashboard"}
+              {alt ? "Go to an available section" : "Go to my dashboard"}
             </button>
           </div>
         </div>

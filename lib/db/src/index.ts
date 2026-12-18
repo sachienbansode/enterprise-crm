@@ -14,7 +14,13 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+// No request waits forever: a free connection within 15 s or an error; a transaction left idle is closed by the database after 60 s
+// (an idle-in-transaction session holds locks that make every other query queue behind it).
+export const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  connectionTimeoutMillis: 15000,
+  options: "-c idle_in_transaction_session_timeout=60000",
+});
 export const db = drizzle(pool, { schema });
 
 export * from "./schema";

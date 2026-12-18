@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Search, X, User, TrendingUp, Briefcase, MessageSquare, Loader2 } from "lucide-react";
+import { pageOff } from "../lib/rolePages";
 import { openRecord, type RecordKind } from "../lib/openRecord";
 import { fmtINRStr } from "../lib/money";
 
@@ -71,7 +72,7 @@ export default function GlobalSearch({ isDark, className = "", wide = false }: {
             if (e.key === "ArrowUp") { e.preventDefault(); setAct(a => Math.max(a - 1, 0)); }
             if (e.key === "Enter" && flat[act]) go(flat[act]);
           }}
-          className={`bg-transparent text-xs outline-none ${wide ? "flex-1 min-w-0" : "w-28 lg:w-44"}`} placeholder={wide ? "Search clients, opportunities, deals, SRs…" : "Search…  (Ctrl+K)"} />
+          className={`bg-transparent text-xs outline-none ${wide ? "flex-1 min-w-0" : "w-28 lg:w-44"}`} placeholder={wide ? (pageOff("ServiceRequests") ? "Search companies, opportunities, deals…" : "Search clients, opportunities, deals, SRs…") : "Search…  (Ctrl+K)"} />
         {q && <button onClick={() => { setQ(""); setHits(null); }} aria-label="Clear search" className="opacity-60 hover:opacity-100"><X className="w-3 h-3" /></button>}
       </div>
       {open && hits && (

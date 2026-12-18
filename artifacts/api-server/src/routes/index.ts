@@ -4,6 +4,7 @@ import voiceRouter from "./voice";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { requireAdmin, requireSuperAdmin } from "../lib/session";
 import { isReadOnlyRole } from "../lib/visibility";
+import { pageAllowed } from "../lib/rolePages";
 import healthRouter from "./health";
 import authRouter from "./auth";
 import clientsRouter from "./clients";
@@ -78,6 +79,15 @@ const READ_ONLY_ALLOWED = /^\/(auth\b|call-audits\b|ai\/(chat|conversations)\b|n
 router.use((req: Request, res: Response, next: NextFunction) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method) || !req.user || !isReadOnlyRole(req.user.role) || READ_ONLY_ALLOWED.test(req.path)) return next();
   return res.status(403).json({ error: `Your role (${req.user.role}) has read-only access — you can view records but not change them.`, code: "READ_ONLY" });
+});
+// Page rights per role (Admin → User Roles): a role with Service Requests / Overall Dashboard / Client Registry switched off can't reach them
+// by link or API either. Client lists stay open — IB pages use them for companies (always limited to the user's verticals).
+const PAGE_ROUTES: [RegExp, string][] = [[/^\/service-requests\b/, "ServiceRequests"], [/^\/dashboard\/analytics\b/, "OverallDashboard"], [/^\/clients\/(duplicates|merges?)\b/, "ClientRegistry"]];
+router.use(async (req: Request, res: Response, next: NextFunction) => {
+  if (!req.user) return next();
+  const hit = PAGE_ROUTES.find(([re]) => re.test(req.path)); if (!hit) return next();
+  if (await pageAllowed(req.user.role, hit[1])) return next();
+  return res.status(403).json({ error: `Your role (${req.user.role}) doesn't include this page.`, code: "NO_PAGE_ACCESS" });
 });
 router.use("/auth", authRouter);
 router.use("/clients", clientMergeRouter); // duplicates + merge (admins)

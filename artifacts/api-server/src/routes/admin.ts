@@ -4,6 +4,7 @@ import { createHash } from "crypto";
 import { query } from "../lib/db";
 import { encrypt, decrypt } from "../lib/crypto";
 import { invalidateVisibility, MODULES } from "../lib/visibility";
+import { invalidateRolePages } from "../lib/rolePages";
 
 const router = Router();
 
@@ -16,6 +17,7 @@ router.get("/user-roles", async (_req, res) => {
 });
 
 router.post("/user-roles", async (req, res) => {
+  res.on("finish", invalidateRolePages);
   try {
     const { role_name, vertical, description, permissions, auth_required } = req.body;
     if (!String(role_name || "").trim()) return res.status(400).json({ error: "Role name is required." });
@@ -30,6 +32,7 @@ router.post("/user-roles", async (req, res) => {
 });
 
 router.put("/user-roles/:id", async (req, res) => {
+  res.on("finish", invalidateRolePages);
   try {
     const { role_name, vertical, description, permissions, auth_required, is_active } = req.body;
     const before = (await query("SELECT role_name FROM user_roles WHERE id=$1", [req.params.id])).rows[0];
@@ -45,6 +48,7 @@ router.put("/user-roles/:id", async (req, res) => {
 });
 
 router.delete("/user-roles/:id", async (req, res) => {
+  res.on("finish", invalidateRolePages);
   try {
     await query("DELETE FROM user_roles WHERE id=$1", [req.params.id]);
     res.json({ success: true });

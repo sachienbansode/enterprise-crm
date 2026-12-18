@@ -1,3 +1,4 @@
+import { pageAllowed } from "../lib/rolePages";
 import { Router } from "express";
 import { query } from "../lib/db";
 import { visibleNames, visibleIds } from "../lib/visibility";
@@ -33,6 +34,6 @@ searchRouter.get("/", async (req, res) => {
               WHERE (s.vertical IS NULL OR s.vertical = ANY($2)) AND (s.sr_code ILIKE $1 OR s.subject ILIKE $1 OR c.name ILIKE $1)
               ORDER BY s.created_at DESC LIMIT 6`, [like, names]),
     ]);
-    res.json({ q, clients: clients.rows, leads: leads.rows, deals: deals.rows, srs: srs.rows });
+    res.json({ q, clients: clients.rows, leads: leads.rows, deals: deals.rows, srs: (await pageAllowed(req.user?.role, "ServiceRequests")) ? srs.rows : [] });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });

@@ -1,3 +1,4 @@
+import { rolePages } from "../lib/rolePages";
 import { Router } from "express";
 import { query } from "../lib/db";
 import { createHash, randomInt } from "crypto";
@@ -431,10 +432,10 @@ router.post("/logout", async (req, res) => {
 });
 
 // ─── GET /api/auth/me — current session user (also keeps the session alive) ──
-router.get("/me", (req, res) => {
+router.get("/me", async (req, res) => {
   if (!req.user) return res.status(401).json({ error: "Not signed in" });
   const { sessionId, auth_type, ...u } = req.user;
-  return res.json({ user: { ...u, authType: auth_type } });
+  return res.json({ user: { ...u, authType: auth_type }, pages: await rolePages(u.role) });   // pages: null = no page limits for this role
 });
 
 // ─── GET /api/auth/m365/status — live config check (reads DB + env) ───────────

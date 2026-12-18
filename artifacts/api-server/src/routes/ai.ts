@@ -5,6 +5,7 @@ import { visibleNames } from "../lib/visibility";
 import { VERTICALS, runScoped, schemaText, renderResults, makeMasker, type Scope } from "../lib/aiAgent";
 import { guardSql, ZERO_ROWS_HINT, lessonsFor, exportLessons, importLessons, autoApproveOn, lessonEvent } from "../lib/aiLearning";
 import { guideForNI } from "../lib/userGuide";
+import { pageAllowed } from "../lib/rolePages";
 import { agentTurn, isNarration, type AgentMsg } from "../lib/aiTools";
 
 const router = Router();
@@ -499,6 +500,7 @@ router.post("/chat", async (req, res) => {
     const ALL_TABLES = ["clients", "company_people", "leads", "deals", "service_requests", "documents", "interactions", "tasks", "audit_logs"];
     const allowed = new Set<string>(Array.isArray(config.table_access) && config.table_access.length
       ? [...config.table_access, ...(config.table_access.includes("clients") ? ["company_people"] : [])] : ALL_TABLES.filter(t => t !== "audit_logs"));
+    if (!(await pageAllowed(userRole, "ServiceRequests"))) allowed.delete("service_requests");   // role without the Service Requests page
     const isSuperAdmin = ["Super Admin", "Business Head", "Super Admin (NIYTRI)"].includes(userRole);
     const restricted = !isSuperAdmin || ALL_V.length < VERTICALS.length;
     const scope: Scope = restricted
