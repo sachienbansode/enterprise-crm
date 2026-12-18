@@ -483,6 +483,14 @@ router.post("/chat", async (req, res) => {
       history = [];
     }
     const userQuestion = correction ? correction.question : message;
+    // Clearly off-topic (news, politics, sport, films…) with nothing about work in it → answer at once, no model call (the prompt also enforces the work area)
+    const OFF = /\b(prime minister|\bpm\b of|president of (india|usa|america)|chief minister|election|who won|cricket|ipl|world cup|football|movie|film|actor|actress|song|lyrics|celebrity|weather|temperature|recipe|joke|horoscope|girlfriend|boyfriend|capital of)\b|\bwho is (the )?(india|indian|us|usa)('?s)? (pm|prime minister|president)\b|\bindia pm\b/i;
+    const WORK = /\b(client|lead|deal|mandate|opportunit|crm|ipo|qip|fund|aif|pms|sebi|rbi|nse|bse|stock|share|market|broking|demat|kyc|sr\b|service request|task|meeting|pipeline|desk|investor|lender|loan|debt|company|portfolio|nav|sip)/i;
+    if (!correction && OFF.test(userQuestion) && !WORK.test(userQuestion)) {
+      return res.json({ response: "I'm NIYTRI Intelligence — I can only help with your CRM work: your clients, pipeline, deals, tasks, service requests and how to use the CRM.",
+        options: ["What are my follow-ups due today?", "Show my open opportunities", "How do I use Speak to Fill?"], followUps: [], configured: true, sqlUsed: false, recordCount: null,
+        sourceLabel: "Outside NI's work area", queries: [], conversation_id: convId || null });
+    }
     // Identity and data scope come from the server-side session, never from the request body
     const userRole = req.user!.role;
     const userName = req.user!.name;
@@ -536,7 +544,13 @@ HOW YOU WORK
 - Write good SQL: aggregate in SQL (COUNT/SUM/GROUP BY), join users for names (never show ids), use ILIKE '%…%' for names, LIMIT 50 for lists, ORDER BY something meaningful.
 - If a query errors, read the error, fix the query and try again. If a search finds nothing, try a looser match before concluding.
 - "my / me / mine" = records linked to user id ${userId} (assigned_rm_id, rm_id, owner_id, relationship_owner_id, owner_id on tasks, created_by).
-- General questions (concepts, regulations, how-to, drafting) need no query — answer from knowledge; say when something is general guidance rather than CRM data.
+- STAY IN THE WORK AREA. You answer only: (1) this CRM's data; (2) how to use this CRM; (3) work questions for this firm's businesses — broking, investment banking,
+  AIF / PMS, institutional equities, mutual funds: products, deal terms, market / finance concepts, SEBI / RBI / exchange rules, KYC, and drafting work messages
+  (client e-mails, meeting notes, follow-ups, proposals) — these need no query; say it's general guidance, not CRM data.
+  Anything else — news and current affairs, politics and who holds an office, sports, entertainment, weather, travel, health, personal advice, general trivia,
+  jokes, coding, homework — is outside your area: do NOT answer it, not even partly or "as of my last update". Reply in one or two sentences:
+  "I'm NIYTRI Intelligence — I can only help with your CRM work: your clients, pipeline, deals, tasks, service requests and how to use the CRM." then OPTIONS with
+  up to 3 useful CRM questions for this user. A market or company question that matters for their work (e.g. a client's sector, an IPO's terms) is in scope.
 - Follow-up questions refer to the conversation; earlier answers list the data they used.
 - The data below is ALREADY limited to what this user may see; do not add access filters.
 
@@ -693,7 +707,7 @@ Start with one short line saying what was wrong before, then the corrected answe
         const title = userQuestion.replace(/\s+/g, " ").slice(0, 80) + (userQuestion.length > 80 ? "…" : "");
         convId = (await query("INSERT INTO ai_conversations (user_id, title) VALUES ($1,$2) RETURNING id", [userId, title])).rows[0].id;
       }
-      const meta = { queries: ranQueries.slice(0, 6), followUps, options, recordCount: ranQueries.length ? records : null, sourceLabel: ranQueries.length ? "Live CRM data" : "General answer (no CRM data used)" };
+      const meta = { queries: ranQueries.slice(0, 6), followUps, options, recordCount: ranQueries.length ? records : null, sourceLabel: ranQueries.length ? "Live CRM data" : (/\b(how|where|steps?|what does|can i|guide|explain)\b/i.test(userQuestion) ? "From the User Guide" : "General answer (no CRM data used)") };
       if (!correction) await query("INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1,'user',$2)", [convId, message]);
       aiMessageId = (await query("INSERT INTO ai_messages (conversation_id, role, text, meta) VALUES ($1,'ai',$2,$3::jsonb) RETURNING id",
         [convId, response, JSON.stringify({ ...meta, corrected_from: correction?.messageId || undefined })])).rows[0].id;
@@ -706,7 +720,7 @@ Start with one short line saying what was wrong before, then the corrected answe
       conversation_id: convId, message_id: aiMessageId, corrected: !!correction,
       response, followUps, options, configured: true, sqlUsed: ranQueries.length > 0,
       recordCount: ranQueries.length ? records : null,
-      sourceLabel: ranQueries.length ? "Live CRM data" : "General answer (no CRM data used)",
+      sourceLabel: ranQueries.length ? "Live CRM data" : (/\b(how|where|steps?|what does|can i|guide|explain)\b/i.test(userQuestion) ? "From the User Guide" : "General answer (no CRM data used)"),
       queries: ranQueries, usedFallback: !!config.__used?.fallback, latencyMs,
     });
   } catch (err: any) {

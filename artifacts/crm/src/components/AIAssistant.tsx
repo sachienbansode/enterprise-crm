@@ -376,6 +376,13 @@ export default function AIAssistant({ t, loggedUser, isDark, prompts, docked, on
                         {m.options.map(o => <button key={o} onClick={() => send(o)} disabled={busy}
                           className="text-[13px] px-3.5 py-2 rounded-xl bg-violet-600 text-white font-medium hover:bg-violet-500 active:scale-[0.98] disabled:opacity-50 text-left">{o}</button>)}
                       </div>}
+                      {(() => {   // the answer recommends a capture tool → one tap to use it now
+                        const acts: { label: string; go: () => void; tone: string }[] = [];
+                        if (/speak to fill/i.test(m.text)) acts.push({ label: "🎤 Try Speak to Fill", tone: "from-fuchsia-600 to-violet-600", go: () => window.dispatchEvent(new CustomEvent("voice:start")) });
+                        if (/record (a |the )?meeting/i.test(m.text)) acts.push({ label: "⏺ Record a Meeting", tone: "from-rose-500 to-red-600", go: () => window.dispatchEvent(new CustomEvent("recorder:open", { detail: {} })) });
+                        if (/quick log/i.test(m.text)) acts.push({ label: "📝 Quick Log", tone: "from-violet-500 to-purple-600", go: () => window.dispatchEvent(new CustomEvent("quicklog:open", { detail: {} })) });
+                        return acts.length ? <div className="flex flex-wrap gap-2 mt-2.5">{acts.map(a => <button key={a.label} onClick={a.go} className={`text-[12.5px] px-3 py-1.5 rounded-xl bg-gradient-to-r ${a.tone} text-white font-semibold active:scale-[0.98]`}>{a.label}</button>)}</div> : null;
+                      })()}
                       <div className="flex items-center gap-2 flex-wrap mt-1.5">
                         <button onClick={() => copy(m)} className={`text-[10.5px] px-2 py-0.5 rounded-full border ${t.border} ${t.textMuted} hover:text-violet-500 flex items-center gap-1`}>{copied === m.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}{copied === m.id ? "Copied" : "Copy"}</button>
                         {m.corrected && <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center gap-1"><Wrench className="w-3 h-3" />Corrected After Feedback</span>}

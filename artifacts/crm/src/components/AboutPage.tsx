@@ -9,6 +9,7 @@ const RELEASES: { date: string; title: string; items: string[] }[] = [
   { date: "18 Dec 2026", title: "View As Role, Live Field Checklist, Why This Form", items: [
     "Super Admin: View As (top bar on computers, More menu on phones) — pick a role (and a vertical for roles assigned per user); the app reloads exactly as that role sees it — menu, home dashboard, pages, data and NIYTRI Intelligence. An amber bar shows the role; preview only, nothing can be changed; Back to Super Admin returns.",
     "Speak to Fill: while you talk (or type), Still To Fill shows the form's empty fields and lights up the ones your words mention, with how many are already filled.",
+    "NIYTRI Intelligence: how-to answers about creating or updating records end with Faster — Just Speak (Speak to Fill, and Record Meeting / Quick Log for meetings and calls) plus one-tap buttons to start them. NI stays in the work area: news, politics, sport, weather and other unrelated questions get a short \"I can only help with your CRM work\" with useful CRM questions to tap.",
     "Speak from anywhere: the review now says what it opened and why — Lead / Opportunity (not yet won), Deal (won or being executed), IB desk record or Client — with the vertical and the words that decided it. Not right? One tap opens another form with the same words.",
   ] },
   { date: "18 Dec 2026", title: "IB User Role — Investment Banking Only", items: [

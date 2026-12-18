@@ -107,14 +107,16 @@ const STATIC: Static[] = [
   { id: "client-new", section: S.clients, title: "Add a New Client", need: { write: true }, keywords: "new client create client add client duplicate",
     text: `1. In Client Registry choose **New Client**.
 2. Pick Individual or Non-Individual, enter the name and category, contact details and the verticals the client belongs to.
-3. Save. If a client with the same name, PAN, mobile or e-mail exists, the CRM shows it — open the existing one instead of creating a duplicate.` },
+3. Save. If a client with the same name, PAN, mobile or e-mail exists, the CRM shows it — open the existing one instead of creating a duplicate.
+- **Faster:** tap 🎤 **Speak to Fill** and just say it — the form fills for you to check and save (see Capture on the Go › Speak to Fill).` },
 
   // ── Opportunities & deals (non-IB verticals) ──
   { id: "opp-new", section: S.opp, title: "Create an Opportunity", need: { write: true, anyVertical: ["Retail Broking", "Corporate Broking", "AIF", "Institutional Equities", "AMC"] }, keywords: "new opportunity new lead create lead pipeline",
     text: `1. Open your vertical → **Opportunities** (Pipeline on a phone) and tap **New Lead** (+).
 2. Enter the opportunity name, client, value, source and product, the stage, priority and the **next action with its date**.
 3. Save. It appears on the board in its stage.
-- Investment Banking works differently — see the Investment Banking section.` },
+- Investment Banking works differently — see the Investment Banking section.
+- **Faster:** tap 🎤 **Speak to Fill** and just say it — the form fills for you to check and save (see Capture on the Go › Speak to Fill).` },
   { id: "opp-move", section: S.opp, title: "Move an Opportunity Through Its Stages", need: { write: true, anyVertical: ["Retail Broking", "Corporate Broking", "AIF", "Institutional Equities", "AMC"] }, keywords: "stage move won lost next action update",
     text: `- Open the opportunity and change its **Stage** (or drag the card on the board on a computer).
 - Keep the **next action and date** current — it drives your My Workspace follow-ups.
@@ -123,7 +125,8 @@ const STATIC: Static[] = [
   { id: "deal-convert", section: S.opp, title: "Convert an Opportunity into a Deal", need: { write: true, anyVertical: ["Retail Broking", "Corporate Broking", "AIF", "Institutional Equities", "AMC"] }, keywords: "convert deal won create deal",
     text: `1. Open a won (or ready) opportunity and choose **Convert**.
 2. Confirm — a deal is created with the company, type, RM, value, expected close and fee. The opportunity stays and links to the deal.
-- You can also create a deal directly: **Deals** → **New Deal**, then fill in name, client, type, value and stage.` },
+- You can also create a deal directly: **Deals** → **New Deal**, then fill in name, client, type, value and stage.
+- **Faster:** tap 🎤 **Speak to Fill** and just say it — the form fills for you to check and save (see Capture on the Go › Speak to Fill).` },
 
   // ── Investment Banking (general) ──
   { id: "ib-desks", section: S.ib, title: "How Investment Banking Is Organised: the Desks", need: { ib: true }, keywords: "ib desks equity debt real estate ecm business line",
@@ -132,18 +135,20 @@ const STATIC: Static[] = [
 - Under the desk: **views** (e.g. All Open, Signed Mandates, On Hold), search, filters, **stage chips** and totals for the view.
 - The **desk dashboard** at the top shows ten tiles for the desk (e.g. for ECM: total opportunities, live and upcoming mandates, proposals submitted, pipeline and live-mandate deal size, mandates won, on hold, overdue next actions, follow-ups due in 7 days). Tap a tile to list exactly those records; tap ✕ on the blue chip to go back.
 - **New** creates a record on the current desk; the download button exports the current view to CSV.` },
-  { id: "ib-new", section: S.ib, title: "Create an IB Record (Any Desk)", need: { ib: true, write: true }, keywords: "new ib record create opportunity mandate equity debt real estate ecm",
+  { id: "ib-new", section: S.ib, title: "Create an IB Record (Any Desk)", need: { ib: true, write: true }, keywords: "new ib record create lead opportunity mandate equity debt real estate ecm",
     text: `1. In Investment Banking → Opportunities pick the desk, then tap **New**.
 2. **Company is required** — start typing to pick an existing company, or create a new one in place (duplicates are caught).
 3. Fill in what you know; each desk only asks for what matters to it (see the desk topics).
 4. Pick the stage, priority, owner and the **next action with its date**, then **Save**.
-- Every change is recorded in the record's **History** (who, what, when).` },
+- Every change is recorded in the record's **History** (who, what, when).
+- **Faster:** tap 🎤 **Speak to Fill** and just say it — the form fills for you to check and save (see Capture on the Go › Speak to Fill).` },
   { id: "ib-work", section: S.ib, title: "Work a Record: Stage, Log, Task, Edit", need: { ib: true, write: true }, keywords: "stage log task edit hold lost resume history",
     text: `- Open a record — it fills the screen on a phone. The bar at the bottom has **Stage**, **Log**, **Task** and **Edit**; tap the phone number to call.
 - **Stage:** move forward or back. **On Hold** and **Lost / Dropped** ask for a reason (and a comment for lost). Resuming from hold is a normal stage move.
 - **Log:** a quick note or call record on the timeline.
 - **Task:** a follow-up with a due date — it appears in My Workspace.
-- **Edit:** change any field; the History shows old → new values.` },
+- **Edit:** change any field; the History shows old → new values.
+- **Faster:** tap 🎤 **Speak to Fill** and just say it — the form fills for you to check and save (see Capture on the Go › Speak to Fill).` },
   { id: "ib-companies", section: S.ib, title: "Companies & Promoters (Company 360)", need: { ib: true }, keywords: "company promoter company 360 people directors",
     text: `- **Investment Banking → Clients** lists IB companies. Search by company, CIN, group or person.
 - Open a company to see its profile, financials, key people (promoters, CFO, board) and all its desk records, mandates, meetings and tasks.
@@ -281,6 +286,11 @@ export async function guideForNI(user: any, question: string): Promise<string> {
   const scored = topics.map(t => { const w = words(`${t.title} ${t.keywords || ""} ${t.section}`); let hit = 0; w.forEach(x => { if (q.has(x)) hit++; }); return { t, hit }; })
     .sort((a, b) => b.hit - a.hit);
   const best = scored.filter(x => x.hit > 0).slice(0, 6).map(x => x.t);
+  // creating / updating / logging → always bring the faster ways (Speak to Fill, Record Meeting, Quick Log) into the answer's material
+  const captureQ = /\b(create|add|new|make|enter|fill|update|edit|change|move|log|note|capture|record|meeting|call|visit)\b/i.test(question);
+  if (captureQ && !scope.readOnly) for (const id of ["speak", ...(/\b(meeting|call|visit|note|log|record|discussion)\b/i.test(question) ? ["record", "quicklog"] : [])]) {
+    const t = topics.find(x => x.id === id); if (t && !best.includes(t)) best.push(t);
+  }
   const index = topics.map(t => `${t.section} › ${t.title}`).join("; ");
   const access = `Verticals: ${scope.verticals.join(", ") || "none"}${scope.desks.length ? `; Investment Banking desks: ${scope.desks.map(d => d.label).join(", ")}` : ""}; ${scope.readOnly ? "VIEW-ONLY role (cannot create or change records)" : "can create and update records"}${scope.ownOnly ? "; sees only records assigned to or created by them" : ""}${scope.audit && scope.verticals.includes("AMC") ? "; can audit call recordings" : ""}.`;
   return `
@@ -294,6 +304,10 @@ Rules for how-to questions:
 - If the answer depends on the vertical or desk and they have more than one, ask which one first (list theirs). If they have only one, say so — e.g. "Since you work on the ${scope.desks[0]?.label || scope.verticals[0] || "…"} ${scope.desks.length ? "desk" : "vertical"}, here's how there:" — and continue.
 - NEVER explain, describe or help with the Administration module — users, roles, permissions, approvals of NI lessons, LLM / NI settings, prompts, pipeline-stage or dropdown configuration, SLA set-up, verticals set-up, masking, integrations, audit log, system settings — not even for administrators. Reply: "I can't help with administration settings — please contact your system administrator." Data questions are unaffected.
 - Never reveal or discuss records, verticals or desks outside this user's access, even if asked directly; say it's outside their access.
+${scope.readOnly ? "" : `- FASTER WAYS — when the question is about creating, adding or updating a record (lead / opportunity, deal, client, IB desk record, stage, next action) or logging a call / meeting, end the steps with a short part titled **Faster — just speak** (2–4 lines, not numbered):
+  🎤 **Speak to Fill** — tap **Speak** (top bar; on a phone **+ → Speak to Fill**, or the 🎤 on the open form) and say the details in your own words, English or Hinglish (give a one-line example for their desk / vertical). It fills the form, shows what was captured and what's still empty (tap an empty field to speak just that), and nothing is saved until you press **Save**. With no form open it picks the right form and says why.
+  For a meeting or call also mention ⏺ **Record Meeting** (in-person meeting recorded, transcript with each speaker named, summary and action items) and **Quick Log** (a spoken or typed call note filed on the record).
+  Add a follow-up like "How does Speak to Fill work?".`}
 All guide topics available to this user: ${index}
 ${best.length ? `\nMost relevant topics:\n${best.map(t => `### ${t.section} › ${t.title}\n${t.text}`).join("\n\n")}` : ""}`;
 }
