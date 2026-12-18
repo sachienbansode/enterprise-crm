@@ -130,6 +130,7 @@ ${list}`, text);
       };
       return `- ${f.k} | ${f.label} | ${kindNote[f.kind] || f.kind}${o.length && o.length <= 60 ? ` | options: ${o.map(x => x.label).join(" / ")}` : ""}${f.help ? ` | ${f.help}` : ""}`;
     }).join("\n");
+    const focus = (Array.isArray(b.focus) ? b.focus : []).map((k: any) => fields.find(f => f.k === String(k))).filter(Boolean).slice(0, 12) as typeof fields;
     const current = Object.fromEntries(Object.entries(t.values || {}).filter(([, v]) => v != null && v !== "" && !(Array.isArray(v) && !v.length)).map(([k, v]) => [k, typeof v === "object" && !Array.isArray(v) ? (v as any).name || v : v]));
     const out = await aiComplete(
       `You fill a CRM form from what an Indian banker / relationship manager SAID (English, often mixed with Hindi; speech-to-text may misspell names).
@@ -142,7 +143,8 @@ Rules:
 - Amounts: Indian units — crore / cr, lakh / lac / L, million. Never multiply twice.
 - People / companies: keep the name as spoken, with sensible capitalisation; drop words like "Pvt Ltd" only if not said.
 - The current values are below. If the user corrects something ("make it 90", "change the owner to Riya", "not Friday, Monday"), return the new value for that key.
-- Next step / follow-up wording goes to the next-action field; its date to the follow-up date field. Remaining useful details go to the notes / remarks field (short, in the user's words), if there is one.
+- Next step / follow-up wording goes to the next-action field; its date to the follow-up date field. Remaining useful details go to the notes / remarks field (short, in the user's words), if there is one.${focus.length ? `
+- The user was just asked for: ${focus.map(f => `${f.label} (${f.k})`).join(", ")}. A short answer with only a value ("Mumbai", "Pharma", "25th January") belongs to these fields, in the order asked. Still fill any other field the user clearly names.` : ""}
 Fields (key | label | type | options):
 ${lines}
 Current values: ${JSON.stringify(current).slice(0, 3000)}`, `${b.prior ? `Earlier in this session the user said: "${clean(b.prior).slice(0, 2000)}"\nNow the user says: ` : ""}"${text}"`);
@@ -158,8 +160,13 @@ Current values: ${JSON.stringify(current).slice(0, 3000)}`, `${b.prior ? `Earlie
       if (c) filled[k] = { ...c, said: clean((raw as any)?.said).slice(0, 200), label: f.label };
       else if (val != null && val !== "") unmatched.push({ about: f.label, said: clean((raw as any)?.said) || clean(val) });
     }
-    const missing = fields.filter(f => f.required && !filled[f.k] && (t.values?.[f.k] == null || t.values?.[f.k] === "" || (typeof t.values?.[f.k] === "object" && !t.values?.[f.k]?.name && !t.values?.[f.k]?.id))).map(f => f.label);
-    res.json({ transcript: text, source, warning, target: t.id, fields: filled, unmatched, missing });
+    const isEmpty = (v: any) => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !v.name && !v.id && !Object.keys(v).length);
+    const emptyNow = (f: VField) => !filled[f.k] && isEmpty(t.values?.[f.k]);
+    const missing = fields.filter(f => f.required && emptyNow(f)).map(f => f.label);
+    // every field still empty after this fill (required first) — the sheet offers them to speak next
+    const pending = fields.filter(f => emptyNow(f) && !f.k.startsWith("__") && !["tranches", "readonly", "computed"].includes(f.kind))
+      .sort((a, b) => Number(!!b.required) - Number(!!a.required)).map(f => ({ k: f.k, label: f.label, required: !!f.required }));
+    res.json({ transcript: text, source, warning, target: t.id, fields: filled, unmatched, missing, pending });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 

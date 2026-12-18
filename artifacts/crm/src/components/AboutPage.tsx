@@ -6,10 +6,15 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "18 Dec 2026", title: "🎤 Speak to Fill — See What's Captured, Speak What's Missing", items: [
+    "After every round the sheet shows Captured So Far — all fields filled by voice on this form, the latest marked New or Updated — and the form's banner counts them all.",
+    "Still To Fill lists the empty fields (required first, marked *). Tap one and just say the value — it goes into that field. Speak All Needed Fields asks for the required ones together; the form banner has Speak To Add.",
+    "Fields the form fills by itself (e.g. city and website from a known company) drop off the list. Phone screens checked at 360 px and iPhone sizes.",
+  ] },
   { date: "17 Dec 2026", title: "🎤 Speak to Fill", items: [
     "One button to fill forms by voice: Speak at the top (Ctrl+Space), + → Speak to Fill on phones, or the 🎤 that floats on any open form. Words appear live as you speak.",
     "Works on new and edit IB desk records (incl. stage, owner, lenders), leads / opportunities, deals and the client master. On an open record it opens Edit with the changes; with nothing open it opens the right form.",
-    "Shows each field it filled with the words it came from, what is still needed and what it couldn't place; filled fields are marked ✨. Speak a Change to correct. Nothing is saved until you press Save; History notes \"Filled by voice\".",
+    "Shows each field it filled with the words it came from, what is still needed and what it couldn't place; filled fields are marked ✨. Speak More to correct. Nothing is saved until you press Save; History notes \"Filled by voice\".",
     "Accurate names and Hinglish through the speech-to-text already set up for meetings (Groq Whisper / Azure Speech); without one it uses the phone's own recognition. Audio is not stored.",
     "Fix: right after signing in the screen could stay blank until a refresh (React error after login); the sign-in page no longer fires background calls that showed 401 errors in the console.",
   ] },

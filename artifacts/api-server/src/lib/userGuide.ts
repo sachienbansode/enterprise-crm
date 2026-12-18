@@ -76,8 +76,9 @@ const STATIC: Static[] = [
 - **A form is open** (new / edit IB record, lead, deal, client): say the details in your own words — English or Hinglish — e.g. "IPO for Peregrine Defence, around 80 crore, high priority, send the fee proposal by Friday, Riya will handle it". Tap stop.
 - **A record is open:** say the change — "make it 90 crore, move to term sheet, next action call the CFO on Monday" — and Edit opens with the changes filled in.
 - **Nothing open:** say what to create ("new retail lead…", "add a client…", "new ECM lead…") — the right form opens and fills.
-- You see each field it filled, the words it came from, what is still needed and anything it heard but couldn't place. Filled fields are marked ✨ on the form.
-- Say a correction any time with **Speak a Change** ("not Friday, Monday"). Then check the form and press **Save** — nothing is saved by voice alone.
+- After every round you see **Captured so far** — every field filled by voice on this form, with the latest ones marked New / Updated and the words they came from — and anything it heard but couldn't place. Filled fields are marked ✨ on the form.
+- **Still to fill** lists the fields that are still empty (required ones first, marked *). Tap one and say just the value ("Mumbai", "Pharma") — it goes into that field. **Speak All Needed Fields** asks for every required one in turn; on the form, the banner's **Speak to add** button does the same.
+- **Speak More** for anything else or a correction ("not Friday, Monday"). Then check the form and press **Save** — nothing is saved by voice alone.
 - Prefer typing? Tap the keyboard icon. If the microphone is blocked, allow it for the site (lock icon in the address bar).
 - Only options you can use are filled (e.g. verticals outside your access are listed as not filled). History shows "Filled by voice".` },
   { id: "quicklog", section: S.capture, title: "Quick Log — Speak or Type a Call / Meeting Note", need: { write: true }, keywords: "quick log voice dictate call note meeting note mic",

@@ -378,13 +378,13 @@ export default function CalendarPage({ t, isDark, loggedUser }: { t: any; isDark
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className={`px-5 py-4 border-b ${t.border} flex items-center gap-3 flex-shrink-0`}>
-        <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center flex-shrink-0">
+      <div className={`px-3 sm:px-5 py-3 sm:py-4 border-b ${t.border} flex items-center gap-3 flex-shrink-0`}>
+        <div className="hidden sm:flex w-9 h-9 rounded-xl bg-blue-600 items-center justify-center flex-shrink-0">
           <Calendar className="w-5 h-5 text-white" />
         </div>
         <div className="flex-1 min-w-0">
           <h2 className={`text-sm font-bold ${t.text}`}>My Calendar</h2>
-          <p className={`text-[10px] ${t.textMuted}`}>M365 calendar for {userEmail || "—"} · All times in IST (UTC+5:30)</p>
+          <p className={`text-[10px] ${t.textMuted} truncate`} title={userEmail || ""}><span className="hidden sm:inline">M365 calendar for {userEmail || "—"} · </span>All times in IST</p>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <div className={`flex rounded-xl border ${t.border} overflow-hidden text-xs`}>
@@ -398,12 +398,12 @@ export default function CalendarPage({ t, isDark, loggedUser }: { t: any; isDark
       </div>
 
       {/* Nav bar */}
-      <div className={`px-5 py-2.5 border-b ${t.border} flex items-center gap-3 flex-shrink-0`}>
+      <div className={`px-3 sm:px-5 py-2.5 border-b ${t.border} flex items-center gap-2 sm:gap-3 flex-shrink-0`}>
         <button onClick={goToday} className={`text-xs px-3 py-1.5 rounded-xl border ${t.border} ${t.textMuted} hover:opacity-70`}>Today</button>
         <button onClick={prev} className={`p-1.5 rounded-lg border ${t.border} ${t.textMuted} hover:opacity-70`}><ChevronLeft className="w-3.5 h-3.5" /></button>
         <button onClick={next} className={`p-1.5 rounded-lg border ${t.border} ${t.textMuted} hover:opacity-70`}><ChevronRight className="w-3.5 h-3.5" /></button>
-        <span className={`text-sm font-semibold ${t.text} flex-1`}>{rangeLabel}</span>
-        <div className={`flex items-center gap-1.5 text-[10px] ${t.textMuted}`}>
+        <span className={`text-xs sm:text-sm font-semibold ${t.text} flex-1 min-w-0 truncate`}>{rangeLabel}</span>
+        <div className={`hidden sm:flex items-center gap-1.5 text-[10px] ${t.textMuted}`}>
           <div className="w-2 h-2 rounded-full bg-blue-500" /> Teams
           <div className="w-2 h-2 rounded-full bg-violet-500 ml-2" /> Other
         </div>

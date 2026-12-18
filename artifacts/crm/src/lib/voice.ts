@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 // With no form open, the server picks which form the user means; the app opens it and the words are applied once it registers.
 
 export type VField = { k: string; label: string; kind: string; options?: (string | { value: string; label: string })[]; required?: boolean; help?: string };
-export type VoiceResult = { transcript: string; source: string; fields: Record<string, { value: any; display: string; said: string; label: string }>; unmatched: { about: string; said: string }[]; missing: string[]; warning?: string | null };
+export type VoiceResult = { transcript: string; source: string; fields: Record<string, { value: any; display: string; said: string; label: string }>; unmatched: { about: string; said: string }[]; missing: string[]; pending?: { k: string; label: string; required: boolean }[]; allFields?: Record<string, { value: any; display: string; said: string; label: string }>; warning?: string | null };
 export type VoiceTarget = {
   id: string; label: string; fields: VField[];
   getValues: () => Record<string, any>;
@@ -63,4 +63,5 @@ export function useVoiceFormRequest(match: (t: string) => boolean, handler: (t: 
     return () => window.removeEventListener("voice:open-form", fn);
   }, []);
 }
-export const startVoice = () => window.dispatchEvent(new CustomEvent("voice:start"));
+/** Open the 🎤 sheet; with focus, it asks for those fields (keys + labels) and the words go to them. */
+export const startVoice = (focus?: { k: string; label: string }[]) => window.dispatchEvent(new CustomEvent("voice:start", { detail: focus?.length ? { focus } : undefined }));

@@ -94,6 +94,21 @@ def main():
     check("V04a", "Correction changes the amount to 90", f2.get("deal_size_cr", {}).get("value") == 90, f2)
     check("V04b", "Correction changes the owner", f2.get("owner", {}).get("value") in team_ids and f2["owner"]["value"] != f.get("owner", {}).get("value"), f2.get("owner"))
 
+    # after every fill: what is still empty (to speak next), and speaking one asked-for field
+    pend = (d2 or {}).get("pending") if isinstance(d2, dict) else None
+    keys = [p.get("k") for p in (pend or [])]
+    req_first = [p.get("required") for p in (pend or [])]
+    check("V12", "Every fill lists the fields still empty (required first, filled ones left out)",
+          isinstance(pend, list) and len(pend) > 0 and not ({"deal_size_cr", "owner", "company", "priority"} & set(keys))
+          and req_first == sorted(req_first, reverse=True) and all(not k.startswith("__") for k in keys), keys[:8])
+    fk = next((p["k"] for p in (pend or []) if next((x for x in target["fields"] if x["k"] == p["k"]), {}).get("kind") == "text"), None)
+    if fk:
+        s, d3 = call("POST", "/voice/fill", {"transcript": "Mumbai", "prior": phrase, "target": target2, "focus": [fk]})
+        v3 = ((d3 or {}).get("fields", {}).get(fk) or {}).get("value") if isinstance(d3, dict) else None
+        check("V13", f"Tap a pending field and say just the value → it fills that field ({fk} = Mumbai)", "mumbai" in str(v3).lower(), (s, d3))
+    else:
+        check("V13", "Tap a pending field and say just the value → it fills that field", False, "no empty text field to try")
+
     # client master
     client_fields = [{"k": "name", "label": "Client name", "kind": "text", "required": True}, {"k": "type", "label": "Client type", "kind": "select", "options": ["Individual", "Non-Individual"]},
                      {"k": "mobile", "label": "Mobile", "kind": "phone"}, {"k": "email", "label": "E-mail", "kind": "email"}, {"k": "pan", "label": "PAN", "kind": "text"},

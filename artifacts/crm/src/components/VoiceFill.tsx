@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Square, X, Sparkles, RefreshCw, AlertTriangle, CheckCircle2, Keyboard, AudioLines } from "lucide-react";
-import { activeVoiceTarget, onTargetsChange, setPendingVoice, takePendingVoice, peekPendingVoice, requestVoiceForm, type VoiceResult } from "../lib/voice";
+import { Mic, Square, X, Sparkles, RefreshCw, AlertTriangle, CheckCircle2, Keyboard, AudioLines, CircleDashed, ChevronDown, ChevronUp } from "lucide-react";
+import { activeVoiceTarget, onTargetsChange, setPendingVoice, takePendingVoice, peekPendingVoice, requestVoiceForm, startVoice, type VoiceResult } from "../lib/voice";
 
 // 🎤 Speak to fill — the one button and its sheet. Live words while speaking (the browser's own recognition, free), the clip transcribed
 // on the server for accuracy, then the open form is filled and the sheet shows field → value → the words it came from. Nothing is saved here.
@@ -14,13 +14,19 @@ type Phase = "idle" | "recording" | "working" | "result" | "error" | "choose";
 /** Small banner a form shows after a voice fill: which fields were filled. */
 export function VoiceBanner({ result, onDismiss }: { result: VoiceResult | null; onDismiss: () => void }) {
   if (!result) return null;
-  const n = Object.keys(result.fields).length;
+  const all = result.allFields || result.fields;   // everything voice filled on this form so far (all rounds)
+  const n = Object.keys(all).length;
   return (
     <div className="rounded-xl border border-violet-300 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/40 px-3 py-2 text-[12.5px] text-violet-900 dark:text-violet-100 flex items-start gap-2">
       <Sparkles className="w-4 h-4 flex-shrink-0 mt-0.5 text-violet-600" />
       <div className="min-w-0 flex-1">
-        <b>Filled by voice — {n} field{n === 1 ? "" : "s"}:</b> {Object.values(result.fields).map(f => f.label).join(", ") || "none"}.
+        <b>Filled by voice — {n} field{n === 1 ? "" : "s"}:</b> {Object.values(all).map(f => f.label).join(", ") || "none"}.
         {result.missing.length > 0 && <span className="text-amber-700 dark:text-amber-300"> Still needed: {result.missing.join(", ")}.</span>} Check and save.
+        {(result.pending?.length || 0) > 0 && (
+          <button type="button" onClick={() => startVoice((result.pending || []).filter(p => p.required).length ? (result.pending || []).filter(p => p.required) : (result.pending || []).slice(0, 4))}
+            className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-violet-600 text-white px-2.5 py-1 text-[12px] font-semibold">
+            <Mic className="w-3.5 h-3.5" />{result.missing.length ? `Speak to add: ${result.missing.slice(0, 3).join(", ")}` : `Speak to add more (${result.pending!.length} empty)`}
+          </button>)}
       </div>
       <button onClick={onDismiss} className="p-0.5 opacity-60 hover:opacity-100" aria-label="Dismiss"><X className="w-3.5 h-3.5" /></button>
     </div>
@@ -48,6 +54,12 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
   const rec = useRef<MediaRecorder | null>(null); const chunks = useRef<Blob[]>([]); const stream = useRef<MediaStream | null>(null);
   const sr = useRef<any>(null); const finalText = useRef(""); const timer = useRef<any>(null); const raf = useRef<number>(0);
   const prior = useRef(""); const lastTranscript = useRef(""); const liveRef = useRef("");
+  // everything captured by voice on this form so far (all rounds), and the fields being asked for right now
+  type Cap = { label: string; display: string; said: string; round: number; changed: boolean };
+  const [captured, setCaptured] = useState<Record<string, Cap>>({}); const round = useRef(0); const capRef = useRef<Record<string, Cap>>({});
+  const [focus, setFocus] = useState<{ k: string; label: string }[]>([]); const focusRef = useRef<{ k: string; label: string }[]>([]);
+  const [showMore, setShowMore] = useState(false);
+  const resetSession = () => { prior.current = ""; round.current = 0; capRef.current = {}; setCaptured({}); };
 
   useEffect(() => onTargetsChange(() => setHasTarget(!!activeVoiceTarget())), []);
 
@@ -58,7 +70,8 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
   };
   useEffect(() => () => stopAll(), []);
 
-  const start = async () => {
+  const start = async (want?: { k: string; label: string }[]) => {
+    focusRef.current = want || []; setFocus(want || []);
     if (readOnly) { setOpen(true); setPhase("error"); setErr("Your role is view-only — there are no forms to fill."); return; }
     setOpen(true); setErr(""); setLive(""); liveRef.current = ""; setSecs(0); finalText.current = ""; chunks.current = []; setTyping(false); setTyped("");
     const t = activeVoiceTarget(); setTargetLabel(t?.label || "");
@@ -120,7 +133,7 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
     setPhase("working"); setErr("");
     try {
       const t = activeVoiceTarget();
-      const body: any = { transcript, prior: prior.current || undefined };
+      const body: any = { transcript, prior: prior.current || undefined, focus: focusRef.current.length ? focusRef.current.map(f => f.k) : undefined };
       if (blob && blob.size > 2000 && !textOnly) { body.audio_b64 = await blobB64(blob); body.mime = blob.type; }
       if (t) body.target = { id: t.id, label: t.label, fields: t.fields, values: t.getValues() };
       else body.targets = await targetsCatalog();
@@ -132,30 +145,42 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
         if (!d.target) { setQuestion(d.question || "Which form should I fill?"); setChoices(body.targets); setPhase("choose"); return; }
         openTarget(d.target, d.transcript); return;
       }
+      const r0 = ++round.current; const cap = { ...capRef.current };
+      for (const [k, f] of Object.entries(d.fields || {}) as any) cap[k] = { label: f.label, display: f.display, said: f.said, round: r0, changed: !!cap[k] && cap[k].display !== f.display };
+      capRef.current = cap; setCaptured(cap);
+      d.allFields = Object.fromEntries(Object.entries(cap).map(([k, c]) => [k, { value: null, display: c.display, said: c.said, label: c.label }]));
       t.apply(Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]: any) => [k, v.value])), d);
       prior.current = [prior.current, d.transcript].filter(Boolean).join(" … ").slice(-2000);
+      focusRef.current = []; setFocus([]); setShowMore(false);
       setResult(d); setTargetLabel(t.label); setPhase("result");
+      // the form may fill more by itself (e.g. a known company brings its city / website): drop those from "still to fill"
+      setTimeout(() => {
+        const t2 = activeVoiceTarget(); if (!t2 || !d.pending) return; const vals = t2.getValues();
+        const empty = (v: any) => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !v.name && !v.id && !Object.keys(v).length);
+        const pending = d.pending.filter((p: any) => empty(vals[p.k]));
+        if (pending.length !== d.pending.length) { d.pending = pending; d.missing = pending.filter((p: any) => p.required).map((p: any) => p.label); setResult((r: any) => r && r.transcript === d.transcript ? { ...d } : r); }
+      }, 300);
     } catch (e: any) { setErr(e.message); setPhase("error"); }
   };
   const openTarget = (target: string, text: string) => { setPendingVoice(text, target); setPhase("working"); setTargetLabel("Opening the form…"); requestVoiceForm(target); };
 
   // a form opened for the words already spoken → fill it
   useEffect(() => {
-    const fn = () => { const p = peekPendingVoice(); const t = activeVoiceTarget(); if (p && t) { takePendingVoice(); prior.current = ""; setOpen(true); send({ transcript: p.text, textOnly: true }); } };
+    const fn = () => { const p = peekPendingVoice(); const t = activeVoiceTarget(); if (p && t) { takePendingVoice(); resetSession(); setOpen(true); send({ transcript: p.text, textOnly: true }); } };
     window.addEventListener("voice:target-ready", fn); return () => window.removeEventListener("voice:target-ready", fn);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // the button / Ctrl+Space
   useEffect(() => {
-    const go = () => { if (phase === "recording") stop(); else { prior.current = activeVoiceTarget() ? prior.current : ""; start(); } };
+    const go = (e?: Event) => { if (phase === "recording") stop(); else { if (!activeVoiceTarget()) resetSession(); start((e as CustomEvent)?.detail?.focus); } };
     const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.code === "Space") { e.preventDefault(); go(); } };
     window.addEventListener("voice:start", go); window.addEventListener("keydown", key);
     return () => { window.removeEventListener("voice:start", go); window.removeEventListener("keydown", key); };
   });
   // a new form → a fresh session (corrections only apply to the same form)
-  useEffect(() => onTargetsChange(() => { if (!activeVoiceTarget()) prior.current = ""; }), []);
+  useEffect(() => onTargetsChange(() => { if (!activeVoiceTarget()) resetSession(); }), []);
 
   const close = () => { if (rec.current?.state === "recording") { rec.current.onstop = null; try { rec.current.stop(); } catch { /* ignore */ } } stopAll(); setOpen(false); setPhase("idle"); };
-  const again = () => { setResult(null); start(); };
+  const again = (want?: { k: string; label: string }[]) => { setResult(null); start(want); };
 
   return (<>
     {/* while a form is open the 🎤 floats on it (forms cover the header button and the phone's bottom bar): phones bottom-right above the
@@ -181,8 +206,11 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
 
           {(phase === "recording" || (phase === "idle" && !typing)) && (
             <div className="space-y-3">
+              {focus.length > 0 && <div className="rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 px-3 py-2 text-[13px] text-violet-900 dark:text-violet-100">
+                <b>Say {focus.length === 1 ? "the" : "these"}:</b> {focus.map(f => f.label).join(", ")}
+              </div>}
               <div className="min-h-[96px] rounded-2xl bg-slate-50 dark:bg-gray-950 border border-slate-200 dark:border-gray-800 p-3 text-[15px] leading-relaxed text-slate-900 dark:text-gray-100">
-                {live || <span className="text-slate-400">{prior.current ? "Say what to change — e.g. “make it 90 crore”, “owner is Riya”…" : "Listening… e.g. “New ECM lead, Orbit Agritech, SME IPO around 80 crore, met the CFO today, send the fee proposal by Friday, high priority.”"}</span>}
+                {live || <span className="text-slate-400">{focus.length ? `e.g. just the value${focus.length > 1 ? "s, in order" : ""} — “${focus.length > 1 ? "Mumbai, Pharma" : "Mumbai"}”` : prior.current ? "Say what to change — e.g. “make it 90 crore”, “owner is Riya”…" : "Listening… e.g. “New ECM lead, Orbit Agritech, SME IPO around 80 crore, met the CFO today, send the fee proposal by Friday, high priority.”"}</span>}
               </div>
               <div className="flex items-center gap-3">
                 <button onClick={stop} className="relative w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg active:scale-95" aria-label="Stop and fill">
@@ -191,7 +219,7 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
                 </button>
                 <div className="flex-1">
                   <div className="text-[13px] font-semibold text-slate-900 dark:text-white">Tap to stop and fill</div>
-                  <div className="text-[12px] text-slate-500">{fmt(secs)} / {fmt(MAX_SECS)} · Ctrl+Space</div>
+                  <div className="text-[12px] text-slate-500">{fmt(secs)} / {fmt(MAX_SECS)}<span className="hidden sm:inline"> · Ctrl+Space</span></div>
                 </div>
                 <button onClick={() => { if (rec.current?.state === "recording") { rec.current.onstop = null; try { rec.current.stop(); } catch { /* ignore */ } } stopAll(); setTyping(true); setPhase("idle"); setTyped(live); }}
                   className="p-2.5 rounded-xl border border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300" title="Type instead" aria-label="Type instead"><Keyboard className="w-5 h-5" /></button>
@@ -234,27 +262,49 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
             </div>
           )}
 
-          {phase === "result" && result && (
+          {phase === "result" && result && (() => {
+            const caps = Object.entries(captured).sort((a, b) => b[1].round - a[1].round);
+            const pend = result.pending || result.missing.map(l => ({ k: "", label: l, required: true }));
+            const need = pend.filter(p => p.required && p.k); const opt = pend.filter(p => !p.required && p.k);
+            const shownOpt = showMore ? opt : opt.slice(0, 6);
+            return (
             <div className="space-y-3">
-              <div className="text-[12.5px] text-slate-500 italic">“{result.transcript}”</div>
+              <div className="text-[12.5px] text-slate-500 italic line-clamp-3">“{result.transcript}”</div>
               {result.warning && <div className="text-[12px] text-amber-700 dark:text-amber-300">{result.warning}</div>}
-              <div className="rounded-2xl border border-slate-200 dark:border-gray-800 divide-y divide-slate-100 dark:divide-gray-800">
-                {Object.entries(result.fields).length ? Object.entries(result.fields).map(([k, f]) => (
-                  <div key={k} className="px-3 py-2 flex gap-2 text-[13px]">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                    <div className="min-w-0 flex-1"><div><span className="text-slate-500">{f.label}:</span> <b className="text-slate-900 dark:text-white">{f.display}</b></div>
-                      {f.said && <div className="text-[11.5px] text-slate-400 truncate">from “{f.said}”</div>}</div>
-                  </div>)) : <div className="px-3 py-3 text-[13px] text-slate-500">Nothing to fill from that — try naming the details (company, amount, next step…).</div>}
+              {pend.length > 0 && (
+                <div>
+                  <div className="text-[12px] font-semibold text-slate-700 dark:text-gray-200 mb-1">Still to fill · tap one to speak it</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {need.map(p => <button key={p.k} onClick={() => again([p])} className="flex items-center gap-1 text-[12.5px] px-2.5 py-1.5 rounded-full border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200"><Mic className="w-3 h-3" />{p.label}<span className="text-red-500">*</span></button>)}
+                    {pend.filter(p => !p.k).map(p => <span key={p.label} className="text-[12.5px] px-2.5 py-1.5 rounded-full border border-amber-300 text-amber-800 dark:text-amber-200">{p.label}*</span>)}
+                    {shownOpt.map(p => <button key={p.k} onClick={() => again([p])} className="flex items-center gap-1 text-[12.5px] px-2.5 py-1.5 rounded-full border border-slate-200 dark:border-gray-700 text-slate-700 dark:text-gray-200"><CircleDashed className="w-3 h-3 text-slate-400" />{p.label}</button>)}
+                    {opt.length > 6 && <button onClick={() => setShowMore(x => !x)} className="flex items-center gap-0.5 text-[12px] px-2 py-1.5 text-violet-700 dark:text-violet-300">{showMore ? <>Less <ChevronUp className="w-3 h-3" /></> : <>+{opt.length - 6} more <ChevronDown className="w-3 h-3" /></>}</button>}
+                  </div>
+                  {need.length > 1 && <button onClick={() => again(need)} className="mt-2 w-full h-10 rounded-xl border border-amber-300 dark:border-amber-700 text-[13px] font-semibold text-amber-800 dark:text-amber-200 flex items-center justify-center gap-1.5"><Mic className="w-4 h-4" />Speak All {need.length} Needed Fields</button>}
+                </div>
+              )}
+              <div>
+                <div className="text-[12px] font-semibold text-slate-700 dark:text-gray-200 mb-1">Captured so far · {caps.length} field{caps.length === 1 ? "" : "s"}</div>
+                <div className="rounded-2xl border border-slate-200 dark:border-gray-800 divide-y divide-slate-100 dark:divide-gray-800">
+                  {caps.length ? caps.map(([k, f]) => {
+                    const fresh = f.round === round.current;
+                    return (
+                    <div key={k} className={`px-3 ${fresh ? "py-2" : "py-1.5"} flex gap-2 text-[13px] ${fresh ? "bg-emerald-50/60 dark:bg-emerald-950/20" : ""}`}>
+                      <CheckCircle2 className={`w-4 h-4 flex-shrink-0 mt-0.5 ${fresh ? "text-emerald-500" : "text-slate-300 dark:text-gray-600"}`} />
+                      <div className="min-w-0 flex-1"><div><span className="text-slate-500">{f.label}:</span> <b className="text-slate-900 dark:text-white">{f.display}</b>
+                        {fresh && <span className={`ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded ${f.changed ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"}`}>{f.changed ? "Updated" : "New"}</span>}</div>
+                        {fresh && f.said && <div className="text-[11.5px] text-slate-400 truncate">from “{f.said}”</div>}</div>
+                    </div>); }) : <div className="px-3 py-3 text-[13px] text-slate-500">Nothing to fill from that — try naming the details (company, amount, next step…).</div>}
+                </div>
+                {caps.length > 0 && Object.keys(result.fields).length === 0 && <div className="text-[12px] text-slate-500 mt-1">Nothing new from the last words.</div>}
               </div>
-              {result.missing.length > 0 && <div className="text-[12.5px] text-amber-700 dark:text-amber-300"><b>Still needed:</b> {result.missing.join(", ")}</div>}
               {result.unmatched.length > 0 && <div className="text-[12px] text-slate-500"><b>Heard but not filled:</b> {result.unmatched.map(u => `${u.about}${u.said ? ` (“${u.said}”)` : ""}`).join("; ")}</div>}
               <div className="flex gap-2">
-                <button onClick={again} className="h-11 px-3 rounded-xl border border-violet-300 dark:border-violet-800 text-sm text-violet-700 dark:text-violet-300 flex items-center gap-1.5"><Mic className="w-4 h-4" />Speak a Change</button>
+                <button onClick={() => again()} className="h-11 px-3 rounded-xl border border-violet-300 dark:border-violet-800 text-sm text-violet-700 dark:text-violet-300 flex items-center gap-1.5"><Mic className="w-4 h-4" />Speak More</button>
                 <button onClick={close} className="flex-1 h-11 rounded-xl bg-violet-600 text-white text-sm font-semibold">Review the Form</button>
               </div>
               <div className="text-[11px] text-slate-400 text-center">Nothing is saved until you press Save on the form.</div>
-            </div>
-          )}
+            </div>); })()}
         </div>
       </div>
     )}
