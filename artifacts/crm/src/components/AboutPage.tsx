@@ -6,12 +6,17 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "18 Dec 2026", title: "View As Role, Live Field Checklist, Why This Form", items: [
+    "Super Admin: View As (top bar on computers, More menu on phones) — pick a role (and a vertical for roles assigned per user); the app reloads exactly as that role sees it — menu, home dashboard, pages, data and NIYTRI Intelligence. An amber bar shows the role; preview only, nothing can be changed; Back to Super Admin returns.",
+    "Speak to Fill: while you talk (or type), Still To Fill shows the form's empty fields and lights up the ones your words mention, with how many are already filled.",
+    "Speak from anywhere: the review now says what it opened and why — Lead / Opportunity (not yet won), Deal (won or being executed), IB desk record or Client — with the vertical and the words that decided it. Not right? One tap opens another form with the same words.",
+  ] },
   { date: "18 Dec 2026", title: "IB User Role — Investment Banking Only", items: [
     "New role IB User: Investment Banking dashboard, desks, mandates & deals, companies & promoters, investors and documents, with full create / edit rights — plus My Workspace, NIYTRI Intelligence, My Calendar, User Guide and About.",
     "Home is the IB dashboard. No Overall Dashboard, Client Registry, Service Requests, Call Audits, other verticals or Administration — hidden from the menu, and refused by link or API too. Search, NI and the User Guide leave service requests out.",
     "Admin → User Roles: new option Limit to Ticked Pages — a role with it on sees only the pages ticked for it. Existing roles are unchanged.",
     "Fix: when the server was slow or not answering, signing in waited and then showed the OTP screen although no code was sent (and MFA was off). Now it stops after 25 seconds with a clear message; the OTP screen opens only when the server really sent a code.",
-    "Deploys can no longer freeze the app: the database step gives up a busy table after 10 seconds instead of making every request wait, and the app closes database sessions left open for over a minute.",
+    "Deploys can no longer freeze the app: the database step gives up a busy table after 10 seconds instead of making every request wait, and the app closes database sessions left open for over a minute. Database connections are kept alive, recycled when idle and dropped if a query hangs for a minute, so a dead connection can no longer stall every page. New check: /api/healthz/db.",
   ] },
   { date: "18 Dec 2026", title: "🎤 Speak to Fill — See What's Captured, Speak What's Missing", items: [
     "After every round the sheet shows Captured So Far — all fields filled by voice on this form, the latest marked New or Updated — and the form's banner counts them all.",

@@ -423,7 +423,7 @@ export function LeadModal({ open, onClose, onSaved, vertical, verticalId, editLe
       { k: "lost_reason", label: "Lost reason (only if lost)", kind: "select", options: opt(lostReasons) }, { k: "lost_comment", label: "Lost comment", kind: "text" },
       { k: "notes", label: "Notes", kind: "textarea" },
     ],
-    getValues: () => ({ ...form, client: form.client_name || undefined }),
+    getValues: () => ({ ...form, client: form.client_name || undefined }), close: onClose,
     apply: (vals, res) => {
       setForm(f => {
         const n: any = { ...f };
@@ -706,7 +706,7 @@ export function DealModal({ open, onClose, onSaved, vertical, verticalId, editDe
       { k: "rm_id", label: "RM / owner", kind: "user", options: users.map((u: any) => ({ value: u.id, label: u.name })) },
       { k: "expected_close", label: "Expected close date", kind: "date" }, { k: "notes", label: "Notes", kind: "textarea" },
     ],
-    getValues: () => ({ ...form, client: form.client_name || undefined }),
+    getValues: () => ({ ...form, client: form.client_name || undefined }), close: onClose,
     apply: (vals, res) => {
       setForm(f => {
         const n: any = { ...f };

@@ -1,5 +1,6 @@
 import { appToast } from "./dialog";
 import { getAppSettings, loadAppSettings } from "./appSettings";
+import { getViewAs, isRealSuperAdmin } from "./viewAs";
 // Adds the session token to every /api call and handles expired sessions centrally,
 // so the hundreds of fetch() calls across the app don't each need to know about auth.
 //
@@ -47,6 +48,8 @@ export function installAuthFetch() {
     const given = headers.get("Authorization") || "";
     if (!given || /^Bearer\s*(undefined|null)?\s*$/i.test(given)) headers.set("Authorization", `Bearer ${token}`);
     headers.set("X-Idle-Ms", String(Date.now() - lastActivity));
+    const va = getViewAs();   // Super Admin previewing a role
+    if (va && isRealSuperAdmin()) { headers.set("X-View-As-Role", encodeURIComponent(va.role)); if (va.vertical) headers.set("X-View-As-Vertical", encodeURIComponent(va.vertical)); }
     const res = await orig(input, { ...init, headers });
     if (res.status === 401) {
       const body = await res.clone().json().catch(() => ({} as any));
@@ -57,9 +60,9 @@ export function installAuthFetch() {
     if (res.status === 403) {
       // Read-only roles: one clear message instead of each screen's own error text
       res.clone().json().then((b: any) => {
-        if (b?.code === "READ_ONLY" && Date.now() - lastReadOnlyToast > 4000) {
+        if ((b?.code === "READ_ONLY" || b?.code === "VIEW_AS_READ_ONLY") && Date.now() - lastReadOnlyToast > 4000) {
           lastReadOnlyToast = Date.now();
-          appToast("View only — your role can't make changes.", "error");
+          appToast(b.code === "VIEW_AS_READ_ONLY" ? "Preview only — switch back to Super Admin to make changes." : "View only — your role can't make changes.", "error");
         }
       }).catch(() => {});
     }

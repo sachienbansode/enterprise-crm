@@ -6,12 +6,16 @@ import { useEffect, useRef } from "react";
 // With no form open, the server picks which form the user means; the app opens it and the words are applied once it registers.
 
 export type VField = { k: string; label: string; kind: string; options?: (string | { value: string; label: string })[]; required?: boolean; help?: string };
-export type VoiceResult = { transcript: string; source: string; fields: Record<string, { value: any; display: string; said: string; label: string }>; unmatched: { about: string; said: string }[]; missing: string[]; pending?: { k: string; label: string; required: boolean }[]; allFields?: Record<string, { value: any; display: string; said: string; label: string }>; warning?: string | null };
+export type VoiceResult = { transcript: string; source: string; fields: Record<string, { value: any; display: string; said: string; label: string }>; unmatched: { about: string; said: string }[]; missing: string[]; route?: VoiceRoute; pending?: { k: string; label: string; required: boolean }[]; allFields?: Record<string, { value: any; display: string; said: string; label: string }>; warning?: string | null };
 export type VoiceTarget = {
   id: string; label: string; fields: VField[];
   getValues: () => Record<string, any>;
   apply: (values: Record<string, any>, result: VoiceResult) => void;
+  /** close the form (used when the user picks a different form for the same words) */
+  close?: () => void;
 };
+/** Why the app chose this form when nothing was open (shown on the review sheet). */
+export type VoiceRoute = { target: string; label: string; kind?: string; vertical?: string; reason?: string; alternatives?: { id: string; label: string }[] };
 
 const stack: { key: number; ref: { current: VoiceTarget | null } }[] = [];
 let seq = 0;

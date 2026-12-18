@@ -235,7 +235,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
       { k: "verticals", label: "Verticals / businesses", kind: "multi", options: myV.map(v => ({ value: v.id, label: v.label })) },
       { k: "notes", label: "Notes", kind: "textarea" },
     ],
-    getValues: () => ({ ...form, contacts: undefined }),
+    getValues: () => ({ ...form, contacts: undefined }), close: onClose,
     apply: (vals, res) => {
       setForm(f => ({ ...f, ...vals, pan: vals.pan ? String(vals.pan).toUpperCase().replace(/\s+/g, "") : f.pan,
         verticals: Array.isArray(vals.verticals) ? [...new Set([...(f.verticals || []), ...vals.verticals])] : f.verticals }));

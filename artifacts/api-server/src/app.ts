@@ -41,6 +41,7 @@ app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 // Root-level health check — must respond 200 for deployment platform health checks
 // Version info is public (no session needed) — see lib/version.ts
 app.get("/healthz", (_req, res) => res.json({ status: "ok", ...APP_INFO }));
+app.get("/healthz/db", (req, res, next) => { req.url = "/api/healthz/db"; next(); });   // same check as /api/healthz/db (database answers?)
 app.get("/health", (_req, res) => res.json({ status: "ok", ...APP_INFO }));
 
 // Every /api route requires a valid session except the login flow (see lib/session.ts PUBLIC)

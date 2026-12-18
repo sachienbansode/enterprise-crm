@@ -435,7 +435,7 @@ router.post("/logout", async (req, res) => {
 router.get("/me", async (req, res) => {
   if (!req.user) return res.status(401).json({ error: "Not signed in" });
   const { sessionId, auth_type, ...u } = req.user;
-  return res.json({ user: { ...u, authType: auth_type }, pages: await rolePages(u.role) });   // pages: null = no page limits for this role
+  return res.json({ user: { ...u, authType: auth_type }, pages: await rolePages(u.role), viewAs: u.viewAs || null });   // pages: null = no page limits for this role
 });
 
 // ─── GET /api/auth/m365/status — live config check (reads DB + env) ───────────

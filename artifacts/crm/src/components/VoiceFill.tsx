@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Square, X, Sparkles, RefreshCw, AlertTriangle, CheckCircle2, Keyboard, AudioLines, CircleDashed, ChevronDown, ChevronUp } from "lucide-react";
-import { activeVoiceTarget, onTargetsChange, setPendingVoice, takePendingVoice, peekPendingVoice, requestVoiceForm, startVoice, type VoiceResult } from "../lib/voice";
+import { Mic, Square, X, Sparkles, RefreshCw, AlertTriangle, CheckCircle2, Keyboard, AudioLines, CircleDashed, ChevronDown, ChevronUp, Compass } from "lucide-react";
+import { activeVoiceTarget, onTargetsChange, setPendingVoice, takePendingVoice, peekPendingVoice, requestVoiceForm, startVoice, type VoiceResult, type VoiceRoute } from "../lib/voice";
 
 // 🎤 Speak to fill — the one button and its sheet. Live words while speaking (the browser's own recognition, free), the clip transcribed
 // on the server for accuracy, then the open form is filled and the sheet shows field → value → the words it came from. Nothing is saved here.
@@ -20,6 +20,7 @@ export function VoiceBanner({ result, onDismiss }: { result: VoiceResult | null;
     <div className="rounded-xl border border-violet-300 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/40 px-3 py-2 text-[12.5px] text-violet-900 dark:text-violet-100 flex items-start gap-2">
       <Sparkles className="w-4 h-4 flex-shrink-0 mt-0.5 text-violet-600" />
       <div className="min-w-0 flex-1">
+        {result.route && <div className="mb-1 text-sky-800 dark:text-sky-200"><b>Opened as {KIND[kindOf(result.route)] || result.route.label}{result.route.vertical ? ` · ${result.route.vertical}` : ""}</b>{result.route.reason ? ` — ${result.route.reason}` : ""}</div>}
         <b>Filled by voice — {n} field{n === 1 ? "" : "s"}:</b> {Object.values(all).map(f => f.label).join(", ") || "none"}.
         {result.missing.length > 0 && <span className="text-amber-700 dark:text-amber-300"> Still needed: {result.missing.join(", ")}.</span>} Check and save.
         {(result.pending?.length || 0) > 0 && (
@@ -33,6 +34,30 @@ export function VoiceBanner({ result, onDismiss }: { result: VoiceResult | null;
   );
 }
 
+const KIND: Record<string, string> = { lead: "Lead / opportunity — not yet won", deal: "Deal — won or being executed", ib: "Investment Banking desk record", client: "Client master — no business yet" };
+const kindOf = (r: VoiceRoute) => r.kind && KIND[r.kind] ? r.kind : r.target.startsWith("desk:") ? "ib" : r.target.startsWith("deal:") ? "deal" : r.target.startsWith("lead:") ? "lead" : r.target.startsWith("client") ? "client" : "";
+/** Why NIYTRI Intelligence opened this form (speak from anywhere), with a one-tap switch to another form. */
+function RoutePanel({ route, others, onPick }: { route: VoiceRoute; others: { id: string; label: string }[]; onPick: (id: string, label: string) => void }) {
+  const [all, setAll] = useState(false);
+  const k = kindOf(route);
+  const alts = (route.alternatives || []).filter(a => a.id !== route.target);
+  const rest = others.filter(o => o.id !== route.target && !alts.some(a => a.id === o.id));
+  return (
+    <div className="rounded-2xl border border-sky-200 dark:border-sky-900 bg-sky-50 dark:bg-sky-950/30 p-3 text-[12.5px] text-sky-950 dark:text-sky-100 space-y-1.5">
+      <div className="flex items-start gap-2"><Compass className="w-4 h-4 mt-0.5 flex-shrink-0 text-sky-600" />
+        <div className="min-w-0"><div><b>Opened:</b> {route.label}</div>
+          <div className="flex flex-wrap gap-1.5 mt-1">{k && <span className="px-2 py-0.5 rounded-full bg-sky-600 text-white text-[11px] font-semibold">{KIND[k]}</span>}{route.vertical && <span className="px-2 py-0.5 rounded-full border border-sky-300 dark:border-sky-700 text-[11px]">{route.vertical}</span>}</div>
+          {route.reason && <div className="mt-1"><b>Why:</b> {route.reason}</div>}</div></div>
+      {(alts.length > 0 || rest.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5"><span className="text-sky-800 dark:text-sky-300">Not right?</span>
+          {alts.map(a => <button key={a.id} onClick={() => onPick(a.id, a.label)} className="px-2 py-1 rounded-lg bg-white dark:bg-gray-900 border border-sky-300 dark:border-sky-700 text-[12px]">{a.label}</button>)}
+          {rest.length > 0 && (all ? rest.map(a => <button key={a.id} onClick={() => onPick(a.id, a.label)} className="px-2 py-1 rounded-lg bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 text-[12px]">{a.label}</button>)
+            : <button onClick={() => setAll(true)} className="px-2 py-1 text-[12px] text-sky-700 dark:text-sky-300 underline">Other form…</button>)}
+        </div>)}
+    </div>
+  );
+}
+
 /** The 🎤 button (header / anywhere). */
 export function VoiceButton({ className = "", label = false }: { className?: string; label?: boolean }) {
   return (
@@ -40,6 +65,53 @@ export function VoiceButton({ className = "", label = false }: { className?: str
       className={`flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-fuchsia-600 to-violet-600 text-white hover:from-fuchsia-500 hover:to-violet-500 transition ${label ? "px-3 py-2 text-xs font-semibold" : "p-2"} ${className}`}>
       <AudioLines className="w-4 h-4" />{label && "Speak"}
     </button>
+  );
+}
+
+// ── live checklist while speaking: which fields the words already seem to cover (a hint only — the real filling happens after Stop) ──
+type CheckItem = { k: string; label: string; required: boolean; done: boolean; words: string[]; opts: string[]; re?: RegExp; amt?: boolean };
+const STOP = new Set("the of and or to for in by on with a an from is are be name details date type status number value no yes current presently specific requirement other any if".split(" "));
+const ALIAS: Record<string, string[]> = { email: ["email", "e-mail", "mail", "dot com"], phone: ["mobile", "phone", "number", "contact"], user: ["owner", "handle", "handling", "assign", "responsible"], company: ["company", "limited", "ltd", "pvt", "private"], client: ["client", "customer", "investor"], pct: ["percent"] };
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const emptyV = (v: any) => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !v.name && !v.id && !Object.keys(v).length);
+function buildChecklist(t: ReturnType<typeof activeVoiceTarget>, done: Record<string, any>): CheckItem[] {
+  if (!t) return [];
+  const vals = t.getValues();
+  return t.fields.filter(f => !f.k.startsWith("__") && !["tranches", "readonly", "computed"].includes(f.kind)).map(f => {
+    const words = [...new Set([...f.label.toLowerCase().replace(/\(.*?\)/g, " ").split(/[^a-z]+/).filter(w => w.length >= 3 && !STOP.has(w)), ...(ALIAS[f.kind] || [])])];
+    const opts = (f.options || []).map(o => (typeof o === "string" ? o : o.label)).filter(o => o && o.length >= 3 && o.length <= 40 && !/^(yes|no|other|none|n\/a)$/i.test(o));
+    const all = [...words, ...opts.map(o => o.toLowerCase())].filter(Boolean);
+    return { k: f.k, label: f.label, required: !!f.required, amt: f.kind === "money" || f.kind === "money_rupees", done: !!done[f.k] || !emptyV(vals[f.k]), words, opts, re: all.length ? new RegExp(`(^|[^a-z0-9])(${all.map(esc).join("|")})([^a-z0-9]|$)`, "i") : undefined };
+  }).sort((a, b) => Number(b.required) - Number(a.required));
+}
+function LiveChecklist({ items, text, focus }: { items: CheckItem[]; text: string; focus: { k: string }[] }) {
+  const [more, setMore] = useState(false);
+  if (!items.length) return null;
+  // an amount said without naming the field counts for the first money field still open (usually the main size / value)
+  const amountSaid = /\d[\d.,\s]*(crore|cr\b|lakh|lac|million|rupees)/i.test(text);
+  const named = (c: CheckItem) => !!text && !!c.re && c.re.test(text);
+  const firstAmt = items.find(c => !c.done && c.amt && !named(c))?.k;
+  const heard = (c: CheckItem) => named(c) || (!!c.amt && amountSaid && c.k === firstAmt);
+  const fk = new Set(focus.map(f => f.k));
+  const pend = items.filter(c => !c.done).sort((a, b) => Number(fk.has(b.k)) - Number(fk.has(a.k)) || Number(heard(b)) - Number(heard(a)));
+  const doneN = items.filter(c => c.done).length, heardN = pend.filter(heard).length;
+  const shown = more ? pend : pend.slice(0, 8);
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-gray-800 p-2.5">
+      <div className="flex items-center justify-between text-[12px] mb-1.5">
+        <span className="font-semibold text-slate-700 dark:text-gray-200">Still to fill{heardN ? <span className="ml-1.5 text-violet-600 dark:text-violet-300">· {heardN} heard so far</span> : null}</span>
+        {doneN > 0 && <span className="text-emerald-600 dark:text-emerald-400">✓ {doneN} already filled</span>}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {shown.map(c => { const h = heard(c); return (
+          <span key={c.k} className={`flex items-center gap-1 text-[12px] px-2 py-1 rounded-full border transition-colors ${h ? "bg-violet-600 border-violet-600 text-white" : c.required ? "border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200" : "border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300"}`}>
+            {h ? <CheckCircle2 className="w-3 h-3" /> : <CircleDashed className="w-3 h-3 opacity-60" />}{c.label}{c.required && !h && <span className="text-red-500">*</span>}
+          </span>); })}
+        {pend.length > 8 && <button onClick={() => setMore(x => !x)} className="text-[12px] px-1.5 py-1 text-violet-700 dark:text-violet-300">{more ? "Less" : `+${pend.length - 8} more`}</button>}
+        {!pend.length && <span className="text-[12px] text-emerald-600 dark:text-emerald-400">Every field has a value — say anything to change.</span>}
+      </div>
+      <div className="text-[10.5px] text-slate-400 mt-1.5">Purple = mentioned in what you said; the fields are filled after you stop.</div>
+    </div>
   );
 }
 
@@ -58,8 +130,16 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
   type Cap = { label: string; display: string; said: string; round: number; changed: boolean };
   const [captured, setCaptured] = useState<Record<string, Cap>>({}); const round = useRef(0); const capRef = useRef<Record<string, Cap>>({});
   const [focus, setFocus] = useState<{ k: string; label: string }[]>([]); const focusRef = useRef<{ k: string; label: string }[]>([]);
-  const [showMore, setShowMore] = useState(false);
-  const resetSession = () => { prior.current = ""; round.current = 0; capRef.current = {}; setCaptured({}); };
+  const [showMore, setShowMore] = useState(false); const [checklist, setChecklist] = useState<CheckItem[]>([]);
+  const routeRef = useRef<VoiceRoute | null>(null); const routeText = useRef(""); const allTargets = useRef<{ id: string; label: string }[]>([]);
+  const [route, setRoute] = useState<VoiceRoute | null>(null);
+  // the user says it's the wrong form: close it and open the one they picked, with the same words
+  const switchTo = (id: string, label: string) => {
+    routeRef.current = { target: id, label, reason: "You picked this form.", alternatives: [] };
+    activeVoiceTarget()?.close?.(); setResult(null);
+    setTimeout(() => openTarget(id, routeText.current || lastTranscript.current), 250);
+  };
+  const resetSession = () => { prior.current = ""; round.current = 0; capRef.current = {}; setCaptured({}); setRoute(null); };
 
   useEffect(() => onTargetsChange(() => setHasTarget(!!activeVoiceTarget())), []);
 
@@ -74,7 +154,7 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
     focusRef.current = want || []; setFocus(want || []);
     if (readOnly) { setOpen(true); setPhase("error"); setErr("Your role is view-only — there are no forms to fill."); return; }
     setOpen(true); setErr(""); setLive(""); liveRef.current = ""; setSecs(0); finalText.current = ""; chunks.current = []; setTyping(false); setTyped("");
-    const t = activeVoiceTarget(); setTargetLabel(t?.label || "");
+    const t = activeVoiceTarget(); setTargetLabel(t?.label || ""); setChecklist(buildChecklist(t, capRef.current));
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { setTyping(true); setPhase("idle"); return; }
     try {
       const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -123,9 +203,9 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
     const s = g?.scope || { verticals: [], desks: [] };
     const VID: Record<string, string> = { "Retail Broking": "retail", "Corporate Broking": "corporate", "AIF": "aif", "Institutional Equities": "ie", "AMC": "amc" };
     const list: { id: string; label: string; hint?: string }[] = [];
-    for (const d of s.desks || []) list.push({ id: `desk:${d.id}`, label: `New Investment Banking record — ${d.label} desk` });
-    list.push({ id: "client:new", label: "New client (Client Registry — individual or company)" });
-    for (const v of s.verticals || []) if (VID[v]) { list.push({ id: `lead:${VID[v]}`, label: `New ${v} lead / opportunity` }); list.push({ id: `deal:${VID[v]}`, label: `New ${v} deal` }); }
+    for (const d of s.desks || []) list.push({ id: `desk:${d.id}`, label: `New Investment Banking record — ${d.label} desk`, hint: "IB opportunity or mandate" });
+    list.push({ id: "client:new", label: "New client (Client Registry — individual or company)", hint: "no business yet" });
+    for (const v of s.verticals || []) if (VID[v]) { list.push({ id: `lead:${VID[v]}`, label: `New ${v} lead / opportunity`, hint: "not yet won" }); list.push({ id: `deal:${VID[v]}`, label: `New ${v} deal`, hint: "won / being executed" }); }
     return list;
   };
 
@@ -143,12 +223,14 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
       lastTranscript.current = d.transcript || transcript;
       if (!t) {   // no form open: open the one the user meant, then fill it when it registers
         if (!d.target) { setQuestion(d.question || "Which form should I fill?"); setChoices(body.targets); setPhase("choose"); return; }
+        routeRef.current = d.route || { target: d.target, label: d.target }; routeText.current = d.transcript; allTargets.current = body.targets;
         openTarget(d.target, d.transcript); return;
       }
       const r0 = ++round.current; const cap = { ...capRef.current };
       for (const [k, f] of Object.entries(d.fields || {}) as any) cap[k] = { label: f.label, display: f.display, said: f.said, round: r0, changed: !!cap[k] && cap[k].display !== f.display };
       capRef.current = cap; setCaptured(cap);
       d.allFields = Object.fromEntries(Object.entries(cap).map(([k, c]) => [k, { value: null, display: c.display, said: c.said, label: c.label }]));
+      if (routeRef.current && routeRef.current.target === t.id) d.route = routeRef.current;   // opened by "speak from anywhere": say why this form
       t.apply(Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]: any) => [k, v.value])), d);
       prior.current = [prior.current, d.transcript].filter(Boolean).join(" … ").slice(-2000);
       focusRef.current = []; setFocus([]); setShowMore(false);
@@ -166,7 +248,7 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
 
   // a form opened for the words already spoken → fill it
   useEffect(() => {
-    const fn = () => { const p = peekPendingVoice(); const t = activeVoiceTarget(); if (p && t) { takePendingVoice(); resetSession(); setOpen(true); send({ transcript: p.text, textOnly: true }); } };
+    const fn = () => { const p = peekPendingVoice(); const t = activeVoiceTarget(); if (p && t) { takePendingVoice(); resetSession(); setRoute(routeRef.current && routeRef.current.target === t.id ? routeRef.current : null); setOpen(true); send({ transcript: p.text, textOnly: true }); } };
     window.addEventListener("voice:target-ready", fn); return () => window.removeEventListener("voice:target-ready", fn);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // the button / Ctrl+Space
@@ -212,6 +294,7 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
               <div className="min-h-[96px] rounded-2xl bg-slate-50 dark:bg-gray-950 border border-slate-200 dark:border-gray-800 p-3 text-[15px] leading-relaxed text-slate-900 dark:text-gray-100">
                 {live || <span className="text-slate-400">{focus.length ? `e.g. just the value${focus.length > 1 ? "s, in order" : ""} — “${focus.length > 1 ? "Mumbai, Pharma" : "Mumbai"}”` : prior.current ? "Say what to change — e.g. “make it 90 crore”, “owner is Riya”…" : "Listening… e.g. “New ECM lead, Orbit Agritech, SME IPO around 80 crore, met the CFO today, send the fee proposal by Friday, high priority.”"}</span>}
               </div>
+              <LiveChecklist items={checklist} text={live} focus={focus} />
               <div className="flex items-center gap-3">
                 <button onClick={stop} className="relative w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg active:scale-95" aria-label="Stop and fill">
                   <span className="absolute inset-0 rounded-full bg-red-500/40" style={{ transform: `scale(${1 + level * 0.6})`, transition: "transform 80ms" }} />
@@ -232,6 +315,7 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
               {err && <div className="text-[12.5px] text-amber-700 dark:text-amber-300 flex gap-1.5"><AlertTriangle className="w-4 h-4 flex-shrink-0" />{err}</div>}
               <textarea autoFocus value={typed} onChange={e => setTyped(e.target.value)} rows={4} placeholder="Type (or use your keyboard's mic) what you'd say…"
                 className="w-full rounded-xl border border-slate-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-base sm:text-sm text-slate-900 dark:text-gray-100 px-3 py-2 outline-none focus:ring-2 focus:ring-violet-500" />
+              <LiveChecklist items={checklist} text={typed} focus={focus} />
               <div className="flex gap-2">
                 <button onClick={() => start()} className="h-11 px-3 rounded-xl border border-slate-200 dark:border-gray-700 text-sm text-slate-700 dark:text-gray-200 flex items-center gap-1.5"><Mic className="w-4 h-4" />Speak</button>
                 <button disabled={!typed.trim()} onClick={() => send({ transcript: typed.trim(), textOnly: true })} className="flex-1 h-11 rounded-xl bg-violet-600 text-white text-sm font-semibold disabled:opacity-50">Fill the Form</button>
@@ -269,6 +353,7 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
             const shownOpt = showMore ? opt : opt.slice(0, 6);
             return (
             <div className="space-y-3">
+              {route && <RoutePanel route={route} others={allTargets.current} onPick={switchTo} />}
               <div className="text-[12.5px] text-slate-500 italic line-clamp-3">“{result.transcript}”</div>
               {result.warning && <div className="text-[12px] text-amber-700 dark:text-amber-300">{result.warning}</div>}
               {pend.length > 0 && (

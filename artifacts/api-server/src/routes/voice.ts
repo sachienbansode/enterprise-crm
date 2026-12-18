@@ -108,14 +108,30 @@ router.post("/fill", async (req, res) => {
     if (!b.target && Array.isArray(b.targets) && b.targets.length) {
       const list = b.targets.slice(0, 40).map((t: any) => `${clean(t.id)} — ${clean(t.label)}${t.hint ? ` (${clean(t.hint)})` : ""}`).join("\n");
       const out = await aiComplete(
-        `You route a spoken CRM note to the right form. Reply with JSON only: {"target": "<one id from the list, or null>", "question": "<short question if it's unclear which, else null>"}.
-Pick the form the user wants to CREATE or fill. Business words: lead / opportunity / prospect / deal / mandate / client / customer / company / IPO / QIP / debt / loan / lender / real estate / project / fundraise.
-Forms you may pick:
+        `You route a spoken CRM note (Indian broking / investment banking firm) to the right form, and say why.
+Reply with JSON only: {"target": "<one id from the list, or null>", "kind": "lead | deal | ib | client", "vertical": "<business vertical name or null>",
+ "reason": "<one short sentence quoting the user's own words that decided it>", "alternatives": ["<other plausible ids from the list, most likely first, max 3>"],
+ "question": "<short question if it is really unclear, else null>"}
+How to decide:
+- LEAD = OPPORTUNITY (same record here): business NOT yet won — a prospect, interest shown, first meeting, pitch, proposal sent, follow-up, "wants to", "interested in", "may invest".
+- DEAL: business WON or being executed — order placed / confirmed, money received, account opened and active, application submitted, units allotted, "signed", "closed", "booked", "done".
+- Investment Banking work (fundraise, private equity, pre-IPO, IPO, SME IPO, QIP, rights, OFS, merchant banking, debt / loan / NCD / working capital / term loan / syndication,
+  real estate / project / construction finance / LRD) → an IB desk form (kind "ib"), whether early stage or mandate signed:
+  equity raise / PE / pre-IPO → Equity Fundraising; IPO / SME IPO / QIP / rights / OFS / merchant banking → ECM; corporate debt / loans (not real estate) → Debt Syndication;
+  real estate / project / construction / LRD → Real Estate Debt.
+- CLIENT: only adding a person or company to the client master, with no business mentioned.
+- Vertical clues: demat / trading / equity / F&O / commodity / retail investor → Retail Broking; corporate client broking / treasury dealing → Corporate Broking;
+  AIF / PMS / fund commitment / category II-III → AIF; institutional investors / FII / mutual fund houses buying research / block trades → Institutional Equities;
+  mutual fund scheme / SIP / NFO / redemption (our own AMC) → AMC. If the vertical is not in the list, the user has no access: pick the nearest allowed form and say so in the reason, or ask.
+Forms you may pick (only these):
 ${list}`, text);
       if (out == null) return res.status(503).json({ error: "NIYTRI Intelligence is not set up (Admin → LLM Settings)", transcript: text, source });
       const j = parseJson(out) || {};
-      const target = b.targets.find((t: any) => t.id === j.target)?.id || null;
-      return res.json({ transcript: text, source, warning, target, question: target ? null : clean(j.question) || "Which form should I fill?" });
+      const byId = (id: any) => b.targets.find((t: any) => t.id === id);
+      const target = byId(j.target)?.id || null;
+      const alternatives = (Array.isArray(j.alternatives) ? j.alternatives : []).map(byId).filter((t: any) => t && t.id !== target).slice(0, 3).map((t: any) => ({ id: t.id, label: clean(t.label) }));
+      const route = target ? { target, label: clean(byId(target).label), kind: clean(j.kind) || null, vertical: clean(j.vertical) || null, reason: clean(j.reason).slice(0, 300) || null, alternatives } : null;
+      return res.json({ transcript: text, source, warning, target, route, alternatives, question: target ? null : clean(j.question) || "Which form should I fill?" });
     }
 
     // 2b. fill the open form

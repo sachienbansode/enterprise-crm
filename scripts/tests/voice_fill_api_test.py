@@ -142,6 +142,11 @@ def main():
     check("V07a", "No form open: ECM sentence → ECM desk form", s == 200 and d.get("target") == "desk:ib_ecm", d)
     s, d = call("POST", "/voice/fill", {"transcript": "Add a client called Kabir Mehra, individual.", "targets": targets})
     check("V07b", "No form open: 'add a client' → client form", s == 200 and d.get("target") == "client:new", d)
+    targets2 = targets + [{"id": "lead:retail", "label": "New Retail Broking lead / opportunity", "hint": "not yet won"}, {"id": "deal:retail", "label": "New Retail Broking deal", "hint": "won / being executed"}]
+    s, d = call("POST", "/voice/fill", {"transcript": "Met Rahul Verma today, he wants to open a demat account and start trading, follow up on Monday.", "targets": targets2})
+    rt = (d or {}).get("route") or {}
+    check("V14", "No form open: says why — lead vs deal and the vertical, with other forms to switch to",
+          s == 200 and d.get("target") == "lead:retail" and rt.get("reason") and rt.get("kind") == "lead" and "retail" in str(rt.get("vertical", "")).lower() and isinstance(rt.get("alternatives"), list), d)
 
     # audio fallback
     junk = base64.b64encode(b"not really audio" * 400).decode()

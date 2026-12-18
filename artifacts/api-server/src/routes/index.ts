@@ -89,6 +89,12 @@ router.use(async (req: Request, res: Response, next: NextFunction) => {
   if (await pageAllowed(req.user.role, hit[1])) return next();
   return res.status(403).json({ error: `Your role (${req.user.role}) doesn't include this page.`, code: "NO_PAGE_ACCESS" });
 });
+// Super Admin previewing another role: look only — every change is refused (NI chats and signing out still work)
+const VIEW_AS_ALLOWED = /^\/(auth\b|ai\/(chat|conversations)\b|notifications\b)/;
+router.use((req: Request, res: Response, next: NextFunction) => {
+  if (!req.user?.viewAs || ["GET", "HEAD", "OPTIONS"].includes(req.method) || VIEW_AS_ALLOWED.test(req.path)) return next();
+  return res.status(403).json({ error: `You are viewing as ${req.user.viewAs.role} — preview only, nothing can be changed. Switch back to Super Admin to make changes.`, code: "VIEW_AS_READ_ONLY" });
+});
 router.use("/auth", authRouter);
 router.use("/clients", clientMergeRouter); // duplicates + merge (admins)
 router.use("/clients", clientsRouter);

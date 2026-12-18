@@ -23,7 +23,7 @@ export async function idleMinutes(): Promise<number> {
 }
 const TOUCH_EVERY_MS = 60_000; // don't write last_seen on every request
 
-export interface SessionUser { id: string; name: string; email: string; role: string; vertical: string; auth_type?: string; sessionId: string }
+export interface SessionUser { id: string; name: string; email: string; role: string; vertical: string; auth_type?: string; sessionId: string; viewAs?: { realRole: string; role: string; vertical: string } }
 declare global { namespace Express { interface Request { user?: SessionUser } } }
 
 const hash = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -56,7 +56,7 @@ function bearer(req: Request): string {
 
 // Paths under /api that work without a session (login flow + health checks)
 const PUBLIC = [
-  /^\/healthz?$/, /^\/auth\/login$/, /^\/auth\/verify-otp$/, /^\/auth\/resend-otp$/, /^\/auth\/dev-otp$/,
+  /^\/healthz?(\/db)?$/, /^\/auth\/login$/, /^\/auth\/verify-otp$/, /^\/auth\/resend-otp$/, /^\/auth\/dev-otp$/,
   /^\/auth\/m365\//, /^\/auth\/logout$/,
   /^\/integrations\/fireflies\/webhook$/, // signed with the shared secret instead of a session
 ];
@@ -90,13 +90,24 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         [s.session_id, String(IDLE_MINUTES + 5)]).catch(() => {});
     }
     req.user = { id: s.id, name: s.name, email: s.email, role: s.role, vertical: s.vertical, auth_type: s.auth_type, sessionId: s.session_id };
+    // Super Admin "View as role": the app sends X-View-As-Role (+ X-View-As-Vertical for roles whose vertical is assigned per user).
+    // Every rule then runs as that role — menus, pages, data scope, NI — and nothing can be changed (see routes/index.ts).
+    const asRole = String(req.headers["x-view-as-role"] || "").trim();
+    if (asRole && /^super admin$/i.test(String(s.role || "").trim())) {
+      const ar = (await query("SELECT role_name, vertical FROM user_roles WHERE lower(role_name)=lower($1)", [decodeURIComponent(asRole)]).catch(() => ({ rows: [] as any[] }))).rows[0];
+      if (ar && !/^super admin$/i.test(ar.role_name)) {
+        const asked = decodeURIComponent(String(req.headers["x-view-as-vertical"] || "")).trim();
+        const vertical = !ar.vertical || /^(assigned|all)$/i.test(ar.vertical) ? (asked || "All") : ar.vertical;
+        req.user = { ...req.user, role: ar.role_name, vertical, viewAs: { realRole: s.role, role: ar.role_name, vertical } };
+      }
+    }
     // Audit integrity: "who did it" fields always come from the session, not from the browser
     if (req.body && typeof req.body === "object" && !Array.isArray(req.body)) {
       for (const k of ["updated_by", "created_by", "deleted_by", "uploaded_by", "assigned_by", "reviewed_by_name", "userName", "user_name"]) {
         if (k in req.body) req.body[k] = s.name;
       }
     }
-    return requestUser.run({ id: s.id, role: s.role, vertical: s.vertical }, () => next());
+    return requestUser.run({ id: s.id, role: req.user.role, vertical: req.user.vertical }, () => next());
   } catch (e: any) {
     return res.status(500).json({ error: e.message });
   }

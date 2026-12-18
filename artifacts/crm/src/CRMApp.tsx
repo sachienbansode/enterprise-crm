@@ -9,6 +9,8 @@ import MeetingReminders from "./components/MeetingReminders";
 import ExecutiveDashboard from "./components/ExecutiveDashboard";
 import { serverLogout } from "./lib/authFetch";
 import { setRolePages, pageOff } from "./lib/rolePages";
+import { getViewAs, clearViewAs } from "./lib/viewAs";
+import { ViewAsSelect, ViewAsBanner } from "./components/ViewAsSwitcher";
 import { RecordActivity, RecordDocuments } from "./components/RecordActivity";
 import { QuickLog } from "./components/QuickLog";
 import CompanyMaster from "./components/ib/CompanyMaster";
@@ -2470,6 +2472,7 @@ function Sidebar({ open, onClose, activeV, setActiveV, activePage, setPage, isDa
         {open && onClose && <button onClick={onClose} className={`${sb.muted} hover:opacity-70 ml-auto`}><X className="w-4 h-4" /></button>}
       </div>
       <nav className="flex-1 overflow-y-auto py-2 px-1.5 space-y-0.5">
+        {sheet && <ViewAsSelect inMenu />}
 
         {/* ── MAIN section ── */}
         <div className={open ? "py-1" : ""}>
@@ -2693,6 +2696,7 @@ function Header({ sidebarOpen, setSidebarOpen, onMobileMenu, activeV, activePage
         )}
       </div>
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
+        <ViewAsSelect />
         <GlobalSearch isDark={isDark} className={`hidden sm:block ${t.text}`} />
         {/* Currency unit selector (in the ⋯ menu on tablet-width windows) */}
         <div className={`hidden md:hidden lg:flex items-center rounded-lg border ${t.border} overflow-hidden`} title="Display currency unit">
@@ -8341,13 +8345,22 @@ function AdminPipelineStages({ t, isDark }: { t: ReturnType<typeof useTheme>; is
 }
 
 // ─── MAIN APP ─────────────────────────────────────────────────────────────────
+// role → its vertical (from Admin → User Roles), remembered for View as
+const VIEW_AS_ROLE_VERTICAL: Record<string, string> = (() => { try { return JSON.parse(sessionStorage.getItem("niytri_view_as_roles") || "{}"); } catch { return {}; } })();
 function restoreUserFromStorage(): typeof USERS[0] | null {
   try {
     const raw = localStorage.getItem("niytri_user");
     if (!raw) return null;
     const u = JSON.parse(raw);
     if (!u?.id) return null;
-    return { id: u.id, name: u.name, email: u.email, role: u.role || "RM", vertical: u.vertical || "All", authType: (u.authType || u.auth_type || "app") as AuthMethod, mfa: !!u.mfa_enabled, status: "Active", lastLogin: "Now" };
+    const base = { id: u.id, name: u.name, email: u.email, role: u.role || "RM", vertical: u.vertical || "All", authType: (u.authType || u.auth_type || "app") as AuthMethod, mfa: !!u.mfa_enabled, status: "Active", lastLogin: "Now" };
+    // Super Admin previewing a role: the whole app runs as that role (the server does the same for every request)
+    const va = getViewAs();
+    if (va && /^super admin$/i.test(String(u.role || "").trim())) {
+      const rv = VIEW_AS_ROLE_VERTICAL[va.role.toLowerCase()];
+      return { ...base, role: va.role, vertical: rv && !/^(assigned|all)$/i.test(rv) ? rv : (va.vertical || "All") };
+    }
+    return base;
   } catch { return null; }
 }
 
@@ -8528,7 +8541,11 @@ export function CRMApp() {
     setPagesKnown(false);
     if (authStep !== "app") { setRolePages(null); return; }
     const done = (p: any) => { setRolePages(p ?? null); setPagesKnown(true); setPagesRev(k => k + 1); };
-    fetch("/api/auth/me", { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(d => done(d?.pages)).catch(() => done(null));
+    fetch("/api/auth/me", { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(d => {
+      // View as: take the role and vertical exactly as the server applies them
+      if (d?.viewAs && (d.user?.role !== loggedUser?.role || d.user?.vertical !== loggedUser?.vertical)) setLoggedUser(u => ({ ...u, role: d.user.role, vertical: d.user.vertical }));
+      done(d?.pages);
+    }).catch(() => done(null));
   }, [authStep, loggedUser?.id, loggedUser?.role]);
   const homeV = (pageOff("OverallDashboard") ? (myVerticalIds(loggedUser)?.[0] || VERTICALS[0]?.id || null) : null) as Vertical;
   const amcAudits = VERTICALS.some(v => v.id === "amc");
@@ -8652,6 +8669,7 @@ export function CRMApp() {
   const handleLogout = () => {
     const wasM365 = loggedUser?.authType === "m365";
     serverLogout(); // end the server-side session (fire-and-forget; reads the token before it's cleared)
+    clearViewAs();
     localStorage.removeItem("niytri_token");
     localStorage.removeItem("niytri_user");
     sessionStorage.clear();
@@ -8783,6 +8801,7 @@ export function CRMApp() {
         </div>
       )}
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+        <ViewAsBanner />
         <div className="print:hidden"><Header sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} onMobileMenu={() => setMobileSidebarOpen(true)} activeV={activeV} activePage={activePage} isDark={darkMode} setIsDark={setDarkMode} t={t} loggedUser={loggedUser} onNavAI={openNI} onPIIRequests={() => setShowPIIRequests(true)} piiPendingCount={piiPendingCount} currUnit={currUnit} setCurrUnit={setCurrUnit} /></div>
         {/^(compliance( officer)?|business head|auditor|read[- ]?only|viewer)$/i.test(String(loggedUser?.role || "").trim()) && (
           <div className="print:hidden flex-shrink-0 px-4 py-1.5 text-[12px] font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300 border-b border-amber-500/20 flex items-center gap-2">

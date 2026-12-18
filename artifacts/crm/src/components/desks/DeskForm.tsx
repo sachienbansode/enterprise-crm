@@ -41,7 +41,7 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit }: { cfg: an
   const vFields: VField[] = useMemo(() => deskVoiceFields(cfg, editing), [cfg, editing]);
   const target: VoiceTarget = {
     id: editing ? `desk-record:${record.id}` : `desk:${cfg.id}`, label: editing ? `${record.code} ${record.company || ""} — edit` : `New — ${cfg.label}`, fields: vFields,
-    getValues: () => ({ ...v, __stage: stage }),
+    getValues: () => ({ ...v, __stage: stage }), close: onClose,
     apply: (vals, res) => {
       const keys = new Set(Object.keys(vals));
       if (vals.__stage) setStage(vals.__stage);
