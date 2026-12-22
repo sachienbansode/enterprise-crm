@@ -6,6 +6,18 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "22 Dec 2026", title: "One Client Master — A Relationship per Business", items: [
+    "Each person or organisation is kept once. Clients, IB companies, company promoters and directors, investors and lenders all link to that one record.",
+    "\"Across the Group\" on Client 360, Company 360 and the Investor page lists every business the party has with the group: Client, Company / Issuer, Investor, Lender.",
+    "A promoter or director who is also a client shows \"Also a client\" or \"Also <role> at <company>\". Click it to open that record.",
+    "You only see the details of businesses you have access to. Others show only as \"+N other businesses\".",
+  ] },
+  { date: "22 Dec 2026", title: "IB Desk Roles", items: [
+    "Four new roles: IB Equity Fundraising User, IB Debt Syndication User, IB Real Estate Debt User and IB ECM User.",
+    "Each user lands on the IB dashboard and sees only their own desk: its card, mandates, opportunities, search results and NI answers.",
+    "Opening another desk's record by link is refused. The IB Senior RM still sees all four desks.",
+    "Admin → User Roles: choose which IB desks a role covers.",
+  ] },
   { date: "18 Dec 2026", title: "View As Role, Live Field Checklist, Why This Form", items: [
     "Super Admin: View As (top bar on computers, More menu on phones) — pick a role (and a vertical for roles assigned per user); the app reloads exactly as that role sees it — menu, home dashboard, pages, data and NIYTRI Intelligence. An amber bar shows the role; preview only, nothing can be changed; Back to Super Admin returns.",
     "Speak to Fill: while you talk (or type), Still To Fill shows the form's empty fields and lights up the ones your words mention, with how many are already filled.",
@@ -158,7 +170,9 @@ const NI_STEPS: [any, string, string][] = [
   [Lock, "2. It sees only your data", "NI works on a read-only copy limited to the verticals, desks and records you are allowed to see. It cannot change, delete or send anything."],
   [SearchCheck, "3. It checks before it answers", "Built-in checks stop wrong filters and double-counting before the lookup runs. If nothing is found, NI re-checks how it read the question before saying \"none\", and tells you how it read it."],
   [BarChart3, "4. You get a clear answer", "Tables, charts and short analysis, with amounts in your ₹ · L · M · Cr setting and suggested follow-up questions as buttons."],
-  [GraduationCap, "5. It learns — with admin approval", "Tap 👍 or 👎 on any answer. On 👎, say what was wrong: NI re-answers at once and proposes a lesson. An admin reviews, tests and approves it in NI Learning — only approved lessons are used, for everyone."],
+  [GraduationCap, "5. It learns — logged and reversible", "Tap 👍 or 👎 on any answer. On 👎, say what was wrong: NI re-answers at once and writes a lesson. A lesson whose check query passes is used straight away for everyone; others wait for review. Every lesson is in the Learning Log, and an admin can roll any of them back."],
+  [ShieldCheck, "6. It stays on your work", "NI helps with your CRM data, how to use the CRM (from the User Guide, within your access) and work topics — broking, IB, funds, SEBI rules, client e-mails. News, politics, sport and other unrelated questions are politely declined. It never explains the Administration module."],
+  [Mic, "7. It shows the faster way", "Ask how to create or update a record and NI ends with the quicker route — 🎤 Speak to Fill, ⏺ Record Meeting or Quick Log — with a button to start it right there."],
 ];
 
 const AREAS: { icon: any; title: string; points: string[] }[] = [
@@ -166,11 +180,12 @@ const AREAS: { icon: any; title: string; points: string[] }[] = [
   { icon: TrendingUp, title: "Opportunities & Deals", points: ["Pipelines per vertical with stage rules", "Next action, probability, expected fee, lost reasons", "Convert to deal with full link back"] },
   { icon: Landmark, title: "Investment Banking", points: ["Companies & Promoters, Company 360", "Mandate milestones and roadshows", "Investor database and matching"] },
   { icon: MessageSquare, title: "Service Requests", points: ["SLA timers and escalation levels", "Conversation, documents and activity trail", "Export to CSV"] },
-  { icon: Bot, title: "NIYTRI Intelligence", points: ["Ask about pipeline, clients, SRs, tasks and IB desks", "Charts, tables and analysis", "Works only on data you are allowed to see", "Learns from 👍 / 👎 with admin approval"] },
+  { icon: Bot, title: "NIYTRI Intelligence", points: ["Ask about pipeline, clients, SRs, tasks and IB desks", "Charts, tables and analysis", "Works only on data you are allowed to see", "Learns from 👍 / 👎 — logged, with roll back", "Stays on CRM work; how-to answers from the User Guide"] },
   { icon: Mic, title: "Meetings", points: ["Record in-person meetings with consent", "Speakers, summary and tasks", "Teams transcripts after the meeting"] },
+  { icon: Mic, title: "🎤 Speak to Fill", points: ["One button — say it, the form fills", "Captured so far and still-to-fill fields; tap one to speak it", "Picks lead, deal, IB record or client and says why", "Nothing saved until you press Save"] },
   { icon: QrCode, title: "Capture", points: ["Business card photo (NI or on-device OCR)", "QR codes and LinkedIn links", "Websites, e-mail signatures, company names"] },
   { icon: Mic, title: "Call Audits", points: ["Recordings by upload or file path", "Sampling, checklist and scoring", "Auto action SR for non-compliant calls"] },
-  { icon: ShieldCheck, title: "Security & Access", points: ["Microsoft 365 or app sign-in with OTP", "Vertical-based access, read-only roles, own-records roles", "Audit log of every change"] },
+  { icon: ShieldCheck, title: "Security & Access", points: ["Microsoft 365 or app sign-in with OTP", "Vertical-based access, read-only roles, own-records roles", "Page limits per role (e.g. IB User) and Super Admin View As preview", "Audit log of every change"] },
   { icon: Smartphone, title: "Phone", points: ["Bottom tabs, quick actions, card lists", "One-tap scan and record", "Works in any phone browser"] },
   { icon: Plug, title: "Integrations", points: ["Microsoft 365 mail, calendar and Teams", "OpenAI / Azure OpenAI / Claude / Gemini", "Azure Speech, Groq, Fireflies"] },
 ];

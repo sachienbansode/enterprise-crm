@@ -1,3 +1,4 @@
+import { roleDesks } from "./rolePages";
 import { createHash, randomBytes } from "crypto";
 import type { Request, Response, NextFunction } from "express";
 import { query } from "./db";
@@ -68,7 +69,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   try {
     const r = await query(
       `SELECT s.id AS session_id, s.last_seen_at, s.expires_at,
-              u.id, u.name, u.email, u.role, u.vertical, u.auth_type, u.status
+              u.id, u.name, u.email, u.role, u.vertical, u.auth_type, u.status, u.business_lines
          FROM user_sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token = $1 AND s.is_active`,
       [hash(token)],
@@ -107,7 +108,10 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         if (k in req.body) req.body[k] = s.name;
       }
     }
-    return requestUser.run({ id: s.id, role: req.user.role, vertical: req.user.vertical }, () => next());
+    // IB desk scope: a desk role's "Desks", else the desks the user is tied to (managers / heads / admins always see every desk)
+    let desks: string[] | null = await roleDesks(req.user.role);
+    if (!desks && !req.user.viewAs && Array.isArray(s.business_lines) && s.business_lines.length && !/(super admin|admin|head|manager|director|ceo)/i.test(String(req.user.role))) desks = s.business_lines;
+    return requestUser.run({ id: s.id, role: req.user.role, vertical: req.user.vertical, desks }, () => next());
   } catch (e: any) {
     return res.status(500).json({ error: e.message });
   }

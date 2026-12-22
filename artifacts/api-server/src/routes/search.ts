@@ -1,7 +1,7 @@
 import { pageAllowed } from "../lib/rolePages";
 import { Router } from "express";
 import { query } from "../lib/db";
-import { visibleNames, visibleIds } from "../lib/visibility";
+import { visibleNames, visibleIds, deskSql } from "../lib/visibility";
 
 // ─── GET /api/search?q= — global search (top bar) ─────────────────────────────
 // Clients / companies, opportunities, deals and service requests the user can see (vertical access applies).
@@ -23,7 +23,7 @@ searchRouter.get("/", async (req, res) => {
               ORDER BY (c.name ILIKE $3) DESC, c.name LIMIT 6`, [like, ids, `${q}%`]),
       query(`SELECT l.id, l.name, l.lead_code, l.vertical, l.stage, l.value_estimate, c.name AS client_name
                FROM leads l LEFT JOIN clients c ON c.id = l.client_id
-              WHERE l.stage <> 'deleted' AND l.vertical = ANY($2) AND (l.name ILIKE $1 OR l.lead_code ILIKE $1 OR c.name ILIKE $1)
+              WHERE l.stage <> 'deleted' AND l.vertical = ANY($2) AND ${deskSql("l")} AND (l.name ILIKE $1 OR l.lead_code ILIKE $1 OR c.name ILIKE $1)
               ORDER BY l.updated_at DESC NULLS LAST LIMIT 6`, [like, names]),
       query(`SELECT d.id, d.name, d.deal_code, d.vertical, d.stage, d.value, c.name AS client_name
                FROM deals d LEFT JOIN clients c ON c.id = d.client_id

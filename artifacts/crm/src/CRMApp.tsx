@@ -29,6 +29,7 @@ import AdminPipelineStagesV2 from "./components/AdminPipelineStages";
 import AdminRecordings from "./components/AdminRecordings";
 import AIAssistant from "./components/AIAssistant";
 import GlobalSearch from "./components/GlobalSearch";
+import PartyRelationships from "./components/PartyRelationships";
 import UserGuide from "./components/UserGuide";
 import VoiceFill, { VoiceButton } from "./components/VoiceFill";
 import { useVoiceFormRequest } from "./lib/voice";
@@ -1121,6 +1122,7 @@ function ClientExpandModal({ client, loggedUser, canViewPII, t, isDark, onClose,
         <div className="flex-1 overflow-y-auto p-6">
 
           {/* ── OVERVIEW ─────────────────────────────────── */}
+          {tab === "overview" && <div className="mb-4"><PartyRelationships clientId={client?.id} dark={isDark} /></div>}
           {tab === "overview" && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {/* Col 1: Basic Info */}
@@ -1754,6 +1756,7 @@ function Client360Panel({ client, t, onClose, loggedUser }: { client: any; t: Re
       <div className="flex-1 overflow-y-auto p-4 space-y-2">
         {tab === "overview" && (
           <>
+            <PartyRelationships clientId={client?.id} dark={isDark} />
             {/* Non-PII fields */}
             {[
               { label: "Full Name", value: client.name, piiField: false },
@@ -1991,6 +1994,10 @@ const VERTICAL_ROLES = [
   { role: "AMC Sales Head", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Documents", "AMC Service Requests", "NIYTRI Intelligence"], desc: "AMC sales pipeline and reports" },
   { role: "AMC RM", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Service Requests"], desc: "AMC relationship manager" },
   { role: "AMC Investor Service", vertical: "AMC", access: ["AMC Clients", "AMC Service Requests"], desc: "AMC investor service desk" },
+  { role: "IB Equity Fundraising User", vertical: "Investment Banking", access: ["IB Dashboard", "Equity Fundraising desk", "IB Mandates & Deals", "IB Companies & Promoters", "IB Investors", "IB Documents", "My Workspace", "NIYTRI Intelligence", "My Calendar", "User Guide"], desc: "Investment Banking — Equity Fundraising desk only" },
+  { role: "IB Debt Syndication User", vertical: "Investment Banking", access: ["IB Dashboard", "Debt Syndication desk", "IB Mandates & Deals", "IB Companies & Promoters", "IB Investors", "IB Documents", "My Workspace", "NIYTRI Intelligence", "My Calendar", "User Guide"], desc: "Investment Banking — Debt Syndication desk only" },
+  { role: "IB Real Estate Debt User", vertical: "Investment Banking", access: ["IB Dashboard", "Real Estate Debt desk", "IB Mandates & Deals", "IB Companies & Promoters", "IB Investors", "IB Documents", "My Workspace", "NIYTRI Intelligence", "My Calendar", "User Guide"], desc: "Investment Banking — Real Estate Debt desk only" },
+  { role: "IB ECM User", vertical: "Investment Banking", access: ["IB Dashboard", "ECM & Merchant Banking desk", "IB Mandates & Deals", "IB Companies & Promoters", "IB Investors", "IB Documents", "My Workspace", "NIYTRI Intelligence", "My Calendar", "User Guide"], desc: "Investment Banking — ECM & Merchant Banking desk only" },
   { role: "IB User", vertical: "Investment Banking", access: ["IB Dashboard", "IB Opportunities (desks)", "IB Mandates & Deals", "IB Companies & Promoters", "IB Investors", "IB Documents", "My Workspace", "NIYTRI Intelligence", "My Calendar", "User Guide"], desc: "Investment Banking only — IB pages plus the common pages; no Overall Dashboard, Client Registry, Service Requests or Administration" },
   { role: "AMC-CRO", vertical: "AMC", access: ["AMC Dashboard", "AMC Leads", "AMC Deals", "AMC Clients", "AMC Documents", "AMC Service Requests", "Call Audits", "NIYTRI Intelligence"], desc: "AMC Chief Risk Officer — full access to the AMC vertical, including Call Audits" },
   { role: "AMC CRO", vertical: "AMC", access: ["Call Audits", "AMC Dashboard", "AMC Clients", "AMC Service Requests"], desc: "AMC Chief Risk Officer — call audits; view-only elsewhere" },
@@ -2506,9 +2513,10 @@ function Sidebar({ open, onClose, activeV, setActiveV, activePage, setPage, isDa
               <button title="User Guide" onClick={() => { setIsAdmin(false); nav(null, "guide"); }} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "guide" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
                 <BookOpen className="w-4 h-4 flex-shrink-0" />{open && <span>User Guide</span>}
               </button>
-              <button title="About & What's New" onClick={() => { setIsAdmin(false); nav(null, "about"); }} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "about" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
+              {/* About & What's New — Super Admin only for now */}
+              {/^super admin$/i.test(String(loggedUser?.role || "").trim()) && <button title="About & What's New" onClick={() => { setIsAdmin(false); nav(null, "about"); }} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${!activeV && activePage === "about" && !isAdmin ? "bg-blue-600 text-white" : sItem}`}>
                 <Info className="w-4 h-4 flex-shrink-0" />{open && <span>About & What's New</span>}
-              </button>
+              </button>}
             </div>
           )}
         </div>
@@ -4989,6 +4997,23 @@ function AdminUserRoles({ t }: { t: ReturnType<typeof useTheme> }) {
                     </div>
                   </div>
                 ))}
+                {/* IB desk scope: tick desks to limit an Investment Banking role to them (none ticked = every desk) */}
+                {/investment banking|^ib$/i.test(String(role.vertical || "")) && (() => {
+                  const DESKS = [["ib_eq", "Equity Fundraising"], ["ib_debt", "Debt Syndication"], ["ib_re", "Real Estate Debt"], ["ib_ecm", "ECM & Merchant Banking"]];
+                  const sel: string[] = Array.isArray(role.permissions.Desks) ? role.permissions.Desks : [];
+                  return (
+                    <div className="mb-1.5">
+                      <div className={`text-[8px] font-bold uppercase tracking-wider ${t.textMuted} mb-0.5`}>IB Desks {sel.length ? "(only these)" : "(all desks)"}</div>
+                      <div className="flex flex-wrap gap-1">
+                        {DESKS.map(([id, label]) => { const has = sel.includes(id); return (
+                          <button key={id} onClick={() => editing === role.id && setRoles(rs => rs.map(r => r.id === role.id ? { ...r, permissions: { ...r.permissions, Desks: has ? sel.filter(x => x !== id) : [...sel, id] } } : r))}
+                            className={`text-[9px] px-2 py-0.5 rounded-full flex items-center gap-1 ${has ? "bg-amber-900/50 text-amber-300" : "bg-gray-800/60 text-gray-600"} ${editing === role.id ? "cursor-pointer" : ""}`}>
+                            {has ? <CheckCircle2 className="w-2.5 h-2.5" /> : <XCircle className="w-2.5 h-2.5" />}{label}
+                          </button>); })}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
               <div className="flex gap-1.5 flex-shrink-0">
                 {editing === role.id
@@ -8551,7 +8576,8 @@ export function CRMApp() {
   const amcAudits = VERTICALS.some(v => v.id === "amc");
   const blockedMain = !isAdmin && ((!activeV && ((activePage === "dashboard" && pageOff("OverallDashboard")) || (activePage === "clients" && pageOff("ClientRegistry"))
     || (activePage === "service" && pageOff("ServiceRequests")) || (activePage === "ai" && pageOff("AIAssistant"))))
-    || (activePage === "callaudits" && !amcAudits && (activeV === "amc" || !activeV)));
+    || (activePage === "callaudits" && !amcAudits && (activeV === "amc" || !activeV))
+    || (!activeV && activePage === "about" && !/^super admin$/i.test(String(loggedUser?.role || "").trim())));   // About: Super Admin only for now
   // until the role's page rights are known, don't open the Overall Dashboard (a page-limited role would only be refused)
   const waitPages = authStep === "app" && !pagesKnown && !isAdmin && !activeV && activePage === "dashboard";
   useEffect(() => { if (blockedMain) { setActiveV(homeV); setActivePage("dashboard"); } }, [blockedMain, homeV, pagesRev, verticalsKey]);

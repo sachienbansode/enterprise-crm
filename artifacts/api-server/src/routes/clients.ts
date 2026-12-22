@@ -1,3 +1,4 @@
+import { linkPeopleToClient } from "../lib/parties";
 import { Router } from "express";
 import { query } from "../lib/db";
 import { visibleNames, visibleIds } from "../lib/visibility";
@@ -90,6 +91,7 @@ router.get("/:code", async (req, res) => {
       [req.params.code],
     );
     if (!result.rows.length) return res.status(404).json({ error: "Client not found" });
+    if ("email" in (req.body || {}) || "mobile" in (req.body || {}) || "pan" in (req.body || {})) linkPeopleToClient(req.params.id).catch(() => {});
     res.json(result.rows[0]);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -176,6 +178,7 @@ router.post("/", async (req, res) => {
        notes || null, landline || null, resolvedOwner],
     );
     const clientId = result.rows[0].id;
+    linkPeopleToClient(clientId).catch(() => {});   // the same human as a promoter / director / contact at a company → one identity
 
     if (verticals?.length) {
       const canUse = await visibleIds(); // only verticals this user works in (AMC can't be set by broking users)

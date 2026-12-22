@@ -5,7 +5,17 @@ import { query } from "./db";
 // users.vertical = "All" (everything) or one or more verticals ("Investment Banking" / "ib", comma-separated).
 // The signed-in user is kept for the duration of each request, so every list, dashboard, export and AI
 // query below is limited to the user's verticals without each route having to pass the user around.
-export const requestUser = new AsyncLocalStorage<{ id?: string; role?: string; vertical?: string } | undefined>();
+export const requestUser = new AsyncLocalStorage<{ id?: string; role?: string; vertical?: string; desks?: string[] | null } | undefined>();
+
+// ── IB desk scope ──
+// A desk role (e.g. "IB ECM User") or a user tied to desks (users.business_lines) sees only those IB desks' opportunities everywhere:
+// desk lists, IB dashboard, My Workspace, search, NI. Other verticals' records are unaffected. null = all desks.
+export const userDesks = (): string[] | null => requestUser.getStore()?.desks || null;
+export function deskSql(alias = "l"): string {
+  const d = (userDesks() || []).filter(x => /^ib_[a-z]+$/.test(x));
+  if (!userDesks()) return "TRUE";
+  return `(${alias}.business_line IS NULL OR ${alias}.business_line NOT LIKE 'ib\\_%' OR ${alias}.business_line IN (${d.length ? d.map(x => `'${x}'`).join(",") : "''"}))`;
+}
 
 // ── Role limits ──
 /** Roles that can look at everything in their verticals but change nothing (server refuses writes). */

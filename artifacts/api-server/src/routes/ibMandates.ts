@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
+import { linkInvestor } from "../lib/parties";
 
 // IB Phase 2 — mandate execution:
 //   • Milestones per mandate (checklist from a template for the deal kind: IPO, QIP, Rights, OFS / Block, M&A, PE, Debt …)
@@ -172,6 +173,7 @@ ibMandatesRouter.post("/investors", async (req, res) => {
     if (dup) return res.status(409).json({ error: `${dup.name} is already in the investor list`, id: dup.id });
     const r = await query(`INSERT INTO investors (name, investor_type, city, country, aum_cr, ticket_min_cr, ticket_max_cr, sectors, deal_types, contact_name, contact_designation, contact_email, contact_phone, website, relationship, notes, created_by, created_by_name)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`, [...investorFields(b), req.user?.id || null, req.user?.name || null]);
+    await linkInvestor(r.rows[0].id, req.user?.name || "system").catch(() => {});   // the investor's organisation in the group client master
     await logAudit({ entityType: "investor", entityId: r.rows[0].id, entityCode: r.rows[0].name, action: "CREATE", userId: req.user?.id, userName: req.user?.name, userRole: req.user?.role, recordDisplay: r.rows[0].name, after: r.rows[0] }).catch(() => {});
     res.status(201).json(r.rows[0]);
   } catch (e: any) { res.status(500).json({ error: e.message }); }

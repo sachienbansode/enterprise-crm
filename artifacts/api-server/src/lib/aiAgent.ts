@@ -1,3 +1,4 @@
+import { deskSql } from "./visibility";
 import { query, pool } from "./db";
 
 // ─── NIYTRI Intelligence agent: data access layer ───────────────────────────────────────
@@ -37,7 +38,7 @@ export function viewSql(allowed: Set<string>, scope: Scope): { name: string; sql
     add("client_contacts", `SELECT cc.* FROM public.client_contacts cc JOIN pg_temp.clients c ON c.id = cc.client_id`);
   }
   if (allowed.has("company_people") && allowed.has("clients")) add("company_people", `SELECT p.* FROM public.company_people p JOIN pg_temp.clients c ON c.id = p.client_id`);
-  if (allowed.has("leads")) add("leads", `SELECT l.*, ${RUPEES("l.value_estimate")} AS value_rupees FROM public.leads l WHERE l.stage <> 'deleted' AND ${vn.replace("vertical", "l.vertical")}`);
+  if (allowed.has("leads")) add("leads", `SELECT l.*, ${RUPEES("l.value_estimate")} AS value_rupees FROM public.leads l WHERE l.stage <> 'deleted' AND ${vn.replace("vertical", "l.vertical")} AND ${deskSql("l")}`);
   // IB desk tables: one row per desk opportunity (lead_id → leads.id), scoped through the leads the user may see
   // Desk views carry the opportunity's code, name, company, status and stage, so the assistant never needs a join to read them;
   // lender rows also carry what that lender itself disbursed (never the opportunity total repeated per lender).

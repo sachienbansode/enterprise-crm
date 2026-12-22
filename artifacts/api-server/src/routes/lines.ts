@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
-import { visibleNames, ownRecordsUserId } from "../lib/visibility";
+import { userDesks, visibleNames, ownRecordsUserId } from "../lib/visibility";
 import { BUSINESS_LINES, LENDER_STATUSES, lineById, type BusinessLine, type LineField } from "../lib/businessLines";
 import { insertCompany, insertPerson } from "./ib";
 import { nextDealCode } from "./deals";
@@ -26,7 +26,8 @@ async function myLines(user: any): Promise<BusinessLine[]> {
     const u = (await query("SELECT business_lines FROM users WHERE id=$1", [user.id]).catch(() => ({ rows: [] as any[] }))).rows[0];
     mine = Array.isArray(u?.business_lines) && u.business_lines.length ? u.business_lines : null;
   }
-  return BUSINESS_LINES.filter(l => names.includes(l.verticalName) && (!mine || MANAGER.test(String(user?.role || "")) || mine.includes(l.id)));
+  const roleDesks = userDesks();   // desk role (e.g. IB ECM User) — always applies
+  return BUSINESS_LINES.filter(l => names.includes(l.verticalName) && (!roleDesks || roleDesks.includes(l.id)) && (roleDesks || !mine || MANAGER.test(String(user?.role || "")) || mine.includes(l.id)));
 }
 async function lineFor(req: any, id: string) {
   const line = (await myLines(req.user)).find(l => l.id === id);

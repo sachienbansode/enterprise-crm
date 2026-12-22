@@ -1,3 +1,4 @@
+import { partiesRouter } from "./parties";
 import linesRouter from "./lines";
 import guideRouter from "./guide";
 import voiceRouter from "./voice";
@@ -122,7 +123,8 @@ router.use("/ib", ibRouter);
 router.use("/interactions", interactionsRouter);
 router.use("/tasks", tasksRouter);
 router.use("/voice", voiceRouter); // 🎤 Speak to fill: transcribe + map speech onto the open form (nothing saved)
-router.use("/guide", guideRouter); // in-app User Guide, scoped to the user
+router.use("/guide", guideRouter);
+router.use("/parties", partiesRouter); // group client master: one identity, a relationship per business // in-app User Guide, scoped to the user
 router.use("/lines", linesRouter); // business-line desks (IB: Equity Fundraising, Debt Syndication, Real Estate Debt, ECM)
 router.use("/workspace", workspaceRouter); // My Workspace: to-do, follow-ups, reminders, opportunity updates
 router.use("/meetings", meetingsRouter);

@@ -1,3 +1,4 @@
+import PartyRelationships from "../PartyRelationships";
 import { useCallback, useEffect, useState } from "react";
 import { Search, Plus, Landmark, X, RefreshCw, Mail, Phone } from "lucide-react";
 import { fmtINR, useCurrUnit } from "../../lib/money";
@@ -116,6 +117,10 @@ function InvestorView({ inv, onClose, onEdit }: { inv: any; onClose: () => void;
               {inv.contact_phone && <a href={`tel:${inv.contact_phone}`} className="flex-1 text-xs py-2 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center gap-1.5 text-gray-700 dark:text-gray-200"><Phone className="w-3.5 h-3.5" /> Call</a>}
             </div>
           )}
+          {inv.client_id && <>
+            <PartyRelationships clientId={inv.client_id} dark={document.documentElement.classList.contains("dark")} compact />
+            <button onClick={() => window.dispatchEvent(new CustomEvent("company:open", { detail: { id: inv.client_id } }))} className="w-full text-xs py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200">Open in the Group Client Master (Company 360)</button>
+          </>}
           {inv.notes && <div className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap">{inv.notes}</div>}
           <div>
             <div className="text-xs font-semibold text-gray-700 dark:text-gray-200 mb-1.5">Roadshow history ({(inv.meetings || []).length})</div>

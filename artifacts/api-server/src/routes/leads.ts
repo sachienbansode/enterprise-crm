@@ -3,7 +3,7 @@ import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
 import { checkStageMove, noteStageChange, stageLabelOf } from "../lib/stageFlow";
-import { visibleNames, visibleIds, ownRecordsUserId } from "../lib/visibility";
+import { visibleNames, visibleIds, ownRecordsUserId, deskSql, userDesks } from "../lib/visibility";
 
 
 const router = Router();
@@ -11,6 +11,10 @@ const router = Router();
 // GET /api/leads — list with filters and pagination
 // Junior RM: only their own records — any /:id route on someone else's record answers "not found"
 router.param("id", async (req, res, next, id) => {
+  if (userDesks() && /^[0-9a-f-]{36}$/i.test(String(id))) {   // IB desk roles: another desk's record answers "not found"
+    const d = await query(`SELECT 1 FROM leads l WHERE l.id=$1 AND ${deskSql("l")}`, [id]).catch(() => ({ rows: [1] as any[] }));
+    if (!d.rows.length) return res.status(404).json({ error: "Not found" });
+  }
   const own = ownRecordsUserId();
   if (!own || !/^[0-9a-f-]{36}$/i.test(String(id))) return next();
   try {
@@ -30,6 +34,7 @@ router.get("/", async (req, res) => {
     let where = "WHERE 1=1";
     const params: any[] = [];
     params.push(await visibleNames("leads")); where += ` AND l.vertical = ANY($${params.length})`; // hidden verticals/modules
+    where += ` AND ${deskSql("l")}`;   // IB desk roles: only their desks
     const own = ownRecordsUserId(); // Junior RM: own records only
     if (own) { params.push(own); where += ` AND (l.assigned_rm_id = $${params.length} OR l.created_by = $${params.length})`; }
 

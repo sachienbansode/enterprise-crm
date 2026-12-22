@@ -1,5 +1,5 @@
 import { query } from "./db";
-import { visibleNames, isReadOnlyRole, OWN_RECORDS_ROLE, CALL_AUDIT_ROLE } from "./visibility";
+import { userDesks, visibleNames, isReadOnlyRole, OWN_RECORDS_ROLE, CALL_AUDIT_ROLE } from "./visibility";
 import { BUSINESS_LINES, type BusinessLine } from "./businessLines";
 import { rolePages } from "./rolePages";
 
@@ -22,7 +22,8 @@ export async function guideScope(user: any): Promise<GuideScope> {
     const u = (await query("SELECT business_lines FROM users WHERE id=$1", [user.id]).catch(() => ({ rows: [] as any[] }))).rows[0];
     mine = Array.isArray(u?.business_lines) && u.business_lines.length ? u.business_lines : null;
   }
-  const desks = BUSINESS_LINES.filter(l => verticals.includes(l.verticalName) && (!mine || MANAGER.test(String(user?.role || "")) || mine.includes(l.id)))
+  const roleDesks = userDesks();
+  const desks = BUSINESS_LINES.filter(l => verticals.includes(l.verticalName) && (!roleDesks || roleDesks.includes(l.id)) && (roleDesks || !mine || MANAGER.test(String(user?.role || "")) || mine.includes(l.id)))
     .map(l => ({ id: l.id, label: l.label }));
   const role = String(user?.role || "");
   return { verticals, desks, readOnly: isReadOnlyRole(role), ownOnly: OWN_RECORDS_ROLE.test(role.trim()), audit: CALL_AUDIT_ROLE.test(role), role, name: String(user?.name || ""), pages: await rolePages(role) };
@@ -38,7 +39,7 @@ const STATIC: Static[] = [
 - To sign out, open your profile (your initials, top right) and choose **Sign out**. On a shared device, always sign out.
 - Forgot your password or locked out? Contact your administrator — NIYTRI Intelligence cannot reset access.` },
   { id: "navigate", section: S.start, title: "Find Your Way Around", keywords: "menu navigation sidebar bottom tabs phone more",
-    text: `- **On a computer:** the left menu has Main (Overall Dashboard, My Workspace, Client Registry, Service Requests, NIYTRI Intelligence, My Calendar, User Guide, About) and one group per business vertical you work in.
+    text: `- **On a computer:** the left menu has Main (Overall Dashboard, My Workspace, Client Registry, Service Requests, NIYTRI Intelligence, My Calendar, User Guide) and one group per business vertical you work in.
 - **On a phone:** the bottom bar has **Home**, **Pipeline**, the centre **+** (quick actions), **NI** and **More** (the full menu).
 - You only see the verticals, desks and pages your role allows.
 - The back button on your phone or browser goes to the previous page.` },
@@ -259,7 +260,7 @@ export async function guideFor(user: any): Promise<{ scope: GuideScope; topics: 
     .map(({ need: _n, ...t }) => {
       if (!scope.pages) return t;
       if (t.id === "navigate") {
-        const main = ["Overall Dashboard", "My Workspace", "Client Registry", "Service Requests", "NIYTRI Intelligence", "My Calendar", "User Guide", "About"]
+        const main = ["Overall Dashboard", "My Workspace", "Client Registry", "Service Requests", "NIYTRI Intelligence", "My Calendar", "User Guide"]
           .filter(x => !(x === "Overall Dashboard" && off("OverallDashboard")) && !(x === "Client Registry" && off("ClientRegistry")) && !(x === "Service Requests" && off("ServiceRequests")) && !(x === "NIYTRI Intelligence" && off("AIAssistant")));
         return { ...t, text: t.text.replace(/Main \([^)]*\)/, `Main (${main.join(", ")})`) };
       }

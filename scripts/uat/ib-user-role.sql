@@ -7,3 +7,15 @@ SELECT 'Kavya Iyer', 'niytri.uat.ib.user@yopmail.com', u.password_hash, 'app', '
   FROM users u WHERE u.email = 'niytri.uat.ib.srm@yopmail.com'
 ON CONFLICT (email) DO UPDATE SET role = 'IB User', vertical = 'Investment Banking', status = 'Active', updated_at = NOW();
 SELECT name, email, role, vertical, status FROM users WHERE email = 'niytri.uat.ib.user@yopmail.com';
+
+-- IB desk roles — one test user per desk (role sees only that desk); same password as the IB Senior RM test user. Safe to re-run.
+INSERT INTO users (name, email, password_hash, auth_type, role, vertical, status, mfa_enabled)
+SELECT v.name, v.email, u.password_hash, 'app', v.role, 'Investment Banking', 'Active', false
+  FROM users u, (VALUES
+    ('Rohan Mehta',  'niytri.uat.ib.eq@yopmail.com',   'IB Equity Fundraising User'),
+    ('Isha Kapoor',  'niytri.uat.ib.debt@yopmail.com', 'IB Debt Syndication User'),
+    ('Vikram Rao',   'niytri.uat.ib.re@yopmail.com',   'IB Real Estate Debt User'),
+    ('Meera Sinha',  'niytri.uat.ib.ecm@yopmail.com',  'IB ECM User')) AS v(name, email, role)
+ WHERE u.email = 'niytri.uat.ib.srm@yopmail.com'
+ON CONFLICT (email) DO UPDATE SET role = EXCLUDED.role, vertical = 'Investment Banking', status = 'Active', updated_at = NOW();
+SELECT name, email, role FROM users WHERE email LIKE 'niytri.uat.ib.%@yopmail.com' ORDER BY email;

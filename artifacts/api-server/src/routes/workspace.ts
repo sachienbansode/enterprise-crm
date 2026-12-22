@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
-import { visibleNames } from "../lib/visibility";
+import { visibleNames, deskSql } from "../lib/visibility";
 import { saveInteraction } from "./interactions";
 import { logTaskEvent } from "../lib/taskEvents";
 
@@ -64,7 +64,7 @@ workspaceRouter.get("/summary", async (req, res) => {
       `SELECT COUNT(*) FILTER (WHERE l.next_action_date IS NULL OR COALESCE(l.next_action,'') = '') AS no_next,
               COUNT(*) FILTER (WHERE COALESCE((SELECT MAX(i.occurred_at) FROM interactions i WHERE i.lead_id=l.id), l.updated_at, l.created_at) < NOW() - INTERVAL '${STALE_DAYS} days') AS stale,
               COUNT(*) AS open
-         FROM leads l WHERE (l.assigned_rm_id=$1 OR (l.assigned_rm_id IS NULL AND l.created_by=$1)) AND l.vertical = ANY($2) AND ${OPEN_LEAD}`, [who.id, names])).rows[0];
+         FROM leads l WHERE (l.assigned_rm_id=$1 OR (l.assigned_rm_id IS NULL AND l.created_by=$1)) AND l.vertical = ANY($2) AND ${deskSql("l")} AND ${OPEN_LEAD}`, [who.id, names])).rows[0];
     const m = (await query(
       `SELECT COUNT(*) AS n FROM meetings WHERE (organizer_id=$1 OR created_by=$1) AND start_at::date = CURRENT_DATE AND COALESCE(status,'') <> 'cancelled' AND COALESCE(outcome,'') <> 'cancelled'`, [who.id])).rows[0];
     const n = (x: any) => Number(x) || 0;
@@ -106,7 +106,7 @@ async function buildTodo(who: { id: string }, names: string[], q: Record<string,
       });
     }
     if (want("follow_up") && status !== "done") {
-      const p: any[] = [who.id, names]; const w = [`(l.assigned_rm_id=$1 OR (l.assigned_rm_id IS NULL AND l.created_by=$1))`, "l.vertical = ANY($2)", OPEN_LEAD,
+      const p: any[] = [who.id, names]; const w = [`(l.assigned_rm_id=$1 OR (l.assigned_rm_id IS NULL AND l.created_by=$1))`, `l.vertical = ANY($2) AND ${deskSql("l")}`, OPEN_LEAD,
         "(l.next_action_date IS NOT NULL OR COALESCE(l.next_action,'') <> '')"];
       if (from) { p.push(from); w.push(`l.next_action_date >= $${p.length}::date`); }
       if (to) { p.push(to); w.push(`l.next_action_date <= $${p.length}::date`); }
@@ -167,7 +167,7 @@ workspaceRouter.get("/opportunities", async (req, res) => {
   try {
     const who = await whoFor(req); const names = await visibleNames();
     const q = req.query as Record<string, string>;
-    const p: any[] = [who.id, names]; const w = [`(l.assigned_rm_id=$1 OR (l.assigned_rm_id IS NULL AND l.created_by=$1))`, "l.vertical = ANY($2)", OPEN_LEAD];
+    const p: any[] = [who.id, names]; const w = [`(l.assigned_rm_id=$1 OR (l.assigned_rm_id IS NULL AND l.created_by=$1))`, `l.vertical = ANY($2) AND ${deskSql("l")}`, OPEN_LEAD];
     if (q.vertical) { p.push(q.vertical); w.push(`l.vertical=$${p.length}`); }
     if (q.search) { p.push(`%${q.search}%`); w.push(`(l.name ILIKE $${p.length} OR l.lead_code ILIKE $${p.length} OR c.name ILIKE $${p.length} OR l.next_action ILIKE $${p.length})`); }
     const leads = (await query(

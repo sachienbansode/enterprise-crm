@@ -175,6 +175,10 @@ export async function writeDesk(line: BusinessLine, leadId: string, d: Record<st
       await query("INSERT INTO ib_deal_lenders (lead_id, lender_name, status, note, sort) VALUES ($1,$2,$3,$4,$5)",
         [leadId, String(l.name).trim().slice(0, 200), String(l.status || "To Approach").slice(0, 40), l.note ? String(l.note) : null, i]);
     }
+    // the lender's organisation in the group client master (same name, Pvt / Ltd ignored) — one identity, lender role on this deal
+    await query(`UPDATE ib_deal_lenders l SET lender_client_id = c.id FROM clients c WHERE l.lead_id=$1 AND l.lender_client_id IS NULL AND COALESCE(c.status,'') <> 'Merged'
+                   AND regexp_replace(regexp_replace(lower(c.name), '\\m(private|pvt|limited|ltd|llp|the|india|co|company|inc|corp|corporation)\\M', '', 'g'), '[^a-z0-9]', '', 'g')
+                     = regexp_replace(regexp_replace(lower(l.lender_name), '\\m(private|pvt|limited|ltd|llp|the|india|co|company|inc|corp|corporation)\\M', '', 'g'), '[^a-z0-9]', '', 'g')`, [leadId]).catch(() => {});
   }
   if (tranches && hasTranches(line)) {
     await query("DELETE FROM ib_disbursements WHERE lead_id=$1", [leadId]);

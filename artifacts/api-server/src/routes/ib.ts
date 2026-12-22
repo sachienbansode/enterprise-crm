@@ -2,8 +2,9 @@ import { NAME_NORM_SQL } from "./clientMerge";
 import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
-import { visibleIds } from "../lib/visibility";
+import { visibleIds, deskSql } from "../lib/visibility";
 import { existsSync, createReadStream } from "fs";
+import { linkCompanyPerson } from "../lib/parties";
 
 // Investment Banking / ECM: company & promoter master, Company 360 and the IB dashboard.
 const router = Router();
@@ -230,6 +231,7 @@ export async function insertPerson(clientId: string, b: any, user: any, source =
      clean(b.linkedin), clean(b.address), clean(b.city), clean(b.notes), !!b.is_key, source, user.id, user.name],
   );
   await logAudit({ entityType: "company_person", entityId: clientId, action: "CREATE", userId: user.id, userName: user.name, userRole: user.role, recordDisplay: b.name, after: r.rows[0] });
+  await linkCompanyPerson(r.rows[0].id, user.name).catch(() => {});   // one person across companies (and the same human's client record)
   return r.rows[0];
 }
 // Partial update: only the fields sent are changed
@@ -248,6 +250,7 @@ router.patch("/people/:pid", async (req, res) => {
     const r = await query(`UPDATE company_people SET ${sets.join(", ")}, updated_at=NOW() WHERE id=$${vals.length} RETURNING *`, vals);
     if (!r.rows[0]) return res.status(404).json({ error: "Not found" });
     await logAudit({ entityType: "company_person", entityId: r.rows[0].client_id, action: "UPDATE", userId: req.user!.id, userName: req.user!.name, userRole: req.user!.role, recordDisplay: r.rows[0].name, after: r.rows[0] });
+    if ("email" in b || "mobile" in b || "linkedin" in b) await linkCompanyPerson(r.rows[0].id, req.user!.name).catch(() => {});
     res.json(r.rows[0]);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -309,12 +312,12 @@ router.get("/dashboard", async (req, res) => {
       query(`SELECT l.id, l.lead_code, l.name, l.stage, l.priority, l.value_estimate, l.expected_fee, l.probability, l.opportunity_type,
                     l.next_action, l.next_action_date, l.lost_reason, l.created_at, l.closed_at, l.assigned_rm_id, c.name AS company, c.sector, u.name AS rm
                FROM leads l LEFT JOIN clients c ON c.id=l.client_id LEFT JOIN users u ON u.id=l.assigned_rm_id
-              WHERE l.vertical=$1 AND l.stage <> 'deleted'${rmFilter}`, p),
+              WHERE l.vertical=$1 AND ${deskSql("l")} AND l.stage <> 'deleted'${rmFilter}`, p),
       query("SELECT stage_id, label, sort_order, is_won, is_lost FROM pipeline_stages WHERE entity='lead' AND vertical='ib' AND is_active ORDER BY sort_order"),
       query(`SELECT i.id, i.type, i.title, i.occurred_at, c.name AS company, i.client_id FROM interactions i LEFT JOIN clients c ON c.id=i.client_id
               WHERE i.vertical=$1 AND i.occurred_at::date = CURRENT_DATE ${mine ? "AND i.created_by=$2" : ""} ORDER BY i.occurred_at`, p),
       query(`SELECT l.id, l.name, l.next_action, l.next_action_date, c.name AS company FROM leads l LEFT JOIN clients c ON c.id=l.client_id
-              WHERE l.vertical=$1 AND l.stage NOT IN ('closed','lost','deleted') AND l.next_action_date <= CURRENT_DATE + 2 ${rmFilter}
+              WHERE l.vertical=$1 AND ${deskSql("l")} AND l.stage NOT IN ('closed','lost','deleted') AND l.next_action_date <= CURRENT_DATE + 2 ${rmFilter}
               ORDER BY l.next_action_date LIMIT 20`, p),
       query(`SELECT t.id, t.title, t.due_date, t.owner_name, t.priority, c.name AS company, t.client_id, t.lead_id FROM tasks t LEFT JOIN clients c ON c.id=t.client_id
               WHERE t.status='Open' AND (t.vertical=$1 OR t.vertical IS NULL) AND t.due_date <= CURRENT_DATE ${mine ? "AND t.owner_id=$2" : ""}

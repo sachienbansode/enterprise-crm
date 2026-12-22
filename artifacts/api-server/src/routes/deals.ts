@@ -2,7 +2,7 @@ import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
 import { checkStageMove, noteStageChange, stageLabelOf } from "../lib/stageFlow";
-import { visibleNames, visibleIds, ownRecordsUserId } from "../lib/visibility";
+import { visibleNames, visibleIds, ownRecordsUserId, deskSql, userDesks } from "../lib/visibility";
 
 
 // "₹4,800 Cr" / "₹85 L" / "12 M" / "50000000" → rupees, so value sorts numerically (text sort put ₹500 Cr above ₹1,200 Cr)
@@ -42,6 +42,7 @@ router.get("/", async (req, res) => {
     let where = "WHERE 1=1";
     const params: any[] = [];
     params.push(await visibleNames("deals")); where += ` AND d.vertical = ANY($${params.length})`; // hidden verticals/modules
+    if (userDesks()) where += ` AND (d.lead_id IS NULL OR EXISTS (SELECT 1 FROM leads x WHERE x.id = d.lead_id AND ${deskSql("x")}))`;   // IB desk roles: mandates from their desks
     const own = ownRecordsUserId(); // Junior RM: own records only
     if (own) { params.push(own); where += ` AND (d.rm_id = $${params.length} OR d.created_by = $${params.length})`; }
 

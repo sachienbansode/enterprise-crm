@@ -1,3 +1,4 @@
+import PartyRelationships, { PersonLinks, useParty } from "../PartyRelationships";
 import { fmtINR } from "../../lib/money";
 import { MList, MCard } from "../MobileCard";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -299,6 +300,7 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
 type Tab = "overview" | "people" | "opportunities" | "meetings" | "timeline" | "tasks" | "documents";
 
 function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: { id: string; t: any; isDark: boolean; loggedUser?: any; onClose: () => void; onEdit: (c: any) => void; onChanged: () => void }) {
+  const party = useParty(id);   // group view: relationships per business, people's other roles
   const [data, setData] = useState<any>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [oppOpen, setOppOpen] = useState(false);
@@ -352,6 +354,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
   };
 
   const card = `${t.bgCard2} rounded-xl p-3`;
+  const partyPeople: Record<string, any> = Object.fromEntries((party?.people || []).map((x: any) => [x.id, x]));
   const tabs: { id: Tab; label: string; n?: number }[] = [
     { id: "overview", label: "Overview" }, { id: "people", label: "People", n: data?.people?.length },
     { id: "opportunities", label: "Opportunities", n: data?.opportunities?.length }, { id: "meetings", label: "Meetings", n: meetings.length }, { id: "timeline", label: "Timeline", n: data?.timeline?.length },
@@ -403,6 +406,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {tab === "overview" && (<>
+            <PartyRelationships clientId={c.id} dark={isDark} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
                 ["Open IB opportunities", otherOpen ? `${openOpps.length}  (+${otherOpen} other vertical${otherOpen === 1 ? "" : "s"})` : openOpps.length], ["IB pipeline value", money(openOpps.reduce((s: number, o: any) => s + rupees(o.value_estimate), 0))],
@@ -464,7 +468,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
           {tab === "people" && (
             <div className="space-y-2">
               {data.people.map((p: any) => (
-                <div key={p.id} className={`${card} flex items-start gap-3`}>
+                <div key={p.id} className={`${card} flex flex-wrap items-start gap-3`}>
                   <button onClick={() => window.dispatchEvent(new CustomEvent("person:open", { detail: { id: p.id } }))} className="flex items-start gap-3 flex-1 min-w-0 text-left" aria-label={`Open ${p.name}`}>
                   <div className="w-8 h-8 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300 flex items-center justify-center text-xs font-bold flex-shrink-0">{p.name.split(" ").map((x: string) => x[0]).join("").slice(0, 2).toUpperCase()}</div>
                   <div className="flex-1 min-w-0 text-xs">
@@ -476,6 +480,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
                   </button>
                   {editMode && <button onClick={() => setPerson(p)} aria-label="Edit Person" className={`p-1 ${t.textMuted}`}><Edit2 className="w-3.5 h-3.5" /></button>}
                   {editMode && <button onClick={() => delPerson(p)} aria-label="Remove Person" className="p-1 text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>}
+                  {partyPeople[p.id] && (partyPeople[p.id].also_client || partyPeople[p.id].other_companies?.length) ? <div className="basis-full pl-11 -mt-1"><PersonLinks p={partyPeople[p.id]} dark={isDark} inline /></div> : null}
                 </div>
               ))}
               {!data.people.length && <div className={`text-xs ${t.textMuted}`}>No promoters or management added yet.</div>}

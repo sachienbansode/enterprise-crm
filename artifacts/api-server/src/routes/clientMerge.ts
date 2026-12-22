@@ -22,7 +22,7 @@ export const clientMergeRouter = Router();
 const UUID = /^[0-9a-f-]{36}$/i;
 
 // Tables whose client_id points to a client (m365_config.client_id is an Azure app id, not a client)
-const LINKED = ["leads", "deals", "service_requests", "documents", "company_people", "client_contacts", "interactions", "tasks", "meetings", "client_access_requests"];
+const LINKED = ["leads", "deals", "service_requests", "documents", "company_people", "client_contacts", "interactions", "tasks", "meetings", "client_access_requests", "people", "investors"];
 // Fields copied onto the kept record when it is blank there
 const FILL = ["pan", "cin", "mobile", "landline", "email", "address", "website", "sector", "industry", "group_name", "listed_status", "exchange_symbol", "hq_city",
   "date_of_birth", "date_of_incorporation", "demat_account", "dp_id", "ckyc_id", "rm_id", "owner_id", "relationship_owner_id",
