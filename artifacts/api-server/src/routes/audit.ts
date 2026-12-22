@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { query } from "../lib/db";
+import { requireExport, sendCsv } from "../lib/csvExport";
 
 const router = Router();
 
@@ -86,7 +87,7 @@ router.get("/", async (req, res) => {
 });
 
 // GET /api/audit-logs/export — full CSV (no pagination, max 10000 rows)
-router.get("/export", async (req, res) => {
+router.get("/export", requireExport, async (req, res) => {
   try {
     const qs = req.query as Record<string, string>;
     const { where, params } = buildWhereClause(qs);
@@ -107,45 +108,13 @@ router.get("/export", async (req, res) => {
       "Changed Fields", "Before (JSON)", "After (JSON)", "IP Address",
     ];
 
-    const escapeCell = (v: any): string => {
-      if (v === null || v === undefined) return "";
-      const s = typeof v === "object" ? JSON.stringify(v) : String(v);
-      if (s.includes('"') || s.includes(",") || s.includes("\n")) {
-        return `"${s.replace(/"/g, '""')}"`;
-      }
-      return s;
-    };
-
-    const csvLines = [
-      headers.join(","),
-      ...rows.map((r) =>
-        [
-          escapeCell(r.created_at ? new Date(r.created_at).toISOString() : ""),
-          escapeCell(r.entity_type),
-          escapeCell(r.entity_code),
-          escapeCell(r.record_display),
-          escapeCell(r.action),
-          escapeCell(r.details),
-          escapeCell(r.user_name),
-          escapeCell(r.user_role),
-          escapeCell(r.user_id),
-          escapeCell(r.entity_id),
-          escapeCell(
-            r.changed_fields
-              ? (Array.isArray(r.changed_fields) ? r.changed_fields : JSON.parse(r.changed_fields)).join("; ")
-              : "",
-          ),
-          escapeCell(r.old_value ? (typeof r.old_value === "object" ? JSON.stringify(r.old_value) : r.old_value) : ""),
-          escapeCell(r.new_value ? (typeof r.new_value === "object" ? JSON.stringify(r.new_value) : r.new_value) : ""),
-          escapeCell(r.ip_address),
-        ].join(","),
-      ),
-    ];
-
+    const data = rows.map((r) => [
+      r.created_at, r.entity_type, r.entity_code, r.record_display, r.action, r.details, r.user_name, r.user_role, r.user_id, r.entity_id,
+      r.changed_fields ? (Array.isArray(r.changed_fields) ? r.changed_fields : JSON.parse(r.changed_fields)).join("; ") : "",
+      r.old_value ?? "", r.new_value ?? "", r.ip_address,
+    ]);
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-    res.setHeader("Content-Type", "text/csv");
-    res.setHeader("Content-Disposition", `attachment; filename="audit-log-${timestamp}.csv"`);
-    res.send(csvLines.join("\r\n"));
+    await sendCsv(req, res, { screen: "audit-log", filename: `audit-log-${timestamp}.csv`, head: headers, rows: data });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

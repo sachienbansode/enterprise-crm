@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Search, X, User, TrendingUp, Briefcase, MessageSquare, Loader2 } from "lucide-react";
+import { Search, X, User, TrendingUp, Briefcase, MessageSquare, Loader2, UserCircle2, Landmark, CheckSquare } from "lucide-react";
 import { pageOff } from "../lib/rolePages";
 import { openRecord, type RecordKind } from "../lib/openRecord";
 import { fmtINRStr } from "../lib/money";
 
-// Top-bar search: clients / companies, opportunities, deals and service requests (only what the user may see).
+// Top-bar search: clients / companies, people at companies, investors, tasks, opportunities, deals and service requests (only what the user may see).
+// Clients and people are also found by e-mail, mobile or PAN.
 // Type 2+ letters; ↑ ↓ to move, Enter to open, Esc to close. Ctrl+K / ⌘K focuses it.
-type Hit = { kind: RecordKind; id: string; title: string; sub: string; rec: any };
+type Kind = RecordKind | "person" | "investor" | "task";
+type Hit = { kind: Kind; id: string; title: string; sub: string; rec: any };
 
 export default function GlobalSearch({ isDark, className = "", wide = false }: { isDark: boolean; className?: string; wide?: boolean }) {
   const [q, setQ] = useState("");
@@ -45,6 +47,10 @@ export default function GlobalSearch({ isDark, className = "", wide = false }: {
       fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctl.signal }).then(r => r.json()).then(d => {
         const h: Hit[] = [
           ...(d.clients || []).map((c: any) => ({ kind: "client" as const, id: c.id, title: c.name, sub: [c.client_code, c.category].filter(Boolean).join(" · "), rec: c })),
+          ...(d.people || []).map((p: any) => ({ kind: "person" as const, id: p.id, title: p.name, rec: p,
+            sub: [[p.designation || p.role_type, p.company_name].filter(Boolean).join(" · "), p.also_client ? "also a client" : "", p.other_companies ? `+${p.other_companies} other compan${p.other_companies > 1 ? "ies" : "y"}` : ""].filter(Boolean).join(" · ") })),
+          ...(d.investors || []).map((x: any) => ({ kind: "investor" as const, id: x.id, title: x.name, sub: [x.investor_type, x.city, x.contact_name].filter(Boolean).join(" · "), rec: x })),
+          ...(d.tasks || []).map((x: any) => ({ kind: "task" as const, id: x.id, title: x.title, sub: [x.status, x.due_date ? `due ${String(x.due_date).slice(0, 10)}` : "", x.client_name, x.owner_name].filter(Boolean).join(" · "), rec: x })),
           ...(d.leads || []).map((l: any) => ({ kind: "lead" as const, id: l.id, title: l.name, sub: [l.lead_code, l.vertical, l.value_estimate ? fmtINRStr(l.value_estimate) : ""].filter(Boolean).join(" · "), rec: l })),
           ...(d.deals || []).map((x: any) => ({ kind: "deal" as const, id: x.id, title: x.name, sub: [x.deal_code, x.vertical, x.stage].filter(Boolean).join(" · "), rec: x })),
           ...(d.srs || []).map((s: any) => ({ kind: "sr" as const, id: s.id, title: s.subject, sub: [s.sr_code, s.client_name, s.status].filter(Boolean).join(" · "), rec: s })),
@@ -55,9 +61,20 @@ export default function GlobalSearch({ isDark, className = "", wide = false }: {
     return () => { clearTimeout(tm); ctl.abort(); };
   }, [q]);
 
-  const go = (h: Hit) => { openRecord(h.kind, h.rec); setOpen(false); setQ(""); setHits(null); inp.current?.blur(); };
-  const label: Record<RecordKind, [string, any]> = { client: ["Clients & Companies", User], lead: ["Opportunities / Leads", TrendingUp], deal: ["Deals & Mandates", Briefcase], sr: ["Service Requests", MessageSquare] };
-  const groups = (["client", "lead", "deal", "sr"] as RecordKind[]).map(k => ({ k, items: (hits || []).filter(h => h.kind === k) })).filter(g => g.items.length);
+  const go = (h: Hit) => {
+    const r = h.rec, ev = (n: string, detail: any) => window.dispatchEvent(new CustomEvent(n, { detail }));
+    if (h.kind === "person") ev("person:open", { id: r.id });                                   // Person view: company, roles elsewhere, history, tasks
+    else if (h.kind === "investor") { if (r.client_id) ev("company:open", { id: r.client_id }); else window.location.hash = "#/ib/investors"; } // group master shows the investor role
+    else if (h.kind === "task") {                                                                // a task opens the record it belongs to (its 360 lists the task)
+      if (r.lead_id) openRecord("lead", { id: r.lead_id, vertical: r.lead_vertical });
+      else if (r.deal_id) openRecord("deal", { id: r.deal_id, vertical: r.deal_vertical, deal_code: r.deal_code });
+      else if (r.client_id) openRecord("client", { id: r.client_id, verticals: [] });
+      else window.location.hash = "#/main/workspace";
+    } else openRecord(h.kind, r);
+    setOpen(false); setQ(""); setHits(null); inp.current?.blur();
+  };
+  const label: Record<Kind, [string, any]> = { person: ["People (promoters, directors, contacts)", UserCircle2], investor: ["Investors", Landmark], task: ["Tasks", CheckSquare], client: ["Clients & Companies", User], lead: ["Opportunities / Leads", TrendingUp], deal: ["Deals & Mandates", Briefcase], sr: ["Service Requests", MessageSquare] };
+  const groups = (["client", "person", "investor", "lead", "deal", "task", "sr"] as Kind[]).map(k => ({ k, items: (hits || []).filter(h => h.kind === k) })).filter(g => g.items.length);
   const flat = groups.flatMap(g => g.items);
   const panel = isDark ? "bg-gray-900 border-gray-700" : "bg-white border-slate-200";
 
@@ -72,7 +89,7 @@ export default function GlobalSearch({ isDark, className = "", wide = false }: {
             if (e.key === "ArrowUp") { e.preventDefault(); setAct(a => Math.max(a - 1, 0)); }
             if (e.key === "Enter" && flat[act]) go(flat[act]);
           }}
-          className={`bg-transparent text-xs outline-none ${wide ? "flex-1 min-w-0" : "w-28 lg:w-44"}`} placeholder={wide ? (pageOff("ServiceRequests") ? "Search companies, opportunities, deals…" : "Search clients, opportunities, deals, SRs…") : "Search…  (Ctrl+K)"} />
+          className={`bg-transparent text-xs outline-none ${wide ? "flex-1 min-w-0" : "w-28 lg:w-44"}`} placeholder={wide ? (pageOff("ServiceRequests") ? "Search companies, people, opportunities, tasks…" : "Search clients, people, opportunities, tasks…") : "Search…  (Ctrl+K)"} />
         {q && <button onClick={() => { setQ(""); setHits(null); }} aria-label="Clear search" className="opacity-60 hover:opacity-100"><X className="w-3 h-3" /></button>}
       </div>
       {open && hits && (

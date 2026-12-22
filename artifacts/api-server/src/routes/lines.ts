@@ -6,6 +6,7 @@ import { BUSINESS_LINES, LENDER_STATUSES, lineById, type BusinessLine, type Line
 import { insertCompany, insertPerson } from "./ib";
 import { nextDealCode } from "./deals";
 import { DESK_TABLE, deskSelect, deskValues, writeDesk, toCrore } from "../lib/deskStore";
+import { requireExport, sendCsv, piiKind } from "../lib/csvExport";
 
 // Business-line desks (IB first): one pipeline per desk. Common fields in leads; desk fields in the desk's own table
 // (ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities) + ib_deal_lenders / ib_disbursements; every change in lead_events.
@@ -268,21 +269,19 @@ router.get("/:line/dashboard", async (req, res) => {
 });
 
 // ── CSV export of a view ──
-router.get("/:line/export.csv", async (req, res) => {
+router.get("/:line/export.csv", requireExport, async (req, res) => {
   try {
     const line = await withOptions(await lineFor(req, req.params.line));
     const view = line.views.find(v => v.id === req.query.view) || line.views[0];
     const tile = req.query.tile ? (line.tiles || []).find(x => x.id === req.query.tile) : undefined;
     const rows = (await deskRows(req, line)).filter(r => inView(line, r, tile ? tile.filter : view.filter));
     const cols = line.fields.filter(f => !["lenders", "tranches"].includes(f.kind));
-    const esc = (v: any) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const head = ["Code", "Stage", ...cols.map(f => f.label), "Lenders", "Disbursed (₹ Cr)", "First disbursement", "On hold / lost reason", "Created by", "Last updated"];
-    const lines = rows.map(r => [r.code, r.stage_label, ...cols.map(f => f.kind === "company" ? r.company : f.kind === "user" ? r.owner_name : show(f, r.fields[f.k])),
+    const data = rows.map(r => [r.code, r.stage_label, ...cols.map(f => f.kind === "company" ? r.company : f.kind === "user" ? r.owner_name : show(f, r.fields[f.k])),
       (r.fields.lenders || []).map((x: any) => `${x.name} (${x.status})`).join("; "), r.fields.disbursed_cr ?? "", r.fields.first_disbursement ?? "",
-      r.hold_reason || r.lost_reason || "", r.created_by_name || "", String(r.updated_at || "").slice(0, 10)].map(esc).join(","));
-    res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${line.id}-${view.id}.csv"`);
-    res.send("﻿" + [head.map(esc).join(","), ...lines].join("\n"));
+      r.hold_reason || r.lost_reason || "", r.created_by_name || "", String(r.updated_at || "").slice(0, 10)]);
+    const kinds = ["Code", "Stage", ...cols.map(f => f.k), "", "", "", "", "", ""].map(k => piiKind(k));
+    await sendCsv(req, res, { screen: `desk:${line.id}`, filename: `${line.id}-${tile ? tile.id : view.id}-${new Date().toISOString().slice(0, 10)}.csv`, head, rows: data, kinds });
   } catch (e) { fail(res, e); }
 });
 

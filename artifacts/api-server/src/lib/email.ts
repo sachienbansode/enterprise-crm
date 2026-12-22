@@ -7,6 +7,8 @@ interface EmailOptions {
   subject: string;
   body: string;
   isHtml?: boolean;
+  cc?: string[];
+  replyTo?: { email: string; name?: string };
 }
 
 interface SmtpConfig {
@@ -101,6 +103,8 @@ async function sendViaSMTP(cfg: SmtpConfig, options: EmailOptions): Promise<{ su
     await transporter.sendMail({
       from: `"${cfg.fromName}" <${cfg.senderEmail}>`,
       to,
+      ...(options.cc?.length ? { cc: options.cc.join(",") } : {}),
+      ...(options.replyTo ? { replyTo: options.replyTo.name ? `"${options.replyTo.name.replace(/"/g, "")}" <${options.replyTo.email}>` : options.replyTo.email } : {}),
       subject: options.subject,
       ...(options.isHtml ? { html: options.body } : { text: options.body }),
     });
@@ -150,6 +154,8 @@ async function sendViaGraph(cfg: GraphConfig, options: EmailOptions): Promise<{ 
           subject: options.subject,
           body: { contentType: options.isHtml ? "HTML" : "Text", content: options.body },
           toRecipients: recipients,
+          ...(options.cc?.length ? { ccRecipients: options.cc.map(address => ({ emailAddress: { address } })) } : {}),
+          ...(options.replyTo ? { replyTo: [{ emailAddress: { address: options.replyTo.email, name: options.replyTo.name } }] } : {}),
         },
       }),
     },
@@ -230,4 +236,10 @@ export async function sendNotificationEmail(email: string, title: string, messag
     `,
   });
   return result.success;
+}
+
+/** Is a mailbox set up to send from (Graph or SMTP)? */
+export async function emailConfigured(): Promise<{ configured: boolean; mode: string | null; sender: string | null }> {
+  const c = await getEmailConfig().catch(() => null);
+  return { configured: !!c, mode: c?.mode || null, sender: c ? (c as any).senderEmail || null : null };
 }

@@ -1,3 +1,4 @@
+import ExportCsvButton from "./ExportCsvButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, PhoneCall, Upload, Shuffle, Download, Search, X, RefreshCw, Play, Pause, RotateCcw, RotateCw, Sparkles, FileText, CheckCircle2, AlertTriangle, Trash2, ExternalLink, Info } from "lucide-react";
 import { appConfirm, appToast } from "../lib/dialog";
@@ -49,13 +50,6 @@ export default function CallAuditsPage({ t }: { t: any; isDark?: boolean }) {
   useEffect(() => { loadMeta(); }, []);
   useEffect(() => { const h = setTimeout(load, 250); return () => clearTimeout(h); }, [load]);
   const refresh = () => { load(); loadMeta(); };
-  const exportCsv = async () => {
-    try {
-      const r = await fetch("/api/call-audits/export.csv"); if (!r.ok) throw new Error("Export failed");
-      const u = URL.createObjectURL(await r.blob()); const el = document.createElement("a");
-      el.href = u; el.download = `call-audits-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
-    } catch (e: any) { appToast(e.message, "error"); }
-  };
 
   const tiles: [string, any, string][] = [
     ["In sample", kpis.sampled ?? "—", ""], ["To audit", kpis.pending ?? "—", "text-amber-600 dark:text-amber-400"],
@@ -73,7 +67,7 @@ export default function CallAuditsPage({ t }: { t: any; isDark?: boolean }) {
           <button onClick={() => setShowHow(v => !v)} title="How it works" className={`p-1 rounded ${t.textMuted} hover:bg-gray-500/10`}><Info className="w-3.5 h-3.5" /></button>
         </div>
         <button onClick={refresh} className={`text-xs px-2.5 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`} title="Refresh"><RefreshCw className="w-3.5 h-3.5" /></button>
-        <button onClick={exportCsv} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted} flex items-center gap-1.5`}><Download className="w-3.5 h-3.5" /> Export</button>
+        <ExportCsvButton url="/api/call-audits/export.csv" />
         <button onClick={() => setShowSample(true)} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted} flex items-center gap-1.5`}><Shuffle className="w-3.5 h-3.5" /> Pick sample</button>
         <button onClick={() => setShowUpload(true)} className="text-xs px-3 py-1.5 rounded-lg bg-blue-600 text-white flex items-center gap-1.5"><Upload className="w-3.5 h-3.5" /> Add recordings</button>
       </div>

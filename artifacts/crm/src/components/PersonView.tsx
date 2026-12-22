@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { appConfirm } from "../lib/dialog";
+import { composeEmail } from "./EmailComposer";
+import PartyRelationships, { useParty, PersonLinks } from "./PartyRelationships";
 import {
   ArrowLeft, Phone, Mail, Calendar, CheckSquare, Edit2, Eye, EyeOff, ChevronRight, MessageCircle, Linkedin, MapPin,
   Building2, UserCircle2, Star, CreditCard, Video, Mic, FileText, Download, Trash2, X, RefreshCw, CheckCircle2, Copy,
@@ -60,7 +62,7 @@ export default function PersonView({ id, onClose }: { id: string; onClose: () =>
   const touch = useMemo(() => !p ? [] : [
     { k: "mobile", label: "Mobile", value: p.mobile, icon: Phone, href: p.mobile ? `tel:${p.mobile.replace(/\s/g, "")}` : undefined },
     { k: "landline", label: "Landline", value: p.landline, icon: Phone, href: p.landline ? `tel:${p.landline.replace(/[^\d+]/g, "")}` : undefined },
-    { k: "email", label: "Email", value: p.email, icon: Mail, href: p.email ? `mailto:${p.email}` : undefined },
+    { k: "email", label: "Email", value: p.email, icon: Mail, onClick: p.email ? () => composeEmail({ to: p.email, to_name: p.name, client_id: p.client_id, client_name: p.company_name }) : undefined },
     { k: "linkedin", label: "LinkedIn", value: p.linkedin, icon: Linkedin, href: p.linkedin ? (/^https?:/.test(p.linkedin) ? p.linkedin : `https://${p.linkedin}`) : undefined },
     { k: "address", label: "Address", value: p.address || p.company_address, icon: MapPin, href: (p.address || p.company_address) ? `https://maps.google.com/?q=${encodeURIComponent(p.address || p.company_address)}` : undefined },
   ], [p]);
@@ -130,7 +132,7 @@ export default function PersonView({ id, onClose }: { id: string; onClose: () =>
               <div className="mt-5 grid grid-cols-7 gap-1 max-w-sm mx-auto">
                 <Act label="WhatsApp" icon={MessageCircle} href={p.mobile ? `https://wa.me/${waNumber(p.mobile)}` : undefined} disabled={!p.mobile} cls="bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400" />
                 <Act label="Call" icon={Phone} href={p.mobile || p.landline ? `tel:${(p.mobile || p.landline).replace(/[^\d+]/g, "")}` : undefined} disabled={!p.mobile && !p.landline} cls="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400" />
-                <Act label="Email" icon={Mail} href={p.email ? `mailto:${p.email}` : undefined} disabled={!p.email} cls="bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300" />
+                <Act label="Email" icon={Mail} onClick={p.email ? () => composeEmail({ to: p.email, to_name: p.name, client_id: p.client_id, client_name: p.company_name }) : () => setSheet("edit")} cls="bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300" />
                 <Act label="Meeting" icon={Calendar} onClick={() => setSheet("meeting")} cls="bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300" />
                 <Act label="Task" icon={CheckSquare} onClick={() => setSheet("task")} cls="bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300" />
                 <Act label="Log" icon={FileText} onClick={() => ev("quicklog:open", { client_id: p.client_id, client_name: p.company_name })} cls="bg-slate-100 text-slate-700 dark:bg-gray-800 dark:text-gray-300" />
@@ -147,6 +149,7 @@ export default function PersonView({ id, onClose }: { id: string; onClose: () =>
                 </div>
               )}
               <Card title="About">{about.map(r => <Row key={r.k} r={r} />)}</Card>
+              <PersonGroup p={p} />
               <Card title="Get in Touch">
                 {touch.map(r => <Row key={r.k} r={r} />)}
                 {!touch.some(r => r.value) && !showBlank && <div className="py-3 text-sm text-gray-400">No contact details yet — tap Edit to add them.</div>}
@@ -286,6 +289,20 @@ function EditSheet({ p, onDone }: { p: any; onDone: (msg: string, deleted?: bool
       <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" checked={f.is_key} onChange={e => set("is_key", e.target.checked)} className="w-4 h-4" /> Key decision-maker</label>
       {err && <div className="text-sm text-red-500">{err}</div>}
       <button onClick={save} disabled={busy} className="w-full py-3 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2">{busy ? "Saving…" : <><CheckCircle2 className="w-4 h-4" /> Save</>}</button>
+    </div>
+  );
+}
+
+// Across the Group for one person: client elsewhere, roles at other companies, and the company's relationships (opportunities, mandates, investor / lender roles).
+function PersonGroup({ p }: { p: any }) {
+  const party = useParty(p.client_id);
+  const me = party?.people?.find((x: any) => x.id === p.id);
+  const dark = document.documentElement.classList.contains("dark");
+  if (!party || (party as any).hidden) return null;
+  return (
+    <div className="space-y-2">
+      {me && (me.also_client || me.other_companies?.length) ? <div className="rounded-2xl bg-white dark:bg-gray-900 px-4 py-3"><PersonLinks p={me} dark={dark} /></div> : null}
+      <PartyRelationships clientId={p.client_id} dark={dark} compact />
     </div>
   );
 }

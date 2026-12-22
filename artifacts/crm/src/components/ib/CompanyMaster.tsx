@@ -1,3 +1,4 @@
+import ExportCsvButton from "../ExportCsvButton";
 import PartyRelationships, { PersonLinks, useParty } from "../PartyRelationships";
 import { fmtINR } from "../../lib/money";
 import { MList, MCard } from "../MobileCard";
@@ -87,6 +88,7 @@ export default function CompanyMaster({ t, isDark, loggedUser }: { t: any; isDar
           </select>
           <div className="ml-auto flex gap-2 flex-shrink-0">
             <button onClick={load} aria-label="Refresh" className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button>
+            <ExportCsvButton screen="ib-companies" params={{ search, sector }} label="CSV" />
             <button onClick={() => window.dispatchEvent(new CustomEvent("cardscan:open", { detail: {} }))} className="text-xs px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5"><ScanLine className="w-3.5 h-3.5" /><span className="hidden sm:inline">Scan card</span></button>
             <button onClick={() => setForm({})} className="text-xs px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> New<span className="hidden sm:inline"> Company</span></button>
           </div>

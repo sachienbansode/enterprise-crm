@@ -1,3 +1,4 @@
+import { composeEmail } from "../EmailComposer";
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, ArrowRightLeft, MessageSquarePlus, ListTodo, Briefcase, Phone, Mail, ChevronRight, RefreshCw, History, PauseCircle, XCircle, CheckCircle2, Circle, Globe, CalendarClock, UserCheck, PlusCircle, MessageSquare, FileText, Activity, Info } from "lucide-react";
 import { appToast } from "../../lib/dialog";
@@ -176,7 +177,7 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
         {(f.contact_mobile || f.contact_email || f.website) && (
           <div className="flex gap-2 overflow-x-auto no-scrollbar">
             {f.contact_mobile && <a href={`tel:${f.contact_mobile}`} className="flex-shrink-0 h-10 px-3.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-1.5"><Phone className="w-4 h-4" />{f.contact_name || "Call"}</a>}
-            {f.contact_email && <a href={`mailto:${f.contact_email}`} className="flex-shrink-0 h-10 px-3.5 rounded-full bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 text-sm flex items-center gap-1.5"><Mail className="w-4 h-4" />E-Mail</a>}
+            {f.contact_email && <button onClick={() => composeEmail({ to: f.contact_email, to_name: f.contact_name, client_id: rec.client_id, client_name: rec.company, lead_id: rec.id, subject: rec.name || rec.company })} className="flex-shrink-0 h-10 px-3.5 rounded-full bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 text-sm flex items-center gap-1.5"><Mail className="w-4 h-4" />E-Mail</button>}
             {f.website && <a href={/^https?:/.test(f.website) ? f.website : `https://${f.website}`} target="_blank" rel="noreferrer" className="flex-shrink-0 h-10 px-3.5 rounded-full bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-200 text-sm flex items-center gap-1.5"><Globe className="w-4 h-4" />Website</a>}
           </div>
         )}

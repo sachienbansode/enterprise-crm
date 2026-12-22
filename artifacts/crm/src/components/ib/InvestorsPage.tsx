@@ -1,3 +1,5 @@
+import ExportCsvButton from "../ExportCsvButton";
+import { composeEmail } from "../EmailComposer";
 import PartyRelationships from "../PartyRelationships";
 import { useCallback, useEffect, useState } from "react";
 import { Search, Plus, Landmark, X, RefreshCw, Mail, Phone } from "lucide-react";
@@ -47,6 +49,7 @@ export default function InvestorsPage({ t }: { t: any; isDark?: boolean }) {
         <select value={dealType} onChange={e => setDealType(e.target.value)} className={`text-xs px-2 py-1.5 rounded-lg border ${t.border} ${t.inputBg}`} aria-label="Deal type"><option value="">All Deal Types</option>{opts.deal_types.map(x => <option key={x}>{x}</option>)}</select>
         <div className="ml-auto flex gap-2">
           <button onClick={load} aria-label="Refresh" className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button>
+          <ExportCsvButton screen="ib-investors" params={{ search, type, deal_type: dealType }} label="CSV" />
           <button onClick={() => setEdit({ name: "", investor_type: "Mutual Fund", relationship: "Warm", sectors: [], deal_types: [], country: "India" })} className="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 text-white flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> New Investor</button>
         </div>
       </div>
@@ -113,7 +116,7 @@ function InvestorView({ inv, onClose, onEdit }: { inv: any; onClose: () => void;
           </div>
           {(inv.contact_email || inv.contact_phone) && (
             <div className="flex gap-2">
-              {inv.contact_email && <a href={`mailto:${inv.contact_email}`} className="flex-1 text-xs py-2 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center gap-1.5 text-gray-700 dark:text-gray-200"><Mail className="w-3.5 h-3.5" /> E-mail</a>}
+              {inv.contact_email && <button onClick={() => composeEmail({ to: inv.contact_email, to_name: inv.contact_name, client_id: inv.client_id, client_name: inv.name })} className="flex-1 text-xs py-2 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center gap-1.5 text-gray-700 dark:text-gray-200"><Mail className="w-3.5 h-3.5" /> E-mail</button>}
               {inv.contact_phone && <a href={`tel:${inv.contact_phone}`} className="flex-1 text-xs py-2 rounded-lg border border-gray-200 dark:border-gray-700 flex items-center justify-center gap-1.5 text-gray-700 dark:text-gray-200"><Phone className="w-3.5 h-3.5" /> Call</a>}
             </div>
           )}

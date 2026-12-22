@@ -10,17 +10,20 @@ export const searchRouter = Router();
 searchRouter.get("/", async (req, res) => {
   try {
     const q = String(req.query.q || "").trim();
-    if (q.length < 2) return res.json({ q, clients: [], leads: [], deals: [], srs: [] });
+    if (q.length < 2) return res.json({ q, clients: [], people: [], investors: [], tasks: [], leads: [], deals: [], srs: [] });
     const like = `%${q}%`;
+    const digits = q.replace(/\D/g, ""), phone = digits.length >= 6 ? `%${digits.slice(-10)}%` : "~no-phone~";
     const names = await visibleNames(), ids = await visibleIds();
-    const [clients, leads, deals, srs] = await Promise.all([
+    const ibOn = ids.includes("ib");
+    const [clients, leads, deals, srs, people, investors, tasks] = await Promise.all([
       query(`SELECT c.id, c.name, c.client_code, c.type, c.category, c.cin,
                     (SELECT array_agg(cv.vertical) FROM client_verticals cv WHERE cv.client_id = c.id) AS verticals
                FROM clients c
-              WHERE (c.name ILIKE $1 OR c.client_code ILIKE $1 OR c.cin ILIKE $1 OR c.group_name ILIKE $1) AND COALESCE(c.status,'') <> 'Merged'
+              WHERE (c.name ILIKE $1 OR c.client_code ILIKE $1 OR c.cin ILIKE $1 OR c.group_name ILIKE $1 OR c.email ILIKE $1 OR upper(c.pan) = upper($4)
+                     OR regexp_replace(COALESCE(c.mobile,''),'\\D','','g') LIKE $5) AND COALESCE(c.status,'') <> 'Merged'
                 AND (NOT EXISTS (SELECT 1 FROM client_verticals cv WHERE cv.client_id = c.id)
                      OR EXISTS (SELECT 1 FROM client_verticals cv WHERE cv.client_id = c.id AND cv.vertical = ANY($2)))
-              ORDER BY (c.name ILIKE $3) DESC, c.name LIMIT 6`, [like, ids, `${q}%`]),
+              ORDER BY (c.name ILIKE $3) DESC, c.name LIMIT 6`, [like, ids, `${q}%`, q, phone]),
       query(`SELECT l.id, l.name, l.lead_code, l.vertical, l.stage, l.value_estimate, c.name AS client_name
                FROM leads l LEFT JOIN clients c ON c.id = l.client_id
               WHERE l.stage <> 'deleted' AND l.vertical = ANY($2) AND ${deskSql("l")} AND (l.name ILIKE $1 OR l.lead_code ILIKE $1 OR c.name ILIKE $1)
@@ -33,7 +36,26 @@ searchRouter.get("/", async (req, res) => {
                FROM service_requests s LEFT JOIN clients c ON c.id = s.client_id
               WHERE (s.vertical IS NULL OR s.vertical = ANY($2)) AND (s.sr_code ILIKE $1 OR s.subject ILIKE $1 OR c.name ILIKE $1)
               ORDER BY s.created_at DESC LIMIT 6`, [like, names]),
+      // People at companies (promoters, directors, contacts) — by name, e-mail or mobile; their company and other roles in the group
+      query(`SELECT p.id, p.name, p.designation, p.role_type, p.email, c.id AS company_id, c.name AS company_name, p.person_id,
+                    (SELECT ic.name FROM people pe JOIN clients ic ON ic.id = pe.client_id WHERE pe.id = p.person_id) AS also_client,
+                    (SELECT count(*)::int FROM company_people o WHERE o.person_id = p.person_id AND o.id <> p.id) AS other_companies
+               FROM company_people p JOIN clients c ON c.id = p.client_id
+              WHERE (p.name ILIKE $1 OR p.email ILIKE $1 OR regexp_replace(COALESCE(p.mobile,''),'\\D','','g') LIKE $3)
+                AND COALESCE(c.status,'') <> 'Merged'
+                AND (NOT EXISTS (SELECT 1 FROM client_verticals cv WHERE cv.client_id = c.id)
+                     OR EXISTS (SELECT 1 FROM client_verticals cv WHERE cv.client_id = c.id AND cv.vertical = ANY($2)))
+              ORDER BY (p.name ILIKE $4) DESC, p.is_key DESC NULLS LAST, p.name LIMIT 6`, [like, ids, phone, `${q}%`]),
+      ibOn ? query(`SELECT i.id, i.name, i.investor_type, i.city, i.contact_name, i.client_id FROM investors i
+              WHERE COALESCE(i.is_active, true) AND (i.name ILIKE $1 OR i.contact_name ILIKE $1 OR i.contact_email ILIKE $1)
+              ORDER BY (i.name ILIKE $2) DESC, i.name LIMIT 5`, [like, `${q}%`]) : Promise.resolve({ rows: [] as any[] }),
+      // Tasks: the user's own (owner or creator); managers see their verticals'
+      query(`SELECT t.id, t.title, t.due_date, t.status, t.owner_name, t.client_id, t.lead_id, t.deal_id, c.name AS client_name,
+                    l.vertical AS lead_vertical, d.vertical AS deal_vertical, d.deal_code
+               FROM tasks t LEFT JOIN clients c ON c.id = t.client_id LEFT JOIN leads l ON l.id = t.lead_id LEFT JOIN deals d ON d.id = t.deal_id
+              WHERE (t.title ILIKE $1 OR c.name ILIKE $1) AND (t.owner_id = $2 OR t.created_by = $2 OR ($3 AND (t.vertical IS NULL OR t.vertical = ANY($4))))
+              ORDER BY (t.status = 'Done'), t.due_date NULLS LAST LIMIT 5`, [like, req.user?.id || null, /admin|head|manager|director|ceo/i.test(req.user?.role || ""), names]),
     ]);
-    res.json({ q, clients: clients.rows, leads: leads.rows, deals: deals.rows, srs: (await pageAllowed(req.user?.role, "ServiceRequests")) ? srs.rows : [] });
+    res.json({ q, clients: clients.rows, people: people.rows, investors: investors.rows, tasks: tasks.rows, leads: leads.rows, deals: deals.rows, srs: (await pageAllowed(req.user?.role, "ServiceRequests")) ? srs.rows : [] });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });

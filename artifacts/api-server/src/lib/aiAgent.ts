@@ -1,4 +1,5 @@
-import { deskSql } from "./visibility";
+import { deskSql, requestUser } from "./visibility";
+import { myCalendar } from "./myCalendar";
 import { query, pool } from "./db";
 
 // ─── NIYTRI Intelligence agent: data access layer ───────────────────────────────────────
@@ -88,6 +89,11 @@ export async function runScoped(queries: string[], allowed: Set<string>, scope: 
     await client.query("SET LOCAL statement_timeout = '8s'");
     await client.query("SET LOCAL TIME ZONE 'Asia/Kolkata'");
     for (const v of viewSql(allowed, scope)) await client.query(`CREATE TEMP VIEW ${v.name} AS ${v.sql}`);
+    // The user's own calendar (Outlook / Teams + CRM meetings) — only theirs, loaded fresh per question
+    const cal = await myCalendar(requestUser.getStore()?.id).catch(() => []);
+    await client.query(`CREATE TEMP TABLE my_calendar ON COMMIT DROP AS
+      SELECT * FROM json_to_recordset($1::json) AS x(subject text, start_at timestamptz, end_at timestamptz, organizer text, attendees text, location text,
+        is_online boolean, join_url text, source text, status text, client_name text, is_cancelled boolean)`, [JSON.stringify(cal)]);
     await client.query("SET TRANSACTION READ ONLY");
     await client.query("SET LOCAL search_path = pg_temp");
     for (const sql of queries) {
@@ -181,6 +187,8 @@ export async function schemaText(allowed: Set<string>): Promise<string> {
   const st = await query(`SELECT entity, vertical, string_agg(stage_id || CASE WHEN is_won THEN ' (won)' WHEN is_lost THEN ' (lost)' ELSE '' END || ' = ' || label, ', ' ORDER BY sort_order) AS s
                             FROM public.pipeline_stages WHERE is_active GROUP BY entity, vertical ORDER BY entity, vertical`).catch(() => ({ rows: [] as any[] }));
   const stages = st.rows.map(r => `  ${r.entity} / ${r.vertical}: ${r.s}`).join("\n");
+  parts.push(`my_calendar — The signed-in user's OWN calendar: Outlook / Teams events (same as My Calendar) and CRM meetings, from 7 days ago to 30 days ahead. Use it for "my meetings", "today's schedule", "actionables" / "what's on my plate" (together with tasks owned by the user). Today's meetings: start_at::date = current_date (session time zone is IST). Upcoming: start_at >= now(). Ignore is_cancelled rows unless asked.
+    subject text, start_at timestamptz, end_at timestamptz, organizer text, attendees text, location text, is_online boolean, join_url text, source text, status text, client_name text, is_cancelled boolean`);
   const text = `${parts.join("\n\n")}\n\nPIPELINE STAGES (stage_id = label):\n${stages}`;
   schemaCache = { at: Date.now(), key, text };
   return text;

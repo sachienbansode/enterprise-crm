@@ -1,3 +1,4 @@
+import ExportCsvButton from "../ExportCsvButton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, SlidersHorizontal, Download, RefreshCw, AlertTriangle, Briefcase, CalendarClock, ChevronLeft, ChevronRight, Settings2, LayoutGrid, ChevronDown, X } from "lucide-react";
 import { useOpenRequest } from "../../lib/openRecord";
@@ -83,10 +84,6 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
   // 🎤 "new ECM lead …" spoken anywhere → this desk's New form opens and is filled
   useVoiceFormRequest(t => t.startsWith("desk:"), t => { const id = t.slice(5); setOpenId(null); if (id !== desk) setDesk(id); setCreating(true); });
   const refresh = () => setRev(r => r + 1);
-  const exportCsv = async () => {
-    const r = await fetch(`/api/lines/${desk}/export.csv?${tile ? `tile=${tile}` : `view=${view}`}`); if (!r.ok) return appToast("Export failed", "error");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = `${desk}-${view || "all"}-${today()}.csv`; a.click();
-  };
   const filterCount = [stage, owner, priority, due].filter(Boolean).length + (sort !== "next" ? 1 : 0);
   const hasName = !!cfg?.fields?.some((f: any) => f.core === "name");
   const listCols = useMemo(() => (cfg?.fields || []).filter((f: any) => f.list && !["company", "user"].includes(f.kind) && f.core !== "next_action_date" && f.core !== "value").slice(0, 4), [cfg]);
@@ -108,7 +105,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
         {d && <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1"><div className="text-[13px] text-slate-500 truncate">{d.sub}</div></div>
           {cfg?.can_admin && <button onClick={() => setAdmin(true)} title="Dropdown values" className="hidden sm:flex h-9 px-3 rounded-xl border border-slate-200 dark:border-gray-700 text-xs text-slate-600 dark:text-gray-300 items-center gap-1.5"><Settings2 className="w-4 h-4" />Dropdowns</button>}
-          <button onClick={exportCsv} title="Export" className="h-9 w-9 rounded-xl border border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300 flex items-center justify-center"><Download className="w-4 h-4" /></button>
+          <ExportCsvButton url={`/api/lines/${desk}/export.csv?${tile ? `tile=${tile}` : `view=${view}`}`} iconOnly className="h-9 w-9 rounded-xl border border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300 flex items-center justify-center flex-shrink-0" />
           <button onClick={() => setCreating(true)} disabled={!cfg} className="flex flex-shrink-0 h-9 px-3 sm:px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold items-center gap-1.5 disabled:opacity-50"><Plus className="w-4 h-4" />New</button>
         </div>}
         {/* desk dashboard */}

@@ -3,6 +3,7 @@ import { query } from "../lib/db";
 import { visibleNames, visibleIds, userVerticalIds, VERTICALS, ownRecordsUserId } from "../lib/visibility";
 
 import { logAudit } from "../lib/audit";
+import { requireExport, sendCsv } from "../lib/csvExport";
 
 const router = Router();
 
@@ -48,7 +49,7 @@ router.get("/stats", async (req, res) => {
 });
 
 // GET /api/service-requests/export.csv
-router.get("/export.csv", async (req, res) => {
+router.get("/export.csv", requireExport, async (req, res) => {
   try {
     const { status, category, priority, vertical, search, assigned_to } = req.query as Record<string, string>;
     const params: any[] = [];
@@ -82,20 +83,9 @@ router.get("/export.csv", async (req, res) => {
     );
 
     const headers = ["SR Code","Subject","Category","Subcategory","Channel","Priority","Status","SLA Status","SLA Deadline","Vertical","Client Code","Client Name","Created By","Assigned To","Created At","Updated At","Resolved At","Resolution Notes"];
-    const rows = result.rows.map(r => [
-      r.sr_code, `"${(r.subject||"").replace(/"/g,'""')}"`, r.category, r.subcategory||"", r.channel,
-      r.priority, r.status, r.sla_status, r.sla_deadline ? new Date(r.sla_deadline).toISOString() : "",
-      r.vertical||"", r.client_code||"", `"${(r.client_name||"").replace(/"/g,'""')}"`,
-      r.created_by_name||"", r.assigned_to_name||"",
-      new Date(r.created_at).toISOString(), new Date(r.updated_at).toISOString(),
-      r.resolved_at ? new Date(r.resolved_at).toISOString() : "",
-      `"${(r.resolution_notes||"").replace(/"/g,'""')}"`,
-    ].join(","));
-
-    const csv = [headers.join(","), ...rows].join("\n");
-    res.setHeader("Content-Type", "text/csv");
-    res.setHeader("Content-Disposition", `attachment; filename="service-requests-${new Date().toISOString().slice(0,10)}.csv"`);
-    res.send(csv);
+    const rows = result.rows.map(r => [r.sr_code, r.subject, r.category, r.subcategory, r.channel, r.priority, r.status, r.sla_status, r.sla_deadline, r.vertical,
+      r.client_code, r.client_name, r.created_by_name, r.assigned_to_name, r.created_at, r.updated_at, r.resolved_at, r.resolution_notes]);
+    await sendCsv(req, res, { screen: "service-requests", filename: `service-requests-${new Date().toISOString().slice(0, 10)}.csv`, head: headers, rows });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

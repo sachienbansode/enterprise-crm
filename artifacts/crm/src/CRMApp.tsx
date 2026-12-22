@@ -8,7 +8,7 @@ import { kindOf } from "./components/dealKinds";
 import MeetingReminders from "./components/MeetingReminders";
 import ExecutiveDashboard from "./components/ExecutiveDashboard";
 import { serverLogout } from "./lib/authFetch";
-import { setRolePages, pageOff } from "./lib/rolePages";
+import { setRolePages, pageOff, setMyRole, canExportCsv } from "./lib/rolePages";
 import { getViewAs, clearViewAs } from "./lib/viewAs";
 import { ViewAsSelect, ViewAsBanner } from "./components/ViewAsSwitcher";
 import { RecordActivity, RecordDocuments } from "./components/RecordActivity";
@@ -24,6 +24,8 @@ import AdminMeetingRecording from "./components/AdminMeetingRecording";
 import { MeetingRecorder } from "./components/MeetingRecorder";
 import { MeetingView } from "./components/MeetingView";
 import PersonView from "./components/PersonView";
+import EmailComposer from "./components/EmailComposer";
+import ExportCsvButton from "./components/ExportCsvButton";
 import CardScanner from "./components/CardScanner";
 import AdminPipelineStagesV2 from "./components/AdminPipelineStages";
 import AdminRecordings from "./components/AdminRecordings";
@@ -2854,6 +2856,7 @@ function ClientsModule({ t, loggedUser }: { t: ReturnType<typeof useTheme>; logg
           </select>
           <div className="ml-auto flex gap-2">
             <button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted} flex items-center gap-1`}><RefreshCw className="w-3.5 h-3.5" /></button>
+            <ExportCsvButton screen="clients" params={{ search, searchField, type: filterType, status: filterStatus, kyc_status: filterKyc }} label="CSV" />
 {canMerge && <button onClick={() => setDupOpen(true)} title="Find and merge duplicate clients" className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted} flex items-center gap-1.5`}><MergeIcon className="w-3.5 h-3.5" /> Duplicates</button>}
 <button onClick={() => window.dispatchEvent(new CustomEvent("cardscan:open", { detail: { forClients: true } }))} title="Create a client from a business card, QR code or website link" className="text-xs px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5"><ScanIcon className="w-3.5 h-3.5" /> Scan / Link</button>
             <button onClick={() => { setEditingClient(null); setCreateClientOpen(true); }} className="text-xs px-3 py-1.5 rounded-lg bg-blue-600 text-white flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> New Client</button>
@@ -3526,6 +3529,7 @@ function LeadsPipeline({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
 
           <div className="ml-auto flex gap-2">
             <button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button>
+            <ExportCsvButton screen="leads" params={{ vertical: vName, priority: filterPriority, sort_by: sortBy }} label="CSV" />
             <button onClick={() => setShowCreate(true)} className={`text-xs px-3 py-1.5 rounded-lg ${v.color} text-white flex items-center gap-1.5`}><Plus className="w-3.5 h-3.5" /> New Lead</button>
           </div>
         </div>
@@ -4079,6 +4083,7 @@ function DealsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<typeof u
           </div>
           <div className="ml-auto flex gap-2">
             <button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button>
+            <ExportCsvButton screen="deals" params={{ vertical: vName, stage: filterStage, search, sort_by: sortBy }} label="CSV" />
             <button onClick={() => setShowCreate(true)} className={`text-xs px-3 py-1.5 rounded-lg ${v.color} text-white flex items-center gap-1.5`}><Plus className="w-3.5 h-3.5" /> New Deal</button>
           </div>
         </div>
@@ -4293,7 +4298,7 @@ function CustomersView({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
           <div className={`m-title w-6 h-6 rounded-lg ${v.color} flex items-center justify-center`}><Users className="w-3.5 h-3.5 text-white" /></div>
           <div className="m-title"><div className={`text-sm font-bold ${t.text} uppercase`}>{v.label} — Clients</div><div className={`text-[10px] ${t.textMuted}`}>{loading ? "Loading…" : `${total} clients`}</div></div>
           <div className={`flex items-center gap-2 ${isDark ? "bg-gray-800" : "bg-gray-100"} rounded-lg px-3 py-1.5 ml-3`}><Search className={`w-3.5 h-3.5 ${t.textMuted}`} /><input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} className={`bg-transparent text-xs ${t.text} outline-none w-32`} placeholder="Search…" /></div>
-          <div className="ml-auto flex gap-2"><button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button><button onClick={() => window.dispatchEvent(new CustomEvent("cardscan:open", { detail: { vertical: vId } }))} title="Create a client from a business card, QR code or website link" className="text-xs px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5"><ScanIcon className="w-3.5 h-3.5" /> Scan / Link</button><button onClick={() => { setEditingClient(null); setCreateClientOpen(true); }} className={`text-xs px-3 py-1.5 rounded-lg ${v.color} text-white flex items-center gap-1.5`}><Plus className="w-3.5 h-3.5" /> New Client</button></div>
+          <div className="ml-auto flex gap-2"><button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button><ExportCsvButton screen="clients" params={{ vertical: vId, search }} label="CSV" /><button onClick={() => window.dispatchEvent(new CustomEvent("cardscan:open", { detail: { vertical: vId } }))} title="Create a client from a business card, QR code or website link" className="text-xs px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5"><ScanIcon className="w-3.5 h-3.5" /> Scan / Link</button><button onClick={() => { setEditingClient(null); setCreateClientOpen(true); }} className={`text-xs px-3 py-1.5 rounded-lg ${v.color} text-white flex items-center gap-1.5`}><Plus className="w-3.5 h-3.5" /> New Client</button></div>
         </div>
         <div className="flex-1 overflow-y-auto">
           {loading ? (
@@ -4778,6 +4783,7 @@ function AdminUsers({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: boo
         <div className="ml-auto flex items-center gap-2">
           <span className={`text-[10px] ${t.textMuted}`}>{users.length} users</span>
           <button onClick={load} className={`p-1.5 rounded-lg border ${t.border} ${t.textMuted} hover:opacity-70`}><RefreshCw className="w-3.5 h-3.5" /></button>
+          <ExportCsvButton screen="users" params={{ search, status: statusFilter }} label="CSV" />
           <button onClick={() => setShowCreate(true)} className="text-xs px-3 py-1.5 rounded-xl bg-blue-600 text-white flex items-center gap-1.5 hover:bg-blue-700">
             <Plus className="w-3.5 h-3.5" /> Create User
           </button>
@@ -8564,13 +8570,14 @@ export function CRMApp() {
   const [pagesRev, setPagesRev] = useState(0); const [pagesKnown, setPagesKnown] = useState(false);
   useEffect(() => {
     setPagesKnown(false);
-    if (authStep !== "app") { setRolePages(null); return; }
+    if (authStep !== "app") { setRolePages(null); setMyRole(""); return; }
     const done = (p: any) => { setRolePages(p ?? null); setPagesKnown(true); setPagesRev(k => k + 1); };
     fetch("/api/auth/me", { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(d => {
       // View as: take the role and vertical exactly as the server applies them
       if (d?.viewAs && (d.user?.role !== loggedUser?.role || d.user?.vertical !== loggedUser?.vertical)) setLoggedUser(u => ({ ...u, role: d.user.role, vertical: d.user.vertical }));
+      setMyRole(d?.user?.role || loggedUser?.role);
       done(d?.pages);
-    }).catch(() => done(null));
+    }).catch(() => { setMyRole(loggedUser?.role); done(null); });
   }, [authStep, loggedUser?.id, loggedUser?.role]);
   const homeV = (pageOff("OverallDashboard") ? (myVerticalIds(loggedUser)?.[0] || VERTICALS[0]?.id || null) : null) as Vertical;
   const amcAudits = VERTICALS.some(v => v.id === "amc");
@@ -8806,6 +8813,7 @@ export function CRMApp() {
       <MeetingRecorder open={!!recorderDefaults} defaults={recorderDefaults || undefined} currentUser={loggedUser} onClose={() => setRecorderDefaults(null)} />
       {openMeetingId && <MeetingView id={openMeetingId} onClose={() => setOpenMeetingId(null)} />}
       {openPersonId && <PersonView id={openPersonId} onClose={() => setOpenPersonId(null)} />}
+      <EmailComposer />
       <DialogHost />
       <UpdateBanner />
       <CardScanner open={!!scanDefaults} defaults={scanDefaults || undefined} onClose={() => setScanDefaults(null)} />

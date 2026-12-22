@@ -1,5 +1,6 @@
 import json, urllib.request, os, time
-RUN=str(int(time.time()))[-5:]
+import random, string
+RUN="".join(random.choice(string.ascii_uppercase) for _ in range(6))
 # Group client master — one identity, a relationship per business. Run after each deploy:
 #   export CRM_URL=https://crm-uat.niytri.com ; read -rsp "Password: " CRM_PASSWORD; export CRM_PASSWORD; echo
 #   python3 scripts/tests/group_master_test.py ; unset CRM_PASSWORD
@@ -26,9 +27,13 @@ check("Company party view: IB issuer relationship + people", s==200 and any(r["r
 # individual client = same human as a company person
 email=(p0.get("email") or "zz.person.test@yopmail.com").lower()
 if not p0.get("email"): call("PATCH",f"/ib/people/{p0['id']}",{"email":email})
-s,ic=call("POST","/clients",{"name":p0["name"]+" ZZTEST"+RUN,"type":"Individual","category":"HNI","email":email,"mobile":"9000099991","verticals":["retail"]})
-icid=(ic or {}).get("id") or (ic or {}).get("client",{}).get("id")
-check("Individual client created", s in (200,201) and icid, (s,ic))
+# a re-run reuses the individual client an earlier run created (the same person is never linked to two clients)
+prev=next((x for x in pv["people"] if x["id"]==p0["id"] and (x.get("also_client") or {}).get("name","").startswith(p0["name"]+" ZZTEST")), None)
+if prev: s,icid=200,prev["also_client"]["id"]; ic={"id":icid}
+else:
+    s,ic=call("POST","/clients",{"name":p0["name"]+" ZZTEST"+RUN,"type":"Individual","category":"HNI","email":email,"mobile":"9000099991","verticals":["retail"]})
+    icid=(ic or {}).get("id") or (ic or {}).get("client",{}).get("id")
+check("Individual client created (or reused from an earlier run)", s in (200,201) and icid, (s,ic))
 import time; time.sleep(0.5)
 s,pv=call("GET",f"/parties/{comp}"); me=[x for x in pv["people"] if x["id"]==p0["id"]][0]
 check("Company person shows 'also a client' (same e-mail) — one identity", me["also_client"] and me["also_client"].get("id")==icid, me)

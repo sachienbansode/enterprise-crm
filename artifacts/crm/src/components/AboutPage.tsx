@@ -6,6 +6,14 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "22 Dec 2026", title: "CSV Downloads, E-mail from the CRM, People Search, NI Knows Your Calendar", items: [
+    "Download CSV on every list screen: clients, opportunities, deals, IB desks, companies, investors, service requests, call audits, users, audit log and My Workspace. Only admins and vertical admins see it.",
+    "Personal details in downloads are always masked: e-mail, mobile, PAN, Aadhaar, date of birth, address and account numbers. Every download is recorded in the audit log.",
+    "The Email button opens an e-mail window with ready templates. Send from the CRM (replies come to you, the e-mail is added to the record's history), or open it in Outlook or your mail app.",
+    "Search finds people (promoters, directors, contacts) by name, e-mail or mobile, with their company. It also finds investors and tasks; clients can be found by e-mail, mobile or PAN.",
+    "The person page shows \"Across the Group\": also a client, roles at other companies, and the company's relationships.",
+    "NI reads your own Outlook / Teams calendar and CRM meetings, so \"my meetings\" and \"my actionables\" include today's and upcoming meetings.",
+  ] },
   { date: "22 Dec 2026", title: "One Client Master — A Relationship per Business", items: [
     "Each person or organisation is kept once. Clients, IB companies, company promoters and directors, investors and lenders all link to that one record.",
     "\"Across the Group\" on Client 360, Company 360 and the Investor page lists every business the party has with the group: Client, Company / Issuer, Investor, Lender.",

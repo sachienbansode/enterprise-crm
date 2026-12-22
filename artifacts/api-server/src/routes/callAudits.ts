@@ -6,6 +6,7 @@ import { logAudit } from "../lib/audit";
 import { CALL_AUDIT_ROLE, visibleNames, userVerticalIds, VERTICALS } from "../lib/visibility";
 import { aiComplete } from "./ai";
 import { transcribeAudioFile } from "./meetings";
+import { requireExport, sendCsv } from "../lib/csvExport";
 
 // ─── Call recording audits (AMC CRO and team) ─────────────────────────────────
 // Recordings (from the telephone / dialer system) are uploaded, a sample is picked, an auditor listens and fills
@@ -134,16 +135,13 @@ callAuditsRouter.get("/", async (req, res) => {
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
-callAuditsRouter.get("/export.csv", async (_req, res) => {
+callAuditsRouter.get("/export.csv", requireExport, async (req, res) => {
   const rows = (await query(`${LIST_SELECT} WHERE a.vertical = ANY($1) ORDER BY a.call_date DESC NULLS LAST`, [await visibleNames()])).rows;
   const cols = ["audit_code", "vertical", "call_date", "call_time", "direction", "phone", "caller_name", "caller_type", "client_code", "client_name", "employee_name", "team", "call_purpose",
     "call_id", "agent_id", "line_number", "folio_no", "arn_code", "txn_ref",
     "duration_sec", "recording_ref", "recording_path", "audio_name", "sample_batch", "sample_reason", "state", "result", "issue_category", "score", "outcome", "severity", "failed_points", "observations", "recommendation", "sr_code", "auditor_name", "audited_at", "closed_by_name", "closed_at", "closure_remarks"];
-  const esc = (v: any) => { const s = v === null || v === undefined ? "" : v instanceof Date ? v.toISOString() : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const lines = [cols.join(",")].concat(rows.map((r: any) => cols.map(k => esc(k === "failed_points" ? evaluate(r.checklist || {}).failed.map(f => SHORT[f]).join("; ") : k === "sr_code" ? (r.srs || []).map((x: any) => `${x.sr_code} (${x.status})`).join("; ") : r[k])).join(",")));
-  res.setHeader("Content-Type", "text/csv; charset=utf-8");
-  res.setHeader("Content-Disposition", `attachment; filename="call-audits-${new Date().toISOString().slice(0, 10)}.csv"`);
-  res.send("﻿" + lines.join("\n"));
+  const data = rows.map((r: any) => cols.map(k => k === "failed_points" ? evaluate(r.checklist || {}).failed.map(f => SHORT[f]).join("; ") : k === "sr_code" ? (r.srs || []).map((x: any) => `${x.sr_code} (${x.status})`).join("; ") : r[k]));
+  await sendCsv(req, res, { screen: "call-audits", filename: `call-audits-${new Date().toISOString().slice(0, 10)}.csv`, head: cols, rows: data });
 });
 
 callAuditsRouter.get("/:id", async (req, res) => {

@@ -1,3 +1,4 @@
+import ExportCsvButton from "./ExportCsvButton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ClipboardList, Plus, Bell, PhoneCall, Search, X, RefreshCw, CheckCircle2, Circle, AlarmClock, CalendarDays, Video, TrendingUp, Clock, AlertTriangle,
   ExternalLink, Download, MessageSquarePlus, ChevronDown, Briefcase, History, Users } from "lucide-react";
@@ -38,6 +39,7 @@ const openRec = (x: { lead_id?: string; deal_id?: string; vertical?: string; dea
   if (x.deal_id) return openRecord("deal", { id: x.deal_id, vertical: x.vertical, deal_code: x.deal_code });
 };
 
+const HIST_COLS = ["title", "status", "priority", "due_date", "completed_at", "completed_by_name", "completion_note", "lead_code", "lead_name", "client_name", "owner_name", "created_by_name", "times_rescheduled"];
 export default function WorkspacePage({ t, loggedUser }: { t: any; isDark?: boolean; loggedUser?: any }) {
   const [tab, setTab] = useState<"todo" | "opps" | "updates" | "history">("todo");
   const [user, setUser] = useState("");            // team member being viewed (managers); "" = me
@@ -186,12 +188,6 @@ function TodoTab({ t, q, rev, onChanged, onUpdate }: { t: any; q: string; rev: n
       appToast(`Moved to ${fmtDay(date)}`, "success"); onChanged();
     } catch (e: any) { appToast(e.message, "error"); }
   };
-  const exportCsv = () => {
-    const cols = ["date", "time", "kind", "title", "priority", "lead_code", "lead_name", "client_name", "vertical", "done"];
-    const esc = (v: any) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const csv = [cols.join(","), ...(items || []).map(x => cols.map(k => esc(k === "time" ? fmtTime(x.time) : x[k])).join(","))].join("\n");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })); a.download = `todo-${today}.csv`; a.click();
-  };
   const chip = (on: boolean) => `text-xs px-2.5 py-1 rounded-full whitespace-nowrap ${on ? "bg-blue-600 text-white" : `${t.bgCard2} ${t.textMuted}`}`;
 
   return (
@@ -225,7 +221,7 @@ function TodoTab({ t, q, rev, onChanged, onUpdate }: { t: any; q: string; rev: n
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search to-dos, clients, opportunities…" className={`bg-transparent text-xs ${t.text} outline-none w-full`} />
           {search && <button onClick={() => setSearch("")} className={t.textMuted}><X className="w-3 h-3" /></button>}
         </div>
-        <button onClick={exportCsv} title="Export" className={`text-xs px-2.5 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><Download className="w-3.5 h-3.5" /></button>
+        <ExportCsvButton iconOnly filename={`todo-${today}.csv`} rows={{ screen: "my-todo", head: ["date", "time", "kind", "title", "priority", "lead_code", "lead_name", "client_name", "vertical", "done"], rows: (items || []).map(x => ["date", "time", "kind", "title", "priority", "lead_code", "lead_name", "client_name", "vertical", "done"].map(k => k === "time" ? fmtTime(x.time) : x[k])) }} className={`text-xs px-2.5 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`} />
       </div>
       {!items ? <div className={`text-xs ${t.textMuted} py-8 text-center`}>Loading…</div> : !groups.length ? (
         <div className={`text-sm ${t.textMuted} py-12 text-center flex flex-col items-center gap-2`}><CheckCircle2 className="w-8 h-8 text-emerald-500" />Nothing here{search ? ` for "${search}"` : ""} — all caught up.</div>
@@ -426,12 +422,6 @@ function TaskHistoryTab({ t, q, rev, onChanged }: { t: any; q: string; rev: numb
   }, [q, status, dateBy, from, to, kind, timing, search, page, rev]);
   const sel = `text-xs px-2 py-1.5 rounded-lg border ${t.border} ${t.inputBg} outline-none`;
   const late = (r: any) => r.status === "Done" && r.due_date && r.completed_at && ymd(new Date(r.completed_at)) > String(r.due_date).slice(0, 10);
-  const exportCsv = () => {
-    const cols = ["title", "status", "priority", "due_date", "completed_at", "completed_by_name", "completion_note", "lead_code", "lead_name", "client_name", "owner_name", "created_by_name", "times_rescheduled"];
-    const esc = (v: any) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const csv = [cols.join(","), ...(rows || []).map(x => cols.map(k => esc(x[k])).join(","))].join("\n");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv" })); a.download = `task-history-${ymd(new Date())}.csv`; a.click();
-  };
   return (
     <div className="p-4 space-y-3">
       <div className="flex gap-2 flex-wrap items-center">
@@ -445,7 +435,7 @@ function TaskHistoryTab({ t, q, rev, onChanged }: { t: any; q: string; rev: numb
         <div className={`flex items-center gap-2 ${t.bgCard2} rounded-lg px-3 py-1.5 flex-1 min-w-40 max-w-xs`}>
           <Search className={`w-3.5 h-3.5 ${t.textMuted}`} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Task, comment, client, opportunity…" className={`bg-transparent text-xs ${t.text} outline-none w-full`} />
         </div>
-        <button onClick={exportCsv} title="Export" className={`text-xs px-2.5 py-1.5 rounded-lg border ${t.border} ${t.textMuted} ml-auto`}><Download className="w-3.5 h-3.5" /></button>
+        <span className="ml-auto"><ExportCsvButton iconOnly filename={`task-history-${ymd(new Date())}.csv`} rows={{ screen: "task-history", head: HIST_COLS, rows: (rows || []).map(x => HIST_COLS.map(k => x[k])) }} className={`text-xs px-2.5 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`} /></span>
       </div>
       {!rows ? <div className={`text-xs ${t.textMuted} py-8 text-center`}>Loading…</div> : !rows.length ? <div className={`text-sm ${t.textMuted} py-12 text-center`}>No tasks match these filters.</div> : (<>
         <div className={`text-[11px] ${t.textMuted}`}>{total} task{total === 1 ? "" : "s"} · click a task for its full history</div>

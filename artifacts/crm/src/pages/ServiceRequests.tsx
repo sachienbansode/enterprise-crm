@@ -1,3 +1,4 @@
+import ExportCsvButton from "../components/ExportCsvButton";
 import { MList, MCard } from "../components/MobileCard";
 import { appToast } from "../lib/dialog";
 import { useOpenRequest } from "../lib/openRecord";
@@ -914,23 +915,6 @@ export function ServiceRequestModule({ t, isDark, loggedUser }: { t: any; isDark
 
   useOpenRequest("sr", id => { fetch(`${API_BASE}/api/service-requests/${id}`).then(r => r.ok ? r.json() : null).then(sr => sr && setSelectedSr(sr)).catch(() => {}); });
 
-  const exportCsv = () => {
-    const params = new URLSearchParams();
-    if (statusFilter[0])   params.set("status",   statusFilter[0]);
-    if (priorityFilter[0]) params.set("priority", priorityFilter[0]);
-    if (categoryFilter[0]) params.set("category", categoryFilter[0]);
-    if (search)            params.set("search",   search);
-    // The session token travels in a header, so download through fetch (a plain link / new tab would be refused)
-    fetch(`${API_BASE}/api/service-requests/export.csv?${params}`)
-      .then(async r => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Export failed (${r.status})`); return r.blob(); })
-      .then(b => {
-        const a = document.createElement("a"); a.href = URL.createObjectURL(b);
-        a.download = `service-requests-${new Date().toISOString().slice(0, 10)}.csv`;
-        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-        appToast("Service requests exported", "success");
-      })
-      .catch(e => appToast(e.message || "Export failed", "error"));
-  };
 
   return (
     <div className="flex h-full overflow-hidden">
@@ -944,9 +928,7 @@ export function ServiceRequestModule({ t, isDark, loggedUser }: { t: any; isDark
               <p className={`text-xs ${t.textMuted}`}>{totalCount.toLocaleString("en-IN")} total · {SR_SORT_OPTIONS.find(o => o.value === sortBy)?.label || "Newest First"}</p>
             </div>
             <div className="flex items-center gap-2">
-              <button onClick={exportCsv} className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl border ${t.border} ${t.textMuted} hover:text-blue-400 hover:border-blue-500/50 transition-all`}>
-                <Download className="w-3.5 h-3.5" /><span className="hidden sm:inline">Export CSV</span>
-              </button>
+              <ExportCsvButton url={`/api/service-requests/export.csv?${new URLSearchParams(Object.entries({ status: statusFilter[0], priority: priorityFilter[0], category: categoryFilter[0], search }).filter(([, v]) => v) as [string, string][])}`} label="Export CSV" />
               <button onClick={() => { load(); loadStats(); }} className={`p-2 rounded-xl border ${t.border} ${t.textMuted} hover:text-blue-400 transition-all`}>
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>

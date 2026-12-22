@@ -5,3 +5,8 @@ export const setRolePages = (p: Record<string, boolean> | null) => { pages = p &
 export const rolePages = () => pages;
 /** true when this page is switched off for the user's role */
 export const pageOff = (key: "OverallDashboard" | "ClientRegistry" | "ServiceRequests" | "AIAssistant") => !!pages && pages[key] === false;
+
+// CSV download: admins only (Super Admin and vertical admins); the server enforces it and masks PII.
+let myRole = "";
+export const setMyRole = (r?: string | null) => { myRole = String(r || ""); };
+export const canExportCsv = () => /admin/i.test(myRole);
