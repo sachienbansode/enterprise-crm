@@ -266,6 +266,14 @@ function splitOptions(text: string): { body: string; options: string[] } {
   const options = m[1].split("|").map(x => x.replace(/^[\s\-*•\d.)]+|[\s*]+$/g, "").trim()).filter(x => x.length > 1).slice(0, 8);
   return { body: (text.slice(0, m.index) + text.slice(m.index + m[0].length)).trim(), options };
 }
+/** Next questions when the model gave none: about the record the answer is on, else general ones. */
+function defaultFollowUps(question: string, answer: string): string[] {
+  const name = (answer.match(/\*\*([A-Z][^*\n]{2,60}?(?:Ltd|Limited|LLP|Pvt|Fund|Capital|Partners|Industries|Group|Office|Corp|Inc)\.?)\*\*/) || answer.match(/\b([A-Z][A-Za-z&.]+(?: [A-Z][A-Za-z&.]+){0,5} (?:Ltd|Limited|LLP|Fund|Capital|Partners|Industries|Group|Office))\b/) || [])[1];
+  if (name) return [`Open opportunities and deals with ${name}`, `Recent meetings and calls with ${name}`, `Open service requests and tasks for ${name}`];
+  if (/\b(sr|service request)/i.test(question)) return ["Which service requests have breached SLA?", "Open service requests by priority", "Service requests resolved this week"];
+  if (/\b(meeting|calendar|actionable|today|plate)/i.test(question)) return ["My overdue tasks", "Opportunities with next action due this week", "My meetings tomorrow"];
+  return ["My actionables for today", "Biggest open opportunities", "Overdue tasks across the team"];
+}
 function splitFollowUps(text: string): { body: string; followUps: string[] } {
   // "FOLLOW-UPS: a | b | c" on one line, or "FOLLOW-UPS:" followed by bullet / numbered lines
   // Only a heading at the START of a line, with a colon — "There are 5 overdue follow-ups for…" in the answer is not the marker.
@@ -539,6 +547,8 @@ You are helping ${userName} (${userRole}; user id ${userId}). Today is ${today},
 HOW YOU WORK
 - Anything about CRM data (clients, companies, people, leads/opportunities, deals/mandates, service requests, tasks, meetings, documents, team): look it up — never guess names, numbers or dates.
 - "My meetings / schedule / calendar": query my_calendar (the user's own Outlook / Teams calendar + CRM meetings). "My actionables / what's on my plate / immediate and upcoming": combine my_calendar (meetings today and ahead), tasks where owner_id = '${userId}' and status <> 'Done', leads where assigned_rm_id = '${userId}' with next_action_date due, and service requests assigned_to = '${userId}' that are open — list meetings with their IST time first. Never say there are no meetings without checking my_calendar.
+- "Tell me about / more about <client, company or person>", "our engagement / relationship with X", "what's happening with X": answer in ONE go with a 360 view — run the lookups together in the same round: profile (type, sector, city, RM / owner), every business with the group the user can see (client_verticals), opportunities (code, stage, value, next action), deals / mandates (code, stage, value), open service requests, last 3 interactions / meetings, open tasks, and key people (company_people). Use short headed sections (Profile, Business with us, Open items, Recent activity, People); skip a section that has nothing rather than listing "none". End with what needs attention (overdue SR, next action due, quiet for 30+ days).
+- Always name records by their code (SR-1011, ECM-1002, IB-D001, NIYT-C-900042) — the app turns codes into links that open the record. Give web links as markdown, e.g. [Join Teams meeting](https://…) for a meeting's join_url; never paste a long raw URL.
 - To look up data, call the run_sql tool (PostgreSQL SELECT). Call it as often as you need (up to ${MAX_ROUNDS} rounds; several queries in parallel are fine), then answer.
 - Never tell the user you are going to fetch or check something — just run the query. Write text only for the final answer.
 - Each new question needs fresh data: don't answer data questions from memory of earlier turns without querying.
@@ -675,7 +685,9 @@ Start with one short line saying what was wrong before, then the corrected answe
 
     if (!answer) answer = "I couldn't put an answer together for that. Could you rephrase or narrow it down?";
     const split = splitFollowUps(answer);
-    const { body, options } = splitOptions(split.body); const followUps = split.followUps;
+    const { body, options } = splitOptions(split.body);
+    // The model sometimes forgets FOLLOW-UPS — offer sensible next questions so the chat never dead-ends
+    const followUps = split.followUps.length || options.length ? split.followUps : defaultFollowUps(userQuestion, body);
     // Mask personal data in the text; in chart / KPI blocks only string values are masked (numbers stay intact for plotting)
     const maskBlock = (json: string) => {
       try {

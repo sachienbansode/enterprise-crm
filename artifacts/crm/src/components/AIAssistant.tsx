@@ -1,8 +1,9 @@
 import { fmtINR, fmtINRStr, fmtAxisINR, useCurrUnit } from "../lib/money";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Bot, Sparkles, Send, Loader2, Plus, MessageSquare, Trash2, Search, Copy, Check, History, X, Database, BarChart3, Pencil, ThumbsUp, ThumbsDown, Wrench, PanelRight, Maximize2 } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
 import { appConfirm, appToast } from "../lib/dialog";
+import { openRecord } from "../lib/openRecord";
 
 // NIYTRI Intelligence — chat assistant over CRM data (role-scoped on the server).
 // Saved conversations (last 5 in the sidebar, all searchable), and answers with key figures, charts, tables and analysis.
@@ -20,12 +21,44 @@ const ago = (d?: string) => {
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 10080 ? `${Math.round(m / 1440)} d ago` : new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 };
 
+
+// Record codes NI writes (SR-1011, ECM-1002, IB-D001, NIYT-C-900042, CA-0006) become links that open the record.
+const RECORD_CODE = /\b(SR-\d{3,}|NIYT-[A-Z]-\d{3,}|CA-\d{3,}|(?:AMC|IE|AIF|IB|CB|RB)-D\d{2,}|(?:EQ|AMC|AIF|ECM|DS|IE|CB|RE|RB)-\d{3,})\b/g;
+function linkHtml(url: string, label?: string) {
+  const safe = /^(https?:\/\/|mailto:|tel:)/i.test(url) ? url : "#";
+  const attr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  let text = label;
+  if (!text) {
+    if (/teams\.microsoft\.com\/l\/meetup-join/i.test(url)) text = "Join Teams meeting";
+    else { try { const u = new URL(url); text = u.hostname.replace(/^www\./, "") + (u.pathname.length > 1 ? (u.pathname.length > 28 ? u.pathname.slice(0, 26) + "…" : u.pathname) : ""); } catch { text = url; } }
+  }
+  const ext = /^https?:/i.test(safe);
+  return `<a href="${attr(safe)}"${ext ? ' target="_blank" rel="noopener noreferrer"' : ""} title="${attr(url)}" class="text-blue-600 dark:text-blue-400 underline underline-offset-2 break-all hover:opacity-80">${attr(text)}</a>`;
+}
+/** Click on a record code in an answer → find it (with the user's access) and open its page. */
+export async function openRecordCode(code: string) {
+  const r = await fetch(`/api/search/code?c=${encodeURIComponent(code)}`).catch(() => null);
+  if (!r?.ok) { appToast(r?.status === 404 ? `${code} isn't available to you (or no longer exists)` : `Couldn't open ${code}`, "error"); return; }
+  const d = await r.json();
+  if (d.kind === "callaudit") { window.location.hash = d.vertical === "AMC" ? "#/amc/callaudits" : "#/main/callaudits"; return; }
+  openRecord(d.kind, d);
+}
+
 // ─── Markdown (headings, bold, lists, tables) ───
 function mdToHtml(text: string): string {
   text = unitText(text);
   const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const inline = (x: string) => esc(x).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
-    .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-violet-500/15 text-[0.9em]">$1</code>');
+  const inline = (x: string) => {
+    // links, bare URLs and record codes are cut out first (so escaping / bold can't break them), then put back as clickable links
+    const keep: string[] = [];
+    const hold = (html: string) => `\u0000${keep.push(html) - 1}\u0000`;
+    x = x.replace(/\[([^\]\n]{1,200})\]\(\s*((?:https?:\/\/|mailto:|tel:)[^\s)]+)\s*\)/g, (_m, label, url) => hold(linkHtml(url, label)))
+      .replace(/(?<![\w"'=\/])((?:https?:\/\/)[^\s<>()"'\]]+[^\s<>()"'\].,;:!?])/g, (_m, url) => hold(linkHtml(url)))
+      .replace(RECORD_CODE, (_m, code) => hold(`<a href="#" data-rec="${code}" title="Open ${code}" class="font-medium text-violet-600 dark:text-violet-300 underline decoration-dotted underline-offset-2 hover:decoration-solid">${code}</a>`));
+    return esc(x).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+      .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-violet-500/15 text-[0.9em]">$1</code>')
+      .replace(/\u0000(\d+)\u0000/g, (_m, i) => keep[+i]);
+  };
   const lines = text.replace(/\r/g, "").split("\n"); let out = ""; let i = 0;
   while (i < lines.length) {
     const tr = lines[i].trim();
@@ -163,7 +196,11 @@ function AIChart({ body, dark }: { body: string; dark: boolean }) {
 
 function Answer({ text, dark }: { text: string; dark: boolean }) {
   const ps = useMemo(() => parts(text), [text]);
-  return <>{ps.map((p, i) => p.kind === "chart" ? <AIChart key={i} body={p.body} dark={dark} /> : p.kind === "kpi" ? <Kpis key={i} body={p.body} /> : <div key={i} dangerouslySetInnerHTML={{ __html: mdToHtml(p.body) }} />)}</>;
+  const onClick = (e: ReactMouseEvent) => {
+    const a = (e.target as HTMLElement).closest("a[data-rec]") as HTMLElement | null;
+    if (a) { e.preventDefault(); openRecordCode(a.dataset.rec!); }
+  };
+  return <div onClick={onClick}>{ps.map((p, i) => p.kind === "chart" ? <AIChart key={i} body={p.body} dark={dark} /> : p.kind === "kpi" ? <Kpis key={i} body={p.body} /> : <div key={i} dangerouslySetInnerHTML={{ __html: mdToHtml(p.body) }} />)}</div>;
 }
 
 export default function AIAssistant({ t, loggedUser, isDark, prompts, docked, onDock, onExpand, onClose }: { t: any; loggedUser: any; isDark: boolean; prompts: string[];
@@ -341,7 +378,7 @@ export default function AIAssistant({ t, loggedUser, isDark, prompts, docked, on
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
           {messages.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center px-4 py-10 animate-in fade-in duration-500">
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-700 flex items-center justify-center mb-4 shadow-lg shadow-violet-500/20"><Bot className="w-7 h-7 text-white" /></div>

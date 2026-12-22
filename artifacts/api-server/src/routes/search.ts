@@ -59,3 +59,34 @@ searchRouter.get("/", async (req, res) => {
     res.json({ q, clients: clients.rows, people: people.rows, investors: investors.rows, tasks: tasks.rows, leads: leads.rows, deals: deals.rows, srs: (await pageAllowed(req.user?.role, "ServiceRequests")) ? srs.rows : [] });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
+
+// ─── GET /api/search/code?c=SR-1011 — open a record from its code (links in NI answers, notes) ───
+// Same access rules as the lists: a code the user may not see answers 404.
+searchRouter.get("/code", async (req, res) => {
+  try {
+    const c = String(req.query.c || "").trim().toUpperCase();
+    if (!/^[A-Z]{2,5}(-[A-Z])?-?[A-Z]?\d{2,}$/.test(c)) return res.status(400).json({ error: "Not a record code" });
+    const names = await visibleNames(), ids = await visibleIds();
+    if (/^SR-/.test(c)) {
+      if (!(await pageAllowed(req.user?.role, "ServiceRequests"))) return res.status(404).json({ error: "Not found" });
+      const r = (await query(`SELECT id, vertical FROM service_requests WHERE upper(sr_code)=$1 AND (vertical IS NULL OR vertical = ANY($2))`, [c, names])).rows[0];
+      return r ? res.json({ kind: "sr", ...r }) : res.status(404).json({ error: "Not found" });
+    }
+    if (/^NIYT-/.test(c)) {
+      const r = (await query(`SELECT c.id, c.cin, (SELECT array_agg(cv.vertical) FROM client_verticals cv WHERE cv.client_id=c.id) AS verticals FROM clients c
+                                WHERE upper(c.client_code)=$1 AND (NOT EXISTS (SELECT 1 FROM client_verticals cv WHERE cv.client_id=c.id)
+                                   OR EXISTS (SELECT 1 FROM client_verticals cv WHERE cv.client_id=c.id AND cv.vertical = ANY($2)))`, [c, ids])).rows[0];
+      return r ? res.json({ kind: "client", ...r }) : res.status(404).json({ error: "Not found" });
+    }
+    if (/^CA-/.test(c)) {
+      const r = (await query(`SELECT id, vertical FROM call_audits WHERE upper(audit_code)=$1 AND vertical = ANY($2)`, [c, names]).catch(() => ({ rows: [] as any[] }))).rows[0];
+      return r ? res.json({ kind: "callaudit", ...r }) : res.status(404).json({ error: "Not found" });
+    }
+    if (/-D\d+$/.test(c)) {
+      const r = (await query(`SELECT id, vertical, deal_code FROM deals WHERE upper(deal_code)=$1 AND stage <> 'deleted' AND vertical = ANY($2)`, [c, names])).rows[0];
+      return r ? res.json({ kind: "deal", ...r }) : res.status(404).json({ error: "Not found" });
+    }
+    const r = (await query(`SELECT l.id, l.vertical FROM leads l WHERE upper(l.lead_code)=$1 AND l.stage <> 'deleted' AND l.vertical = ANY($2) AND ${deskSql("l")}`, [c, names])).rows[0];
+    return r ? res.json({ kind: "lead", ...r }) : res.status(404).json({ error: "Not found" });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
