@@ -1,4 +1,5 @@
 import { composeEmail } from "../EmailComposer";
+import InvestorLinks from "../ib/InvestorLinks";
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, ArrowRightLeft, MessageSquarePlus, ListTodo, Briefcase, Phone, Mail, ChevronRight, RefreshCw, History, PauseCircle, XCircle, CheckCircle2, Circle, Globe, CalendarClock, UserCheck, PlusCircle, MessageSquare, FileText, Activity, Info } from "lucide-react";
 import { appToast } from "../../lib/dialog";
@@ -211,6 +212,7 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
               </div>
             );
           })}
+          {rec.client_id && <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5"><InvestorLinks mode="lead" leadId={rec.id} companyId={rec.client_id} /></div>}
           <button onClick={() => setShowEmpty(s => !s)} className="w-full h-10 text-sm text-blue-600 dark:text-blue-400">{showEmpty ? "Hide Empty Fields" : "Show All Fields"}</button>
           <div className="text-[12px] text-slate-400 text-center pb-2">Created {stamp(rec.created_at)}{rec.created_by_name ? ` by ${rec.created_by_name}` : ""} · updated {stamp(rec.updated_at)}</div>
         </>}

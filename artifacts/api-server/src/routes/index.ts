@@ -1,4 +1,5 @@
 import { exportRouter } from "./export";
+import { bulkImportRouter } from "./bulkImport";
 import { emailComposeRouter } from "./emailCompose";
 import { partiesRouter } from "./parties";
 import linesRouter from "./lines";
@@ -35,6 +36,7 @@ import { meetingsRouter, speechAdminRouter } from "./meetings";
 import { cardsRouter } from "./cards";
 import { searchRouter } from "./search";
 import { ibMandatesRouter } from "./ibMandates";
+import { investorLinksRouter } from "./investorLinks";
 import { clientMergeRouter } from "./clientMerge";
 import { callAuditsRouter } from "./callAudits";
 import { workspaceRouter } from "./workspace";
@@ -120,6 +122,7 @@ router.use("/pii-masking", adminForWrites, piiMaskingRouter);
 router.use("/audit-logs", requireAdmin, auditRouter);
 router.use("/system-status", requireAdmin, systemStatusRouter);
 router.use("/activity", activityRouter);
+router.use("/ib", investorLinksRouter); // investors ↔ companies / opportunities, Final investor tag, investor activity
 router.use("/ib", ibMandatesRouter); // IB Phase 2: milestones, investors, matching, roadshows
 router.use("/ib", ibRouter);
 router.use("/interactions", interactionsRouter);
@@ -127,7 +130,8 @@ router.use("/tasks", tasksRouter);
 router.use("/voice", voiceRouter); // 🎤 Speak to fill: transcribe + map speech onto the open form (nothing saved)
 router.use("/guide", guideRouter);
 router.use("/email", emailComposeRouter); // e-mail a contact from the CRM, logged in history
-router.use("/export", exportRouter);  // CSV downloads — admins only, PII masked
+router.use("/export", exportRouter);
+router.use("/import", bulkImportRouter);  // bulk upload (data migration) — admins only, through the app's own APIs  // CSV downloads — admins only, PII masked
 router.use("/parties", partiesRouter); // group client master: one identity, a relationship per business // in-app User Guide, scoped to the user
 router.use("/lines", linesRouter); // business-line desks (IB: Equity Fundraising, Debt Syndication, Real Estate Debt, ECM)
 router.use("/workspace", workspaceRouter); // My Workspace: to-do, follow-ups, reminders, opportunity updates

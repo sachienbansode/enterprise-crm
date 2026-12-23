@@ -20,12 +20,17 @@ export function deskVoiceFields(cfg: any, editing: boolean): VField[] {
 }
 
 // Create / edit a desk record. Phones: one scrolling page of collapsible sections, the first open; only the company is required.
-export function DeskForm({ cfg, record, onClose, onSaved, voiceInit }: { cfg: any; record?: any; onClose: () => void; onSaved: (id: string) => void; voiceInit?: { values: Record<string, any>; result: VoiceResult } | null }) {
+export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: { cfg: any; record?: any; preset?: Record<string, any>; onClose: () => void; onSaved: (id: string) => void; voiceInit?: { values: Record<string, any>; result: VoiceResult } | null }) {
   const editing = !!record;
   const fields: DeskField[] = cfg.fields;
   const initial = useMemo(() => {
     const v: Record<string, any> = {};
     for (const f of fields) v[f.k] = record?.fields?.[f.k] ?? (f.kind === "lenders" || f.kind === "tranches" || f.kind === "multi" ? [] : f.core === "priority" ? "Medium" : null);
+    if (!record && preset) {   // e.g. opened from Company 360: the company (and its sector / city / website when the desk accepts them)
+      const c = fields.find(f => f.kind === "company");
+      if (c && preset.company) v[c.k] = preset.company;
+      for (const [k, x] of Object.entries(preset)) if (k !== "company" && x != null && x !== "" && fields.some(f => f.k === k && (f.kind !== "select" || !f.options?.length || f.options.includes(x)))) v[k] = x;
+    }
     return v;
   }, [record, fields]);
   const [v, setV] = useState<Record<string, any>>(initial);

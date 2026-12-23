@@ -2,7 +2,7 @@ import { NAME_NORM_SQL } from "./clientMerge";
 import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
-import { visibleIds, deskSql } from "../lib/visibility";
+import { visibleIds, visibleNames, deskSql } from "../lib/visibility";
 import { existsSync, createReadStream } from "fs";
 import { linkCompanyPerson } from "../lib/parties";
 
@@ -193,7 +193,7 @@ router.get("/companies/:id", async (req, res) => {
     const [people, opps, deals, interactions, tasks, docs, stages] = await Promise.all([
       query("SELECT * FROM company_people WHERE client_id=$1 ORDER BY is_key DESC, role_type, name", [id]),
       query(`SELECT l.*, u.name AS rm_name FROM leads l LEFT JOIN users u ON u.id=l.assigned_rm_id
-              WHERE l.client_id=$1 AND l.stage <> 'deleted' ORDER BY l.created_at DESC`, [id]),
+              WHERE l.client_id=$1 AND l.stage <> 'deleted' AND l.vertical = ANY($2) AND ${deskSql("l")} ORDER BY l.created_at DESC`, [id, await visibleNames()]),
       query(`SELECT d.*, u.name AS rm_name FROM deals d LEFT JOIN users u ON u.id=d.rm_id
               WHERE d.client_id=$1 AND d.stage <> 'deleted' ORDER BY d.created_at DESC`, [id]),
       query("SELECT * FROM interactions WHERE client_id=$1 ORDER BY occurred_at DESC LIMIT 200", [id]),
@@ -202,7 +202,7 @@ router.get("/companies/:id", async (req, res) => {
               LEFT JOIN users u ON u.id=d.created_by WHERE d.client_id=$1 ORDER BY d.created_at DESC`, [id]),
       query("SELECT vertical, stage_id, label FROM pipeline_stages WHERE entity='lead'"),
     ]);
-    const label = (v: string, s: string) => stages.rows.find(x => x.stage_id === s)?.label || s;
+    const label = (v: string, s: string) => (stages.rows.find(x => x.vertical === v && x.stage_id === s) || stages.rows.find(x => x.stage_id === s))?.label || s;
     // Unified relationship timeline
     const timeline: any[] = [
       ...interactions.rows.map(i => ({ kind: "interaction", at: i.occurred_at, by: i.created_by_name, type: i.type, title: i.title, summary: i.summary, source: i.source, id: i.id, meeting_id: i.meeting_id })),
@@ -210,7 +210,7 @@ router.get("/companies/:id", async (req, res) => {
       ...tasks.rows.filter(t => t.status === "Done").map(t => ({ kind: "task_done", at: t.completed_at || t.created_at, by: t.owner_name, title: t.title, id: t.id })),
       ...docs.rows.map(d => ({ kind: "document", at: d.created_at, by: d.uploaded_by, title: d.name, id: d.id })),
     ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
-    res.json({ company: c, people: people.rows, opportunities: opps.rows.map(l => ({ ...l, stage_label: label("", l.stage) })), deals: deals.rows, interactions: interactions.rows, tasks: tasks.rows, documents: docs.rows, timeline });
+    res.json({ company: c, people: people.rows, opportunities: opps.rows.map(l => ({ ...l, stage_label: label(l.business_line || "ib", l.stage) })), deals: deals.rows, interactions: interactions.rows, tasks: tasks.rows, documents: docs.rows, timeline });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 

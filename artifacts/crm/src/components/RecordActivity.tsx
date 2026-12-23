@@ -1,5 +1,7 @@
+import DictateButton from "./DictateButton";
+import { openDocument } from "../lib/openDoc";
 import { useEffect, useRef, useState } from "react";
-import { MessageSquare, Pencil, PlusCircle, Trash2, FileText, Upload, Download, Send, RefreshCw, Phone, CheckSquare } from "lucide-react";
+import { MessageSquare, Pencil, PlusCircle, Trash2, FileText, Upload, Download, Send, RefreshCw, Phone, CheckSquare, ExternalLink } from "lucide-react";
 
 // Activity (edits + comments + uploads, with who/when) and Documents for a lead or deal.
 // Used by the Lead and Deal detail panels in every vertical.
@@ -54,10 +56,14 @@ export function RecordActivity({ type, id, t, refreshKey = 0 }: { type: "lead" |
           onKeyDown={e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) post(); }}
           className={`w-full bg-transparent text-xs outline-none resize-none ${t.text}`} />
         <div className="flex items-center justify-between">
-          <span className={`text-[10px] ${error ? "text-red-500" : t.textMuted}`}>{error || "Ctrl+Enter to post"}</span>
-          <button onClick={post} disabled={posting || !text.trim()} className="text-[11px] px-2.5 py-1 rounded-lg bg-blue-600 text-white disabled:opacity-40 flex items-center gap-1">
-            <Send className="w-3 h-3" /> Post
-          </button>
+          <span className={`text-[10px] ${error ? "text-red-500" : t.textMuted}`}>{error || "🎤 speak or type · Ctrl+Enter to post"}</span>
+          <span className="flex items-center gap-1.5">
+            <DictateButton title="Speak your comment" onText={x => setText(o => (o.trim() ? o.trim() + " " : "") + x)}
+/>
+            <button onClick={post} disabled={posting || !text.trim()} className="text-[11px] px-2.5 py-1 rounded-lg bg-blue-600 text-white disabled:opacity-40 flex items-center gap-1">
+              <Send className="w-3 h-3" /> Post
+            </button>
+          </span>
         </div>
       </div>
       {loading && !items.length ? <div className={`text-xs ${t.textMuted}`}>Loading history…</div> : (
@@ -135,13 +141,6 @@ export function RecordDocuments({ type, id, vertical, clientId, t, onChange }: {
     setBusy(false); load(); onChange?.();
   };
 
-  const download = async (doc: any) => {
-    const r = await fetch(`/api/documents/${doc.id}/download`);
-    if (!r.ok) { setError("Download failed"); return; }
-    const url = URL.createObjectURL(await r.blob());
-    const a = document.createElement("a"); a.href = url; a.download = doc.name; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
 
   return (
     <div className="space-y-2">
@@ -154,11 +153,12 @@ export function RecordDocuments({ type, id, vertical, clientId, t, onChange }: {
       {docs.map(d => (
         <div key={d.id} className={`flex items-center gap-2 rounded-lg border ${t.border} px-2.5 py-2`}>
           <FileText className={`w-4 h-4 flex-shrink-0 ${t.textMuted}`} />
-          <div className="min-w-0 flex-1">
-            <div className={`text-xs font-medium ${t.text} truncate`}>{d.name}</div>
+          <button onClick={() => openDocument(d)} title="Open in a new tab" className="min-w-0 flex-1 text-left">
+            <div className={`text-xs font-medium ${t.text} truncate hover:text-blue-500 hover:underline`}>{d.name}</div>
             <div className={`text-[10px] ${t.textMuted}`}>{d.created_by_name || "—"} · {ago(d.created_at)}</div>
-          </div>
-          <button onClick={() => download(d)} title="Download" className={`p-1.5 rounded-lg ${t.textMuted} hover:text-blue-500`}><Download className="w-3.5 h-3.5" /></button>
+          </button>
+          <button onClick={() => openDocument(d)} title="Open in a new tab" className={`p-1.5 rounded-lg ${t.textMuted} hover:text-blue-500`}><ExternalLink className="w-3.5 h-3.5" /></button>
+          <button onClick={() => openDocument(d, { download: true })} title="Download" className={`p-1.5 rounded-lg ${t.textMuted} hover:text-blue-500`}><Download className="w-3.5 h-3.5" /></button>
         </div>
       ))}
       {!docs.length && !busy && <div className={`text-[11px] ${t.textMuted} text-center py-2`}>No documents yet.</div>}

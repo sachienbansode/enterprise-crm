@@ -1,3 +1,4 @@
+import { BulkImportButton } from "./components/BulkImport";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { appConfirm, appToast, DialogHost } from "./lib/dialog";
 import CalendarPage from "./pages/CalendarPage";
@@ -26,6 +27,7 @@ import { MeetingView } from "./components/MeetingView";
 import PersonView from "./components/PersonView";
 import EmailComposer from "./components/EmailComposer";
 import ExportCsvButton from "./components/ExportCsvButton";
+import { openDocument } from "./lib/openDoc";
 import CardScanner from "./components/CardScanner";
 import AdminPipelineStagesV2 from "./components/AdminPipelineStages";
 import AdminRecordings from "./components/AdminRecordings";
@@ -2857,6 +2859,7 @@ function ClientsModule({ t, loggedUser }: { t: ReturnType<typeof useTheme>; logg
           <div className="ml-auto flex gap-2">
             <button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted} flex items-center gap-1`}><RefreshCw className="w-3.5 h-3.5" /></button>
             <ExportCsvButton screen="clients" params={{ search, searchField, type: filterType, status: filterStatus, kyc_status: filterKyc }} label="CSV" />
+            <BulkImportButton type="clients" />
 {canMerge && <button onClick={() => setDupOpen(true)} title="Find and merge duplicate clients" className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted} flex items-center gap-1.5`}><MergeIcon className="w-3.5 h-3.5" /> Duplicates</button>}
 <button onClick={() => window.dispatchEvent(new CustomEvent("cardscan:open", { detail: { forClients: true } }))} title="Create a client from a business card, QR code or website link" className="text-xs px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5"><ScanIcon className="w-3.5 h-3.5" /> Scan / Link</button>
             <button onClick={() => { setEditingClient(null); setCreateClientOpen(true); }} className="text-xs px-3 py-1.5 rounded-lg bg-blue-600 text-white flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> New Client</button>
@@ -4512,15 +4515,8 @@ function DocumentsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
                   <button onClick={() => loadVersions(doc.id)} className={`text-xs px-2.5 py-1.5 rounded-lg border ${showVersions === doc.id ? "border-blue-500 text-blue-400" : t.border + " " + t.textMuted} flex items-center gap-1 transition-colors`}>
                     <Clock className="w-3 h-3" /> History
                   </button>
-                  <button onClick={async () => {
-                    const r = await fetch(`${API_BASE}/api/documents/${doc.id}/download`);
-                    if (r.status === 422) { const j = await r.json(); appToast(j.message || "Document not available for download.", "error"); return; }
-                    if (!r.ok) { appToast("Download failed.", "error"); return; }
-                    const blob = await r.blob();
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a"); a.href = url; a.download = doc.name; a.click();
-                    setTimeout(() => URL.revokeObjectURL(url), 1000);
-                  }} className="text-blue-400 hover:underline text-xs flex items-center gap-1"><Download className="w-3 h-3" /> Download</button>
+                  <button onClick={() => openDocument(doc)} title="Open in a new tab" className="text-blue-400 hover:underline text-xs flex items-center gap-1"><ExternalLink className="w-3 h-3" /> Open</button>
+                  <button onClick={() => openDocument(doc, { download: true })} title="Download" className="text-blue-400 hover:underline text-xs flex items-center gap-1"><Download className="w-3 h-3" /></button>
                 </div>
               </div>
               {showVersions === doc.id && (
@@ -8665,6 +8661,7 @@ export function CRMApp() {
       const t = String(e.detail?.target || ""); setNiSheet(false); setMoreOpen(false); setPlusOpen(false);
       if (t.startsWith("desk:")) { try { localStorage.setItem("niytri_desk", t.slice(5)); } catch { /* ignore */ } if (!(activeV === "ib" && activePage === "leads")) navTo("ib" as Vertical, "leads"); }
       else if (t === "client:new") { if (!(activePage === "clients" && !activeV)) navTo(null, "clients"); }
+      else if (t === "company:new") { if (!(activeV === "ib" && activePage === "customers")) navTo("ib" as Vertical, "customers"); }
       else if (/^(lead|deal):/.test(t)) { const [k, v] = t.split(":"); const p = (k === "lead" ? "leads" : "deals") as Page; if (!(activeV === v && activePage === p)) navTo(v as Vertical, p); }
     };
     window.addEventListener("voice:open-form", go); return () => window.removeEventListener("voice:open-form", go);

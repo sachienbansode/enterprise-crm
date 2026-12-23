@@ -1,3 +1,4 @@
+import DictateButton from "./DictateButton";
 import { fmtINR, fmtINRStr, fmtAxisINR, useCurrUnit } from "../lib/money";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Bot, Sparkles, Send, Loader2, Plus, MessageSquare, Trash2, Search, Copy, Check, History, X, Database, BarChart3, Pencil, ThumbsUp, ThumbsDown, Wrench, PanelRight, Maximize2 } from "lucide-react";
@@ -461,7 +462,8 @@ export default function AIAssistant({ t, loggedUser, isDark, prompts, docked, on
             )}
             <div className={`flex gap-2 items-end ${t.bgCard} rounded-2xl border ${t.border} px-3 py-2 focus-within:border-violet-500/60 focus-within:ring-2 focus-within:ring-violet-500/15 transition-all`}>
               <textarea ref={inputRef} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }} rows={1}
-                placeholder="Ask about clients, pipeline, SRs, tasks… (Shift+Enter for a new line)" className={`flex-1 bg-transparent text-sm ${t.text} outline-none resize-none leading-relaxed py-1`} aria-label="Message" />
+                placeholder="Ask about clients, pipeline, SRs, tasks… or tap 🎤 to speak" className={`flex-1 bg-transparent text-sm ${t.text} outline-none resize-none leading-relaxed py-1`} aria-label="Message" />
+              <DictateButton title="Speak your question" onText={x => { setInput(o => (o.trim() ? o.trim() + " " : "") + x); setTimeout(() => inputRef.current?.focus(), 50); }} />
               <button onClick={() => send(input)} disabled={!input.trim() || busy} aria-label="Send" className="w-9 h-9 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 flex items-center justify-center flex-shrink-0 transition-colors">
                 {busy ? <Loader2 className="w-4 h-4 text-white animate-spin" /> : <Send className="w-4 h-4 text-white" />}
               </button>

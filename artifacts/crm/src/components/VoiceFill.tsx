@@ -1,3 +1,4 @@
+import { pageOff } from "../lib/rolePages";
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square, X, Sparkles, RefreshCw, AlertTriangle, CheckCircle2, Keyboard, AudioLines, CircleDashed, ChevronDown, ChevronUp, Compass } from "lucide-react";
 import { activeVoiceTarget, onTargetsChange, setPendingVoice, takePendingVoice, peekPendingVoice, requestVoiceForm, startVoice, type VoiceResult, type VoiceRoute } from "../lib/voice";
@@ -204,7 +205,8 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
     const VID: Record<string, string> = { "Retail Broking": "retail", "Corporate Broking": "corporate", "AIF": "aif", "Institutional Equities": "ie", "AMC": "amc" };
     const list: { id: string; label: string; hint?: string }[] = [];
     for (const d of s.desks || []) list.push({ id: `desk:${d.id}`, label: `New Investment Banking record — ${d.label} desk`, hint: "IB opportunity or mandate" });
-    list.push({ id: "client:new", label: "New client (Client Registry — individual or company)", hint: "no business yet" });
+    if ((s.desks || []).length) list.push({ id: "company:new", label: "New company with its promoters / directors (Companies & Promoters — Investment Banking)", hint: "IB company master; no opportunity yet" });
+    if (!pageOff("ClientRegistry")) list.push({ id: "client:new", label: "New client (Client Registry — individual or company)", hint: "no business yet" });
     for (const v of s.verticals || []) if (VID[v]) { list.push({ id: `lead:${VID[v]}`, label: `New ${v} lead / opportunity`, hint: "not yet won" }); list.push({ id: `deal:${VID[v]}`, label: `New ${v} deal`, hint: "won / being executed" }); }
     return list;
   };

@@ -88,6 +88,22 @@ function parseJson(out: string | null): any {
   try { return JSON.parse(s); } catch { return null; }
 }
 
+// POST /api/voice/dictate { audio_b64, mime, transcript? } → { text } — plain dictation (comments, notes): speech → text, nothing else.
+router.post("/dictate", async (req, res) => {
+  const b = req.body || {};
+  let text = clean(b.transcript).slice(0, 8000), source = text ? "device" : "";
+  if (b.audio_b64) {
+    try {
+      const buf = Buffer.from(String(b.audio_b64), "base64");
+      if (buf.length > 25 * 1048576) return res.status(413).json({ error: "Clip too long (max ~10 minutes)." });
+      const t = await transcribeClip(buf, String(b.mime || "audio/webm"));
+      if (t.text.trim()) { text = t.text.trim(); source = t.source; }
+    } catch (e: any) { if (!text) return res.status(502).json({ error: `Couldn't transcribe: ${String(e.message).slice(0, 150)}` }); }
+  }
+  if (!text) return res.status(400).json({ error: "Didn't catch anything — try again a little closer to the microphone." });
+  res.json({ text, source });
+});
+
 router.post("/fill", async (req, res) => {
   try {
     const b = req.body || {};
@@ -120,6 +136,8 @@ How to decide:
   equity raise / PE / pre-IPO → Equity Fundraising; IPO / SME IPO / QIP / rights / OFS / merchant banking → ECM; corporate debt / loans (not real estate) → Debt Syndication;
   real estate / project / construction / LRD → Real Estate Debt.
 - CLIENT: only adding a person or company to the client master, with no business mentioned.
+- COMPANY (company:new, kind "client"): adding a company with its promoters / directors / CFO for Investment Banking coverage, with no specific deal yet — prefer it over
+  client:new when the user talks about a company's promoters, management, CIN, sector or group, or when client:new is not in the list.
 - Vertical clues: demat / trading / equity / F&O / commodity / retail investor → Retail Broking; corporate client broking / treasury dealing → Corporate Broking;
   AIF / PMS / fund commitment / category II-III → AIF; institutional investors / FII / mutual fund houses buying research / block trades → Institutional Equities;
   mutual fund scheme / SIP / NFO / redemption (our own AMC) → AMC. If the vertical is not in the list, the user has no access: pick the nearest allowed form and say so in the reason, or ask.

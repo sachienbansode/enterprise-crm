@@ -1,3 +1,4 @@
+import { BulkImportButton } from "../BulkImport";
 import ExportCsvButton from "../ExportCsvButton";
 import PartyRelationships, { PersonLinks, useParty } from "../PartyRelationships";
 import { fmtINR } from "../../lib/money";
@@ -9,6 +10,10 @@ import {
   Phone, FileText, CheckSquare, Trash2, Globe, Clock, Star, ScanLine, ChevronRight, Maximize2, Minimize2,
 } from "lucide-react";
 import { LeadModal } from "../LeadDealModals";
+import { DeskForm } from "../desks/DeskForm";
+import InvestorLinks from "./InvestorLinks";
+import { openRecord } from "../../lib/openRecord";
+import { useVoiceTarget, useVoiceFormRequest, startVoice } from "../../lib/voice";
 import { RecordDocuments } from "../RecordActivity";
 import { TaskCompleteDialog, TaskDetail } from "../TaskDialogs";
 
@@ -54,6 +59,7 @@ export default function CompanyMaster({ t, isDark, loggedUser }: { t: any; isDar
   const [sectors, setSectors] = useState<string[]>([]);
   const [openId, setOpenId] = useState<string | null>(() => { try { const v = sessionStorage.getItem("ib_open_company"); sessionStorage.removeItem("ib_open_company"); return v; } catch { return null; } });
   const [form, setForm] = useState<any | null>(null); // null = closed; {} = new; company = edit
+  useVoiceFormRequest(x => x === "company:new", () => setForm({}));   // 🎤 "add a company …" spoken anywhere
 
   const load = useCallback(() => {
     setLoading(true);
@@ -89,6 +95,7 @@ export default function CompanyMaster({ t, isDark, loggedUser }: { t: any; isDar
           <div className="ml-auto flex gap-2 flex-shrink-0">
             <button onClick={load} aria-label="Refresh" className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button>
             <ExportCsvButton screen="ib-companies" params={{ search, sector }} label="CSV" />
+            <BulkImportButton type="companies" />
             <button onClick={() => window.dispatchEvent(new CustomEvent("cardscan:open", { detail: {} }))} className="text-xs px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5"><ScanLine className="w-3.5 h-3.5" /><span className="hidden sm:inline">Scan card</span></button>
             <button onClick={() => setForm({})} className="text-xs px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> New<span className="hidden sm:inline"> Company</span></button>
           </div>
@@ -169,6 +176,44 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
   const set = (k: string, v: any) => setF((p: any) => ({ ...p, [k]: v }));
 
   useEffect(() => { fetch("/api/users").then(r => r.json()).then(d => setUsers(Array.isArray(d) ? d : d?.data || [])).catch(() => {}); }, []);
+  // 🎤 Speak to fill: the company and (new company) its first promoter / director
+  const [voiceNote, setVoiceNote] = useState("");
+  useVoiceTarget({
+    id: isEdit ? `company-edit:${edit.id}` : "company:new", label: isEdit ? `Edit company ${edit.name}` : "New company (Companies & Promoters)",
+    fields: [
+      { k: "name", label: "Company name", kind: "text", required: true }, { k: "cin", label: "CIN", kind: "text", help: "21 characters, e.g. L17110MH1973PLC019786" },
+      { k: "sector", label: "Sector", kind: "select", options: sectors.length ? sectors : undefined }, { k: "industry", label: "Industry / sub-sector", kind: "text" },
+      { k: "group_name", label: "Business group", kind: "text" }, { k: "listed_status", label: "Listing status", kind: "select", options: LISTED },
+      { k: "exchange_symbol", label: "NSE / BSE symbol", kind: "text" }, { k: "hq_city", label: "Headquarters city", kind: "text" }, { k: "website", label: "Website", kind: "text" },
+      { k: "date_of_incorporation", label: "Date of incorporation", kind: "date" },
+      { k: "relationship_owner_id", label: "Relationship owner", kind: "user", options: users.map(u => ({ value: u.id, label: u.name })) },
+      { k: "relationship_strength", label: "Relationship strength", kind: "select", options: STRENGTH },
+      { k: "info_source", label: "Company info source", kind: "text" }, { k: "fin_year", label: "Financial year", kind: "text", help: "e.g. FY26" },
+      { k: "revenue_cr", label: "Revenue (₹ crore)", kind: "money" }, { k: "ebitda_cr", label: "EBITDA (₹ crore)", kind: "money" }, { k: "pat_cr", label: "PAT (₹ crore)", kind: "money" },
+      { k: "net_worth_cr", label: "Net worth (₹ crore)", kind: "money" }, { k: "valuation_cr", label: "Valuation (₹ crore)", kind: "money" },
+      ...(isEdit ? [] : [
+        { k: "p_name", label: "Promoter / director name", kind: "text" }, { k: "p_designation", label: "Promoter designation", kind: "text" },
+        { k: "p_role", label: "Promoter role", kind: "select", options: ROLES }, { k: "p_email", label: "Promoter e-mail", kind: "email" }, { k: "p_mobile", label: "Promoter mobile", kind: "phone" },
+      ]),
+      { k: "notes", label: "Notes", kind: "textarea" },
+    ],
+    getValues: () => { const p0 = f.people?.[0] || {}; return { ...f, people: undefined, p_name: p0.name, p_designation: p0.designation, p_role: p0.role_type, p_email: p0.email, p_mobile: p0.mobile }; },
+    close: onClose,
+    apply: vals => {
+      setF((o: any) => {
+        const n = { ...o };
+        for (const [k, x] of Object.entries(vals)) if (!k.startsWith("p_") && !k.startsWith("__")) n[k] = k === "cin" || k === "exchange_symbol" ? String(x).toUpperCase().replace(/\s+/g, "") : x;
+        if (!isEdit && ["p_name", "p_designation", "p_role", "p_email", "p_mobile"].some(k => vals[k] != null)) {
+          const people = [...(n.people || [{ name: "", designation: "", role_type: "Promoter", email: "", mobile: "" }])];
+          people[0] = { ...people[0], ...(vals.p_name != null && { name: vals.p_name }), ...(vals.p_designation != null && { designation: vals.p_designation }),
+            ...(vals.p_role != null && { role_type: vals.p_role }), ...(vals.p_email != null && { email: vals.p_email }), ...(vals.p_mobile != null && { mobile: vals.p_mobile }) };
+          n.people = people;
+        }
+        return n;
+      });
+      setVoiceNote(`Filled by voice: ${Object.keys(vals).filter(k => !k.startsWith("__")).length} field(s) — check and save.`); setError("");
+    },
+  });
   useEffect(() => {
     const h = setTimeout(() => {
       const q = new URLSearchParams({ cin: f.cin || "", name: f.name || "", exclude: edit?.id || "" });
@@ -208,9 +253,11 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
       <div onClick={e => e.stopPropagation()} className="bg-white dark:bg-gray-950 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-3xl max-h-[95vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-200 dark:border-gray-800">
           <div className="flex items-center gap-2"><Building2 className="w-4 h-4 text-amber-500" /><h2 className="text-base font-semibold text-gray-900 dark:text-white">{isEdit ? `Edit ${edit.name}` : "New Company"}</h2></div>
+          <button onClick={() => startVoice()} title="Speak to fill this form" className="ml-auto mr-1 text-xs px-3 py-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white flex items-center gap-1.5"><Mic className="w-3.5 h-3.5" /> Speak to Fill</button>
           <button onClick={onClose} aria-label="Close" className="p-2 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"><X size={16} /></button>
         </div>
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+          {voiceNote && <div className="text-xs px-3 py-2 rounded-lg bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-300">🎤 {voiceNote}</div>}
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <F label="Company name *" span2 hint={check?.similar?.length ? <span className="text-amber-600">Similar names already in the CRM: {check.similar.map((s: any) => s.name).join(", ")}</span> : null}>
               <input value={f.name || ""} onChange={e => set("name", e.target.value)} className={inputCls} placeholder="e.g. ABC Industries Limited" />
@@ -299,13 +346,14 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
 }
 
 // ─── Company 360 ──────────────────────────────────────────────────────────────
-type Tab = "overview" | "people" | "opportunities" | "meetings" | "timeline" | "tasks" | "documents";
+type Tab = "overview" | "people" | "opportunities" | "investors" | "meetings" | "timeline" | "tasks" | "documents";
 
 function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: { id: string; t: any; isDark: boolean; loggedUser?: any; onClose: () => void; onEdit: (c: any) => void; onChanged: () => void }) {
   const party = useParty(id);   // group view: relationships per business, people's other roles
   const [data, setData] = useState<any>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [oppOpen, setOppOpen] = useState(false);
+  const [deskPick, setDeskPick] = useState(false); const [deskCfg, setDeskCfg] = useState<any>(null);   // new IB opportunity → pick the desk → its form
   const [editOpp, setEditOpp] = useState<any>(null);
   const [person, setPerson] = useState<any | null>(null);
   const [newTask, setNewTask] = useState({ title: "", due_date: "", owner_id: "" });
@@ -345,6 +393,17 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
     await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...newTask, owner_id: newTask.owner_id || loggedUser?.id, client_id: id, vertical: "Investment Banking" }) });
     setNewTask({ title: "", due_date: "", owner_id: "" }); load();
   };
+  // 🎤 Speak to fill the promoter / management form
+  useVoiceTarget(person ? {
+    id: person.id ? `person-edit:${person.id}` : `person:new:${id}`, label: `${person.id ? "Edit" : "New"} promoter / management — ${c?.name || "company"}`,
+    fields: [
+      { k: "name", label: "Name", kind: "text", required: true }, { k: "designation", label: "Designation", kind: "text" },
+      { k: "role_type", label: "Role", kind: "select", options: ROLES }, { k: "email", label: "E-mail", kind: "email" }, { k: "mobile", label: "Mobile", kind: "phone" },
+      { k: "linkedin", label: "LinkedIn", kind: "text" }, { k: "notes", label: "Notes", kind: "textarea" },
+    ],
+    getValues: () => person, close: () => setPerson(null),
+    apply: vals => setPerson((o: any) => ({ ...o, ...Object.fromEntries(Object.entries(vals).filter(([k]) => !k.startsWith("__"))) })),
+  } : null);
   const savePerson = async () => {
     if (!person?.name?.trim()) return;
     const r = await fetch(person.id ? `/api/ib/people/${person.id}` : `/api/ib/companies/${id}/people`, { method: person.id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(person) });
@@ -359,7 +418,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
   const partyPeople: Record<string, any> = Object.fromEntries((party?.people || []).map((x: any) => [x.id, x]));
   const tabs: { id: Tab; label: string; n?: number }[] = [
     { id: "overview", label: "Overview" }, { id: "people", label: "People", n: data?.people?.length },
-    { id: "opportunities", label: "Opportunities", n: data?.opportunities?.length }, { id: "meetings", label: "Meetings", n: meetings.length }, { id: "timeline", label: "Timeline", n: data?.timeline?.length },
+    { id: "opportunities", label: "Opportunities", n: data?.opportunities?.length }, { id: "investors", label: "Investors" }, { id: "meetings", label: "Meetings", n: meetings.length }, { id: "timeline", label: "Timeline", n: data?.timeline?.length },
     { id: "tasks", label: "Tasks", n: openTasks.length }, { id: "documents", label: "Documents", n: data?.documents?.length },
   ];
 
@@ -394,7 +453,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
             <button onClick={() => window.dispatchEvent(new CustomEvent("recorder:open", { detail: { client_id: c.id, client_name: c.name, title: `Meeting with ${c.name}` } }))} className="text-xs py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white flex items-center justify-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-white" /> Record</button>
             <button onClick={() => quickLog({ client_id: c.id, client_name: c.name })} className="text-xs py-2 rounded-lg bg-violet-600 text-white flex items-center justify-center gap-1.5"><Mic className="w-3.5 h-3.5" /> Quick Log</button>
-            <button onClick={() => setOppOpen(true)} className={`text-xs py-2 rounded-lg border ${t.border} ${t.textSub} flex items-center justify-center gap-1.5`}><TrendingUp className="w-3.5 h-3.5" /> Opportunity</button>
+            <button onClick={() => setDeskPick(true)} className={`text-xs py-2 rounded-lg border ${t.border} ${t.textSub} flex items-center justify-center gap-1.5`}><TrendingUp className="w-3.5 h-3.5" /> Opportunity</button>
             <button onClick={() => { setEditMode(true); setPerson({ name: "", designation: "", role_type: "Promoter", email: "", mobile: "" }); }} className={`text-xs py-2 rounded-lg border ${t.border} ${t.textSub} flex items-center justify-center gap-1.5`}><Users className="w-3.5 h-3.5" /> Person</button>
           </div>
         </div>
@@ -499,7 +558,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
               {data.opportunities.map((o: any) => {
                 const overdue = o.next_action_date && new Date(o.next_action_date) < today && !["closed", "lost"].includes(o.stage);
                 return (
-                  <button key={o.id} onClick={() => setEditOpp(o)} className={`${card} w-full text-left`}>
+                  <button key={o.id} onClick={() => String(o.business_line || "").startsWith("ib_") ? openRecord("lead", { id: o.id, vertical: o.vertical }) : setEditOpp(o)} className={`${card} w-full text-left`}>
                     <div className="flex items-center gap-2">
                       <div className={`text-xs font-semibold ${t.text} flex-1 min-w-0 truncate`}>{o.name}</div>
                       <span className={`text-[10px] px-1.5 py-0.5 rounded ${o.stage === "lost" ? "bg-red-500/15 text-red-500" : o.stage === "closed" ? "bg-emerald-500/15 text-emerald-500" : "bg-blue-500/15 text-blue-500"}`}>{o.stage_label}</span>
@@ -511,7 +570,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
                 );
               })}
               {!data.opportunities.length && <div className={`text-xs ${t.textMuted}`}>No opportunities yet.</div>}
-              <button onClick={() => setOppOpen(true)} className="text-xs text-amber-600 flex items-center gap-1"><Plus className="w-3 h-3" /> New opportunity</button>
+              <button onClick={() => setDeskPick(true)} className="text-xs text-amber-600 flex items-center gap-1"><Plus className="w-3 h-3" /> New opportunity</button>
             </div>
           )}
 
@@ -584,6 +643,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
             </div>
           )}
 
+          {tab === "investors" && <InvestorLinks mode="company" companyId={c.id} />}
           {tab === "documents" && <RecordDocuments type="client" id={c.id} vertical="Investment Banking" clientId={c.id} t={t} onChange={load} />}
         </div>
       </>)}
@@ -591,7 +651,8 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
       {person && (
         <div className="fixed inset-0 animate-in fade-in duration-200 z-50 bg-black/50 flex items-end sm:items-center justify-center sm:p-4" onClick={() => setPerson(null)}>
           <div onClick={e => e.stopPropagation()} className="w-full sm:max-w-md bg-white dark:bg-gray-950 rounded-t-2xl sm:rounded-2xl p-4 space-y-3">
-            <div className="text-sm font-semibold text-gray-900 dark:text-white">{person.id ? "Edit person" : "Add promoter / management"}</div>
+            <div className="flex items-center gap-2"><div className="text-sm font-semibold text-gray-900 dark:text-white flex-1">{person.id ? "Edit person" : "Add promoter / management"}</div>
+              <button onClick={() => startVoice()} title="Speak to fill" className="text-xs px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white flex items-center gap-1"><Mic className="w-3.5 h-3.5" /> Speak</button></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <F label="Name *" span2><input value={person.name || ""} onChange={e => setPerson({ ...person, name: e.target.value })} className={inputCls} /></F>
               <F label="Designation"><input value={person.designation || ""} onChange={e => setPerson({ ...person, designation: e.target.value })} className={inputCls} /></F>
@@ -609,6 +670,9 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
           </div>
         </div>
       )}
+      {deskPick && <DeskPicker company={c?.name} onClose={() => setDeskPick(false)} onPick={cfg => { setDeskPick(false); setDeskCfg(cfg); }} />}
+      {deskCfg && c && <DeskForm cfg={deskCfg} preset={{ company: { id: c.id, name: c.name, sector: c.sector, city: c.hq_city, website: c.website }, sector: c.sector, city: c.hq_city, website: c.website }}
+        onClose={() => setDeskCfg(null)} onSaved={() => { setDeskCfg(null); load(); onChanged(); }} />}
       <LeadModal open={oppOpen || !!editOpp} onClose={() => { setOppOpen(false); setEditOpp(null); }} onSaved={() => { load(); onChanged(); }}
         vertical="Investment Banking" verticalId="ib" editLead={editOpp ? { ...editOpp, client_name: c?.name } : undefined} currentUser={loggedUser}
         defaultClientId={c?.id} defaultClientName={c?.name} />
@@ -616,5 +680,26 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
       {taskDetail && <TaskDetail id={taskDetail} onClose={() => setTaskDetail(null)} onChanged={load} />}
     </div>
     </>
+  );
+}
+
+// Which desk the new opportunity goes on (only the desks this user works on). It then opens that desk's own form, so the record shows on the desk.
+function DeskPicker({ company, onClose, onPick }: { company?: string; onClose: () => void; onPick: (cfg: any) => void }) {
+  const [lines, setLines] = useState<any[] | null>(null); const [busy, setBusy] = useState("");
+  useEffect(() => { fetch("/api/lines?vertical=ib").then(r => r.json()).then(d => setLines(Array.isArray(d) ? d : [])).catch(() => setLines([])); }, []);
+  useEffect(() => { if (lines?.length === 1) pick(lines[0].id); }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = async (id: string) => { setBusy(id); const r = await fetch(`/api/lines/${id}/config`).catch(() => null); setBusy(""); if (r?.ok) onPick(await r.json()); };
+  return (
+    <div className="fixed inset-0 z-[70] bg-black/40 flex items-end sm:items-center justify-center" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="w-full sm:max-w-md bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl p-4 space-y-3">
+        <div className="flex items-center gap-2"><div className="flex-1"><div className="font-semibold text-gray-900 dark:text-white">New opportunity</div><div className="text-xs text-gray-500">{company ? `${company} — ` : ""}which desk?</div></div>
+          <button onClick={onClose} aria-label="Close" className="p-2 text-gray-500"><X className="w-4 h-4" /></button></div>
+        {!lines ? <div className="py-6 text-center text-sm text-gray-500">Loading…</div> : !lines.length ? <div className="py-6 text-center text-sm text-gray-500">No IB desk is part of your access.</div> :
+          <div className="grid grid-cols-1 gap-2">{lines.map(l => (
+            <button key={l.id} onClick={() => pick(l.id)} disabled={!!busy} className="text-left px-3 py-3 rounded-xl border border-gray-200 dark:border-gray-700 hover:border-amber-500 disabled:opacity-60">
+              <div className="text-sm font-semibold text-gray-900 dark:text-white">{l.label}{busy === l.id ? " …" : ""}</div>{l.sub && <div className="text-xs text-gray-500">{l.sub}</div>}
+            </button>))}</div>}
+      </div>
+    </div>
   );
 }

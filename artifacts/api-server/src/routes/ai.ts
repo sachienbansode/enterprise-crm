@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { query, pool } from "../lib/db";
 import { encrypt, decrypt } from "../lib/crypto";
-import { visibleNames } from "../lib/visibility";
+import { visibleNames, visibleIds, deskSql } from "../lib/visibility";
 import { VERTICALS, runScoped, schemaText, renderResults, makeMasker, type Scope } from "../lib/aiAgent";
 import { guardSql, ZERO_ROWS_HINT, lessonsFor, exportLessons, importLessons, autoApproveOn, lessonEvent } from "../lib/aiLearning";
 import { guideForNI } from "../lib/userGuide";
@@ -266,6 +266,25 @@ function splitOptions(text: string): { body: string; options: string[] } {
   const options = m[1].split("|").map(x => x.replace(/^[\s\-*•\d.)]+|[\s*]+$/g, "").trim()).filter(x => x.length > 1).slice(0, 8);
   return { body: (text.slice(0, m.index) + text.slice(m.index + m[0].length)).trim(), options };
 }
+/** CRM records (clients / companies, opportunities, deals) whose names appear in the question, limited to what the user may see. */
+async function crmNamesIn(q: string): Promise<string> {
+  const words = [...new Set((q.toLowerCase().match(/[a-z][a-z0-9&.-]{3,}/g) || []).filter(w => !STOP.has(w)))].slice(0, 12);
+  if (!words.length) return "";
+  try {
+    const ids = await visibleIds(), names = await visibleNames();
+    const pats = words.map(w => `%${w}%`);
+    const cl = (await query(`SELECT c.client_code AS code, c.name FROM clients c
+        WHERE COALESCE(c.status,'') <> 'Merged' AND lower(split_part(regexp_replace(c.name, '^(the|m/s\\.?)\\s+', '', 'i'), ' ', 1)) = ANY($1)
+          AND (NOT EXISTS (SELECT 1 FROM client_verticals cv WHERE cv.client_id=c.id) OR EXISTS (SELECT 1 FROM client_verticals cv WHERE cv.client_id=c.id AND cv.vertical = ANY($2)))
+        ORDER BY c.name LIMIT 5`, [words, ids])).rows;
+    const ld = (await query(`SELECT l.lead_code AS code, l.name FROM leads l WHERE l.stage <> 'deleted' AND l.vertical = ANY($2) AND ${deskSql("l")} AND lower(l.name) LIKE ANY($1) ORDER BY l.updated_at DESC LIMIT 4`, [pats, names])).rows;
+    const dl = (await query(`SELECT d.deal_code AS code, d.name FROM deals d WHERE d.stage <> 'deleted' AND d.vertical = ANY($2) AND lower(d.name) LIKE ANY($1) ORDER BY d.updated_at DESC LIMIT 4`, [pats, names])).rows;
+    const all = [...cl, ...ld, ...dl];
+    if (!all.length) return "";
+    return `\n\nCRM RECORDS NAMED IN THIS QUESTION (it is about CRM data — look them up and answer; do not decline): ${all.map(r => `${r.name} (${r.code})`).join("; ")}`;
+  } catch { return ""; }
+}
+const STOP = new Set(["what","whats","how","about","tell","more","with","from","this","that","there","their","them","they","have","does","show","give","list","many","much","which","when","where","doing","going","status","update","latest","info","details","please","company","client","software","limited","private","india","group","the","and","any","open","today","week","month","year","deal","deals","lead","leads","opportunity","opportunities","meeting","meetings","task","tasks","service","request","requests","our","your","mine","name","know","happening"]);
 /** Next questions when the model gave none: about the record the answer is on, else general ones. */
 function defaultFollowUps(question: string, answer: string): string[] {
   const name = (answer.match(/\*\*([A-Z][^*\n]{2,60}?(?:Ltd|Limited|LLP|Pvt|Fund|Capital|Partners|Industries|Group|Office|Corp|Inc)\.?)\*\*/) || answer.match(/\b([A-Z][A-Za-z&.]+(?: [A-Z][A-Za-z&.]+){0,5} (?:Ltd|Limited|LLP|Fund|Capital|Partners|Industries|Group|Office))\b/) || [])[1];
@@ -562,6 +581,9 @@ HOW YOU WORK
   jokes, coding, homework — is outside your area: do NOT answer it, not even partly or "as of my last update". Reply in one or two sentences:
   "I'm NIYTRI Intelligence — I can only help with your CRM work: your clients, pipeline, deals, tasks, service requests and how to use the CRM." then OPTIONS with
   up to 3 useful CRM questions for this user. A market or company question that matters for their work (e.g. a client's sector, an IPO's terms) is in scope.
+  BEFORE declining, look the words up: any name of a company, person, project or fund in the question ("how is Lattice Software", "what about Raghav")
+  may be a client, company, opportunity, deal or investor — search clients / leads / deals / company_people by name first (ILIKE '%word%'). If it is in the
+  CRM, answer about that record (status, business with us, open items, recent activity). Decline only when nothing matches AND the question is clearly outside work.
 - Follow-up questions refer to the conversation; earlier answers list the data they used.
 - The data below is ALREADY limited to what this user may see; do not add access filters.
 
@@ -621,6 +643,7 @@ HOW TO ANSWER (when you have what you need)
 - Personal data may appear masked (e.g. XXXX) — show it as given.
 - When the user has to pick something (which vertical, which desk, which record, which topic) — or a question is broad, like "how do I use this app" — keep the text short and give the choices on their own line: OPTIONS: <choice> | <choice> | …  (2–8 short choices, written as what the user would say, e.g. "Create an IB record"). They appear as buttons; the tapped one is sent as the user's next message. Don't also list the same choices in the text.
 - Finish with one final line: FOLLOW-UPS: <question> | <question> | <question>  (three short, natural next questions for this user).`;
+    system += await crmNamesIn(userQuestion);   // names in the question that are CRM records → never refused as off-topic
     system += await lessonsFor(correction ? correction.question : message);   // approved lessons from user feedback
     system += await guideForNI(req.user, userQuestion).catch(() => "");   // User Guide: how-to answers within the user's access; never the Admin module
     if (correction) {

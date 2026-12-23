@@ -53,6 +53,10 @@ export function viewSql(allowed: Set<string>, scope: Scope): { name: string; sql
                             FROM public.ib_deal_lenders x ${JOIN}`);
     add("ib_disbursements", `SELECT x.*, ${OPP} FROM public.ib_disbursements x ${JOIN}`);
   }
+  if (allowed.has("leads") && allowed.has("clients")) add("investor_links", `SELECT x.id, x.status, x.is_final, x.amount_cr, x.note, x.final_by, x.final_at, x.created_at, x.updated_at,
+      i.name AS investor_name, i.investor_type, c.name AS company_name, c.client_code, x.client_id, x.lead_id, l.lead_code, l.name AS opportunity_name
+      FROM public.investor_links x JOIN public.investors i ON i.id = x.investor_id JOIN pg_temp.clients c ON c.id = x.client_id
+      LEFT JOIN pg_temp.leads l ON l.id = x.lead_id WHERE x.lead_id IS NULL OR l.id IS NOT NULL`);
   if (allowed.has("deals")) add("deals", `SELECT d.*, ${RUPEES("d.value")} AS value_rupees FROM public.deals d WHERE d.stage <> 'deleted' AND ${vn.replace("vertical", "d.vertical")}`);
   if (allowed.has("service_requests")) add("service_requests", `SELECT * FROM public.service_requests WHERE ${vnNull}`);
   if (allowed.has("documents")) add("documents", `SELECT id, doc_code, name, type, client_id, sr_id, lead_id, deal_id, vertical, status, current_version, created_by, created_at, updated_at FROM public.documents WHERE ${vnNull}`);
@@ -187,6 +191,8 @@ export async function schemaText(allowed: Set<string>): Promise<string> {
   const st = await query(`SELECT entity, vertical, string_agg(stage_id || CASE WHEN is_won THEN ' (won)' WHEN is_lost THEN ' (lost)' ELSE '' END || ' = ' || label, ', ' ORDER BY sort_order) AS s
                             FROM public.pipeline_stages WHERE is_active GROUP BY entity, vertical ORDER BY entity, vertical`).catch(() => ({ rows: [] as any[] }));
   const stages = st.rows.map(r => `  ${r.entity} / ${r.vertical}: ${r.s}`).join("\n");
+  if (allowed.has("leads") && allowed.has("clients")) parts.push(`investor_links — Investors linked to companies and (optionally) a transaction / opportunity. is_final = the investor is FINAL for that transaction. amount_cr = ₹ crore. status: Approached / Interested / In discussion / Due diligence / Term sheet / Committed / Invested / Existing investor / Declined.
+    id uuid, status text, is_final boolean, amount_cr numeric, note text, final_by text, final_at timestamptz, created_at timestamptz, updated_at timestamptz, investor_name text, investor_type text, company_name text, client_code text, client_id uuid, lead_id uuid, lead_code text, opportunity_name text`);
   parts.push(`my_calendar — The signed-in user's OWN calendar: Outlook / Teams events (same as My Calendar) and CRM meetings, from 7 days ago to 30 days ahead. Use it for "my meetings", "today's schedule", "actionables" / "what's on my plate" (together with tasks owned by the user). Today's meetings: start_at::date = current_date (session time zone is IST). Upcoming: start_at >= now(). Ignore is_cancelled rows unless asked.
     subject text, start_at timestamptz, end_at timestamptz, organizer text, attendees text, location text, is_online boolean, join_url text, source text, status text, client_name text, is_cancelled boolean`);
   const text = `${parts.join("\n\n")}\n\nPIPELINE STAGES (stage_id = label):\n${stages}`;

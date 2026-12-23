@@ -93,7 +93,16 @@ router.get("/:id/download", async (req, res) => {
     if (doc.s3_bucket === "local" && doc.s3_key) {
       const filePath = join(UPLOAD_DIR, doc.s3_key);
       if (!existsSync(filePath)) return res.status(404).json({ error: "File not found on disk" });
-      res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(doc.name)}"`);
+      // ?inline=1 → shown in the browser tab (PDF, images, text); otherwise downloaded
+      const MIME: Record<string, string> = { ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp",
+        ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8", ".json": "application/json", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".wav": "audio/wav",
+        ".m4a": "audio/mp4", ".webm": "video/webm", ".doc": "application/msword", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".xls": "application/vnd.ms-excel", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation" };
+      const ext = extname(doc.name || doc.s3_key || "").toLowerCase();
+      const inline = req.query.inline === "1" && ext !== ".svg" && ext !== ".html" && ext !== ".htm";   // never render active content inline
+      res.setHeader("Content-Type", MIME[ext] || "application/octet-stream");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(doc.name)}`);
       res.setHeader("Content-Length", String(statSync(filePath).size));
       return createReadStream(filePath).pipe(res);
     }

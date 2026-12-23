@@ -6,6 +6,16 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "23 Dec 2026", title: "Investors, Bulk Upload and the 22-Dec Meeting Items", items: [
+    "Speak to Fill on the New Company form and the Promoter / Management form in Companies & Promoters. An IB user saying \"add a company…\" lands on the company form, not the Client Registry.",
+    "A new opportunity from Company 360 first asks which desk, then opens that desk's own form with the company filled in. It now shows on the desk and in desk search. Older IB opportunities without a desk were moved to the right desk.",
+    "Investors ↔ companies: link an investor to a company, at company level or for a specific transaction. Company 360 has an Investors tab; the Investor page lists its companies and transactions.",
+    "★ Final investor: tag the investors finalised for a transaction. The tag shows on the desk record and is noted in the opportunity's history.",
+    "Investor Quick Log: log calls, meetings and notes from the Investor page and see the investor's activity there.",
+    "Bulk upload for data migration (admins and vertical admins): companies with promoters, people, investors, clients and opportunities for each IB desk. Download a template, fill it in Excel, save as CSV, Check, then Import. Every row follows the same rules as the form, and problems can be downloaded.",
+    "🎤 Speak your comment in History → Add a comment.",
+    "Uploaded files open in a new browser tab (PDF, images, text). The download button is still there.",
+  ] },
   { date: "22 Dec 2026", title: "CSV Downloads, E-mail from the CRM, People Search, NI Knows Your Calendar", items: [
     "Download CSV on every list screen: clients, opportunities, deals, IB desks, companies, investors, service requests, call audits, users, audit log and My Workspace. Only admins and vertical admins see it.",
     "Personal details in downloads are always masked: e-mail, mobile, PAN, Aadhaar, date of birth, address and account numbers. Every download is recorded in the audit log.",

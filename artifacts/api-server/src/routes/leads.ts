@@ -1,3 +1,4 @@
+import { adoptIbLead } from "../lib/ibAdopt";
 import { nextDealCode } from "./deals";
 import { Router } from "express";
 import { query } from "../lib/db";
@@ -268,6 +269,10 @@ router.post("/", async (req, res) => {
        opportunity_type || null, next_action || null, next_action_date || null, lost_reason || null, numOrNull(expected_fee), numOrNull(probability), createdLost ? lost_comment || null : null, JSON.stringify(flow.path)],
     );
     await noteStageChange("lead", result.rows[0].id, req.user, { from: "New", to: flow.target || stage, skipped: flow.skipped, comment: req.body.stage_comment });
+    if (vertical === "Investment Banking") {   // IB opportunities always sit on a desk (else no desk list / search shows them)
+      const line = await adoptIbLead(result.rows[0].id, req.body.business_line, req.user?.name).catch(() => null);
+      if (line) Object.assign(result.rows[0], (await query("SELECT business_line, stage, lead_code FROM leads WHERE id=$1", [result.rows[0].id])).rows[0]);
+    }
     await syncClosedState(result.rows[0].id, result.rows[0].stage, req.user?.name);
     if (createdLost && lost_comment) await postLostComment(result.rows[0].id, req.user, await stageLabel(stage), lost_reason, lost_comment);
 

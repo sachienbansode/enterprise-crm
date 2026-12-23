@@ -1,3 +1,4 @@
+import { BulkImportButton } from "../BulkImport";
 import ExportCsvButton from "../ExportCsvButton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, SlidersHorizontal, Download, RefreshCw, AlertTriangle, Briefcase, CalendarClock, ChevronLeft, ChevronRight, Settings2, LayoutGrid, ChevronDown, X } from "lucide-react";
@@ -106,6 +107,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           <div className="min-w-0 flex-1"><div className="text-[13px] text-slate-500 truncate">{d.sub}</div></div>
           {cfg?.can_admin && <button onClick={() => setAdmin(true)} title="Dropdown values" className="hidden sm:flex h-9 px-3 rounded-xl border border-slate-200 dark:border-gray-700 text-xs text-slate-600 dark:text-gray-300 items-center gap-1.5"><Settings2 className="w-4 h-4" />Dropdowns</button>}
           <ExportCsvButton url={`/api/lines/${desk}/export.csv?${tile ? `tile=${tile}` : `view=${view}`}`} iconOnly className="h-9 w-9 rounded-xl border border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300 flex items-center justify-center flex-shrink-0" />
+          <BulkImportButton type={`desk:${desk}`} label="" className="h-9 w-9 rounded-xl border border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300 flex items-center justify-center flex-shrink-0" />
           <button onClick={() => setCreating(true)} disabled={!cfg} className="flex flex-shrink-0 h-9 px-3 sm:px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold items-center gap-1.5 disabled:opacity-50"><Plus className="w-4 h-4" />New</button>
         </div>}
         {/* desk dashboard */}
