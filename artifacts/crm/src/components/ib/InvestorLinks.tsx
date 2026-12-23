@@ -33,9 +33,11 @@ function Summary({ s }: { s: any }) {
     <div className="rounded-xl bg-gray-50 dark:bg-gray-800/60 p-3 space-y-2">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
         <div><div className="text-gray-500">Raising</div><div className="font-semibold text-gray-900 dark:text-white">{cr(s.requested)}</div></div>
-        <div><div className="text-gray-500">Approved</div><div className="font-semibold text-emerald-600">{cr(s.approved)}{s.coverage_pct != null ? ` · ${s.coverage_pct}%` : ""}</div></div>
+        <div><div className="text-gray-500">Approved</div><div className="font-semibold text-emerald-600">{cr(s.approved)}{s.coverage_pct != null ? ` · ${s.coverage_pct}%` : ""}</div>
+          {s.coverage_pct > 100 && <div className="text-[11px] font-semibold text-amber-600" title="Investors approved more than the raise (oversubscribed). Commitments stay capped at the deal size.">Oversubscribed {(s.coverage_pct / 100).toFixed(2).replace(/\.?0+$/, "")}×</div>}</div>
         <div><div className="text-gray-500">Committed</div><div className="font-semibold text-teal-600">{cr(s.committed)}</div></div>
-        <div><div className="text-gray-500">Still to raise</div><div className={`font-semibold ${s.shortfall ? "text-amber-600" : "text-emerald-600"}`}>{s.shortfall == null ? "—" : s.shortfall ? cr(s.shortfall) : "Fully covered"}</div></div>
+        <div><div className="text-gray-500">Still to raise</div><div className={`font-semibold ${s.shortfall ? "text-amber-600" : "text-emerald-600"}`}>{s.shortfall == null ? "—" : s.shortfall ? cr(s.shortfall) : "Fully covered"}</div>
+          {s.coverage_pct > 100 && s.requested > 0 && <div className="text-[11px] text-gray-500">Commit up to {cr(s.requested)} in total</div>}</div>
       </div>
       {s.requested ? <div className="h-1.5 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} /></div> : null}
       <div className="flex flex-wrap gap-1.5 text-[10.5px]">

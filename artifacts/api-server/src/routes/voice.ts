@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { query } from "../lib/db";
-import { nameKey, nameSimilarity, SAME } from "../lib/nameMatch";
+import { nameKey, nameSimilarity } from "../lib/nameMatch";
 import { aiComplete } from "./ai";
 import { transcribeClip } from "./meetings";
 import { LENDER_STATUSES } from "../lib/businessLines";
@@ -41,16 +41,26 @@ function toNumber(v: any): number | null {
   const n = Number(m[1]);
   return m[2]?.startsWith("cr") ? n : /^(l|lac|lakh)/.test(m[2] || "") ? n / 100 : /^(m|mn|million)$/.test(m[2] || "") ? n / 10 : m[2] === "k" ? n / 10000 : n;
 }
-async function matchClient(name: string, companyOnly: boolean) {
-  const s = clean(name); if (s.length < 2) return null;
-  const rows = (await query(`SELECT id, name, client_code, sector, hq_city AS city, website, type FROM clients WHERE COALESCE(status,'') <> 'Merged' AND name ILIKE $1
-                              ${companyOnly ? "AND type <> 'Individual'" : ""} ORDER BY length(name) LIMIT 20`, [`%${s.split(/\s+/)[0]}%`])).rows;
-  // Whole-name match only: "Prithviraj Services Pvt Ltd" must not pick "Prithviraj Pvt Ltd". Same name ignoring Pvt / Ltd / punctuation,
-  // or a one-letter typo with the same number of words — anything else is a new company.
-  const k = nameKey(s), words = k.split(" ").length;
-  const hit = rows.find((r: any) => nameKey(r.name) === k)
-    || rows.find((r: any) => { const rk = nameKey(r.name); return rk.split(" ").length === words && nameSimilarity(rk, k) >= SAME; }) || null;
-  return hit ? { id: hit.id, name: hit.name, sector: hit.sector || undefined, city: hit.city || undefined, website: hit.website || undefined } : null;
+/** Existing clients / companies that look like the spoken name. exact = same name ignoring Pvt / Ltd / punctuation; similar = shares the
+ *  distinctive words or a near spelling ("Prithviraj Services Pvt Ltd" ~ "Prithviraj Pvt Ltd"). The user decides: use one of them or create a new one. */
+async function clientCandidates(name: string, companyOnly: boolean) {
+  const s = clean(name); if (s.length < 2) return { exact: null as any, similar: [] as any[] };
+  const k = nameKey(s); const words = k.split(" ").filter(w => w.length > 2);
+  if (!words.length) words.push(k.split(" ")[0] || s);
+  const rows = (await query(`SELECT id, name, client_code, sector, hq_city AS city, website, type FROM clients WHERE COALESCE(status,'') <> 'Merged'
+                              ${companyOnly ? "AND type <> 'Individual'" : ""} AND name ILIKE ANY($1) ORDER BY length(name) LIMIT 60`, [[...new Set(words.slice(0, 4).flatMap(w => [`%${w}%`, ...(w.length > 5 ? [`%${w.slice(0, 5)}%`] : [])]))]])).rows;
+  const pick = (r: any) => ({ id: r.id, name: r.name, client_code: r.client_code || undefined, sector: r.sector || undefined, city: r.city || undefined, website: r.website || undefined });
+  let exact: any = null; const similar: any[] = [];
+  for (const r of rows) {
+    const rk = nameKey(r.name);
+    if (rk === k) { exact = exact || pick(r); continue; }
+    const rw = rk.split(" ");
+    const shared = words.filter(w => rw.includes(w)).length;
+    const score = Math.max(nameSimilarity(rk, k), shared ? shared / Math.max(words.length, rw.filter(w => w.length > 2).length || 1) : 0);
+    if (score >= 0.5 || (shared && rw[0] === k.split(" ")[0])) similar.push({ ...pick(r), score: Math.round(score * 100) });
+  }
+  similar.sort((a, b) => b.score - a.score);
+  return { exact, similar: similar.slice(0, 5) };
 }
 
 /** Check one value against its field; returns the value the form should get, or undefined if it can't be used. */
@@ -73,8 +83,10 @@ async function coerce(f: VField, v: any): Promise<{ value: any; display: string 
     case "phone": { const d = clean(v).replace(/[^\d+]/g, ""); return d.replace(/\D/g, "").length >= 8 ? { value: d, display: d } : undefined; }
     case "company": case "client": {
       const name = typeof v === "object" ? clean(v.name) : clean(v); if (!name) return undefined;
-      const hit = await matchClient(name, f.kind === "company");
-      return hit ? { value: hit, display: `${hit.name} (existing)` } : { value: { name }, display: `${name} (new)` };
+      const { exact, similar } = await clientCandidates(name, f.kind === "company");
+      if (exact) return { value: exact, display: `${exact.name} (existing)`, choices: similar.length ? { spoken: name, options: [exact, ...similar].slice(0, 5), chosen: exact.id } : undefined } as any;
+      if (similar.length) return { value: { name }, display: `${name} — new or existing?`, choices: { spoken: name, options: similar, chosen: null, ask: true } } as any;
+      return { value: { name }, display: `${name} (new)` };
     }
     case "lenders": {
       const list = (Array.isArray(v) ? v : []).map((x: any) => ({ name: clean(x?.name || x), status: LENDER_STATUSES.find(s => s.toLowerCase() === clean(x?.status).toLowerCase()) || "To Approach", note: null }))
@@ -196,6 +208,11 @@ Current values: ${JSON.stringify(current).slice(0, 3000)}`, `${b.prior ? `Earlie
       const c = await coerce(f, val);
       if (c) filled[k] = { ...c, said: clean((raw as any)?.said).slice(0, 200), label: f.label };
       else if (val != null && val !== "") unmatched.push({ about: f.label, said: clean((raw as any)?.said) || clean(val) });
+    }
+    if (/^company:new$/.test(String(t.id || "")) && filled.name) {
+      const { exact, similar } = await clientCandidates(String(filled.name.value), true);
+      const options = [...(exact ? [exact] : []), ...similar].slice(0, 5);
+      if (options.length) (filled.name as any).choices = { spoken: String(filled.name.value), options, chosen: null, ask: true, open: true, exact: !!exact };
     }
     const isEmpty = (v: any) => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !v.name && !v.id && !Object.keys(v).length);
     const emptyNow = (f: VField) => !filled[f.k] && isEmpty(t.values?.[f.k]);

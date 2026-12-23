@@ -128,7 +128,8 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
   const sr = useRef<any>(null); const finalText = useRef(""); const timer = useRef<any>(null); const raf = useRef<number>(0);
   const prior = useRef(""); const lastTranscript = useRef(""); const liveRef = useRef("");
   // everything captured by voice on this form so far (all rounds), and the fields being asked for right now
-  type Cap = { label: string; display: string; said: string; round: number; changed: boolean };
+  type Choice = { spoken: string; options: { id: string; name: string; client_code?: string; city?: string; sector?: string; score?: number }[]; chosen: string | null; ask?: boolean; open?: boolean; exact?: boolean; picked?: boolean };
+  type Cap = { label: string; display: string; said: string; round: number; changed: boolean; choices?: Choice };
   const [captured, setCaptured] = useState<Record<string, Cap>>({}); const round = useRef(0); const capRef = useRef<Record<string, Cap>>({});
   const [focus, setFocus] = useState<{ k: string; label: string }[]>([]); const focusRef = useRef<{ k: string; label: string }[]>([]);
   const [showMore, setShowMore] = useState(false); const [checklist, setChecklist] = useState<CheckItem[]>([]);
@@ -139,6 +140,19 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
     routeRef.current = { target: id, label, reason: "You picked this form.", alternatives: [] };
     activeVoiceTarget()?.close?.(); setResult(null);
     setTimeout(() => openTarget(id, routeText.current || lastTranscript.current), 250);
+  };
+  // a spoken company that looks like existing ones: the user picks one of them, or confirms a new company
+  const choose = (k: string, opt: any | null) => {
+    const t = activeVoiceTarget(); const c = capRef.current[k]; if (!t || !c?.choices) return;
+    if (c.choices.open) {   // the company form itself: open the existing company instead of creating a duplicate
+      if (opt) { t.close?.(); setResult(null); setPhase("idle"); window.dispatchEvent(new CustomEvent("company:open", { detail: { id: opt.id } })); return; }
+      capRef.current = { ...capRef.current, [k]: { ...c, display: `${c.choices.spoken} (new)`, choices: { ...c.choices, chosen: null, picked: true } } }; setCaptured(capRef.current); return;
+    }
+    const value = opt ? opt : { name: c.choices.spoken };
+    capRef.current = { ...capRef.current, [k]: { ...c, display: opt ? `${opt.name} (existing)` : `${c.choices.spoken} (new)`, changed: true, choices: { ...c.choices, chosen: opt ? opt.id : null, picked: true } } };
+    setCaptured(capRef.current);
+    const all = Object.fromEntries(Object.entries(capRef.current).map(([kk, cc]) => [kk, { value: null, display: cc.display, said: cc.said, label: cc.label }]));
+    t.apply({ [k]: value }, { ...(result || {}), allFields: all } as any);
   };
   const resetSession = () => { prior.current = ""; round.current = 0; capRef.current = {}; setCaptured({}); setRoute(null); };
 
@@ -229,7 +243,7 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
         openTarget(d.target, d.transcript); return;
       }
       const r0 = ++round.current; const cap = { ...capRef.current };
-      for (const [k, f] of Object.entries(d.fields || {}) as any) cap[k] = { label: f.label, display: f.display, said: f.said, round: r0, changed: !!cap[k] && cap[k].display !== f.display };
+      for (const [k, f] of Object.entries(d.fields || {}) as any) cap[k] = { label: f.label, display: f.display, said: f.said, round: r0, changed: !!cap[k] && cap[k].display !== f.display, choices: f.choices };
       capRef.current = cap; setCaptured(cap);
       d.allFields = Object.fromEntries(Object.entries(cap).map(([k, c]) => [k, { value: null, display: c.display, said: c.said, label: c.label }]));
       if (routeRef.current && routeRef.current.target === t.id) d.route = routeRef.current;   // opened by "speak from anywhere": say why this form
@@ -380,11 +394,25 @@ export default function VoiceFill({ readOnly }: { readOnly?: boolean }) {
                       <CheckCircle2 className={`w-4 h-4 flex-shrink-0 mt-0.5 ${fresh ? "text-emerald-500" : "text-slate-300 dark:text-gray-600"}`} />
                       <div className="min-w-0 flex-1"><div><span className="text-slate-500">{f.label}:</span> <b className="text-slate-900 dark:text-white">{f.display}</b>
                         {fresh && <span className={`ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded ${f.changed ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"}`}>{f.changed ? "Updated" : "New"}</span>}</div>
-                        {fresh && f.said && <div className="text-[11.5px] text-slate-400 truncate">from “{f.said}”</div>}</div>
+                        {fresh && f.said && <div className="text-[11.5px] text-slate-400 truncate">from “{f.said}”</div>}
+                        {f.choices && <div data-company-choice className={`mt-1.5 rounded-xl border p-2 ${f.choices.ask && !f.choices.picked ? "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30" : "border-slate-200 dark:border-gray-800"}`}>
+                          <div className="text-[12px] font-semibold text-slate-700 dark:text-gray-200 mb-1">
+                            {f.choices.open ? (f.choices.exact ? "This company already exists — open it?" : "Similar companies already exist — open one, or create a new company:")
+                              : f.choices.ask && !f.choices.picked ? "Similar companies exist — pick one, or confirm a new company:" : "Existing companies with a similar name:"}</div>
+                          <div className="flex flex-col gap-1">
+                            {f.choices.options.map(o => (
+                              <button key={o.id} onClick={() => choose(k, o)} className={`text-left px-2.5 py-1.5 rounded-lg border text-[12.5px] ${f.choices!.chosen === o.id ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30" : "border-slate-200 dark:border-gray-700 hover:border-violet-400"}`}>
+                                <b className="text-slate-900 dark:text-white">{f.choices!.chosen === o.id ? "✓ " : ""}{o.name}</b>
+                                <span className="text-slate-500"> {[o.client_code, o.city, o.sector].filter(Boolean).join(" · ")}</span>
+                                <span className="text-violet-600 dark:text-violet-300 ml-1">{f.choices!.open ? "Open →" : f.choices!.chosen === o.id ? "" : "Use this"}</span></button>))}
+                            <button onClick={() => choose(k, null)} className={`text-left px-2.5 py-1.5 rounded-lg border text-[12.5px] ${f.choices.picked && !f.choices.chosen ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30" : "border-dashed border-slate-300 dark:border-gray-600 hover:border-violet-400"}`}>
+                              <b className="text-slate-900 dark:text-white">{f.choices.picked && !f.choices.chosen ? "✓ " : "+ "}Create new: “{f.choices.spoken}”</b></button>
+                          </div></div>}</div>
                     </div>); }) : <div className="px-3 py-3 text-[13px] text-slate-500">Nothing to fill from that — try naming the details (company, amount, next step…).</div>}
                 </div>
                 {caps.length > 0 && Object.keys(result.fields).length === 0 && <div className="text-[12px] text-slate-500 mt-1">Nothing new from the last words.</div>}
               </div>
+              {Object.values(captured).some(c => c.choices?.ask && !c.choices.picked) && <div className="text-[12px] font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" />Please choose an existing company or confirm a new one above.</div>}
               {result.unmatched.length > 0 && <div className="text-[12px] text-slate-500"><b>Heard but not filled:</b> {result.unmatched.map(u => `${u.about}${u.said ? ` (“${u.said}”)` : ""}`).join("; ")}</div>}
               <div className="flex gap-2">
                 <button onClick={() => again()} className="h-11 px-3 rounded-xl border border-violet-300 dark:border-violet-800 text-sm text-violet-700 dark:text-violet-300 flex items-center gap-1.5"><Mic className="w-4 h-4" />Speak More</button>

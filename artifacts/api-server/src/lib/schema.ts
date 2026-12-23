@@ -313,10 +313,38 @@ export async function ensureAppSchema() {
   adoptLooseIbLeads().catch(e => console.error("[ib-adopt]", e.message));   // IB opportunities without a desk → their desk
   await ensureInvestorLinks();
   await ensureNotes();   // append-only notes trail
+  // Title Case for names (company, person, investor, project, city, industry, designation) — applied by the database on every insert / update,
+  // so every path (forms, voice, bulk upload, NI) stores the same. Only all-lower-case words change: "prithviraj pvt ltd" → "Prithviraj Pvt Ltd";
+  // words the user already capitalised ("eBay", "HDFC", "McKinsey") are kept; e-mails / web addresses untouched; known short forms upper-cased.
+  await query(`CREATE OR REPLACE FUNCTION niytri_title(t text) RETURNS text AS $$
+    DECLARE w text; o text := ''; i int := 0; up text[] := ARRAY['llp','nbfc','it','ai','hr','ipo','qip','amc','pms','aif','huf','uae','usa','uk','ncr','bfsi','fmcg','ev','esg','sme','msme','llc','inc','plc','nri'];
+            small text[] := ARRAY['and','of','the','for','in','on','at','to','by','with','a','an'];
+    BEGIN
+      IF t IS NULL OR t !~ '[a-z]' THEN RETURN t; END IF;
+      FOREACH w IN ARRAY regexp_split_to_array(btrim(regexp_replace(t, '\\s+', ' ', 'g')), ' ') LOOP
+        i := i + 1;
+        IF w ~ '@' OR w ~* '^(https?://|www\\.)' OR w ~* '\\.(com|in|co|org|net|io|ai)(/|$)' OR w ~ '[A-Z]' OR w !~ '[a-z]' THEN o := o || ' ' || w;
+        ELSIF lower(regexp_replace(w, '[^a-z]', '', 'g')) = ANY(up) AND w ~ '^[a-z]+[.,]?$' THEN o := o || ' ' || upper(w);
+        ELSIF i > 1 AND w = ANY(small) THEN o := o || ' ' || w;
+        ELSE o := o || ' ' || initcap(w);
+        END IF;
+      END LOOP;
+      RETURN btrim(o);
+    END $$ LANGUAGE plpgsql IMMUTABLE`).catch(e => console.error("niytri_title", e.message));
+  const TITLE_COLS: Record<string, string[]> = { clients: ["name", "hq_city", "group_name", "industry"], company_people: ["name", "designation", "city"],
+    people: ["name"], investors: ["name", "city"], leads: ["name"], deals: ["name"] };
+  for (const [tb, cols] of Object.entries(TITLE_COLS)) {
+    const body = cols.map(c => `NEW.${c} := niytri_title(NEW.${c});`).join(" ");
+    await query(`CREATE OR REPLACE FUNCTION niytri_title_${tb}() RETURNS trigger AS $$ BEGIN ${body} RETURN NEW; END $$ LANGUAGE plpgsql`).catch(() => {});
+    await query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_title_${tb}') THEN CREATE TRIGGER trg_title_${tb} BEFORE INSERT OR UPDATE OF ${cols.join(", ")} ON ${tb} FOR EACH ROW EXECUTE FUNCTION niytri_title_${tb}(); END IF; END $$`).catch(() => {});
+    // existing rows typed in lower case: fix once (only rows where something changes)
+    await query(`UPDATE ${tb} SET ${cols.map(c => `${c} = niytri_title(${c})`).join(", ")} WHERE ${cols.map(c => `${c} IS DISTINCT FROM niytri_title(${c})`).join(" OR ")}`).catch(e => console.error("title backfill", tb, e.message));
+  }
   // updated_at kept current on every change for tables whose routes don't set it (lists sort by it)
   await query(`CREATE OR REPLACE FUNCTION niytri_touch_updated() RETURNS trigger AS $$ BEGIN IF NEW IS DISTINCT FROM OLD THEN NEW.updated_at := now(); END IF; RETURN NEW; END $$ LANGUAGE plpgsql`).catch(() => {});
   for (const tb of ["documents", "meetings", "call_audits"])
     await query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_touch_${tb}') THEN CREATE TRIGGER trg_touch_${tb} BEFORE UPDATE ON ${tb} FOR EACH ROW EXECUTE FUNCTION niytri_touch_updated(); END IF; END $$`).catch(() => {});
+  await query("CREATE INDEX IF NOT EXISTS ix_audit_logs_link_lead ON audit_logs ((new_value->>'lead_id'), created_at DESC) WHERE entity_type = 'investor_link'").catch(() => {});
   await query("CREATE INDEX IF NOT EXISTS ix_audit_logs_entity ON audit_logs (entity_id, created_at DESC)").catch(() => {});   // last updated by (lists)   // investors ↔ companies / opportunities, Final investor tag
   await ensurePartySchema();   // one identity per party: people + links (investors, lenders, company people)
   syncParties().catch(e => console.error("[parties] sync:", e.message));   // backfill in the background

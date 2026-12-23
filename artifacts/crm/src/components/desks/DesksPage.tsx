@@ -190,22 +190,29 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
                 );
               })}
             </div>
-            <div className={`hidden md:block rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 overflow-x-auto ${loading ? "opacity-60" : ""}`}>
+            <div className={`hidden md:block rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 overflow-hidden ${loading ? "opacity-60" : ""}`}>
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-200 dark:border-gray-800">
-                  {[hasName ? "Project / Company" : "Company", cfg.stageLabel || "Stage", cfg.valueLabel, "Last Updated", ...listCols.map((f: any) => f.label), "Owner", "Next Action"].map(h => <th key={h} className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
+                  {[hasName ? "Project / Company" : "Company", cfg.stageLabel || "Stage", cfg.valueLabel, "Investors", "Owner · Next Action", "Last Updated"].map(h => <th key={h} className="px-3 py-2.5 font-medium">{h}</th>)}</tr></thead>
                 <tbody>{data.rows.map((r: any) => {
                   const late = r.next_action_date && r.next_action_date < today() && !r.won && !r.lost;
+                  const extra = listCols.map((f: any) => showValue(f, r.fields[f.k], cfg.team)).filter((x: string) => x && x !== "—").slice(0, 3);
+                  const inv = r.inv; const base = Number(r.value_cr) || Number(inv?.requested_cr) || 0; const pct = inv && base ? Math.round((Number(inv.approved_cr) / base) * 100) : null;
                   return (
                     <tr key={r.id} onClick={() => setOpenId(r.id)} className="border-b border-slate-100 dark:border-gray-800 hover:bg-slate-50 dark:hover:bg-gray-800/50 cursor-pointer align-top">
-                      <td className="px-3 py-2.5 max-w-[240px]"><div className="font-medium text-slate-900 dark:text-white">{hasName ? r.name : r.company || r.name}</div>{hasName && r.company && <div className="text-[12px] text-slate-600 dark:text-gray-300">{r.company}</div>}<div className="text-[11px] text-slate-500 font-mono">{r.code}{r.mandate ? ` · ${r.mandate.deal_code}` : ""}</div></td>
-                      <td className="px-3 py-2.5 whitespace-nowrap"><span className={`text-[11px] px-2 py-0.5 rounded-full text-white ${r.stage_color || "bg-slate-400"}`}>{r.stage_label}</span>
-                        {(r.hold_reason || r.lost_reason) && <div className="text-[11px] text-amber-600 mt-0.5 max-w-[180px] truncate">{r.hold_reason || r.lost_reason}</div>}</td>
-                      <td className="px-3 py-2.5 whitespace-nowrap font-semibold text-slate-900 dark:text-white">{r.value_cr != null ? cr(r.value_cr) : "—"}</td>
+                      <td className="px-3 py-2.5 min-w-[150px]"><div className="font-medium text-slate-900 dark:text-white break-words">{hasName ? r.name : r.company || r.name}</div>{hasName && r.company && <div className="text-[12px] text-slate-600 dark:text-gray-300">{r.company}</div>}
+                        <div className="text-[11px] text-slate-500"><span className="font-mono">{r.code}{r.mandate ? ` · ${r.mandate.deal_code}` : ""}</span>{extra.length ? ` · ${extra.join(" · ")}` : ""}</div></td>
+                      <td className="px-3 py-2.5"><span className={`text-[11px] px-2 py-0.5 rounded-full text-white whitespace-nowrap ${r.stage_color || "bg-slate-400"}`}>{r.stage_label}</span>
+                        {(r.hold_reason || r.lost_reason) && <div className="text-[11px] text-amber-600 mt-0.5 max-w-[160px] truncate">{r.hold_reason || r.lost_reason}</div>}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap"><div className="font-semibold text-slate-900 dark:text-white">{r.value_cr != null ? cr(r.value_cr) : "—"}</div>
+                        {r.expected_fee != null && Number(r.expected_fee) > 0 && <div className="text-[11px] text-slate-500">Fee {cr(Math.round(Number(r.expected_fee) / 1e5) / 100)}</div>}</td>
+                      <td className="px-3 py-2.5 text-[12px]" data-inv-cell>{!inv ? <span className="text-slate-400">Not pitched</span> : <>
+                        {Number(inv.approved) > 0 ? <div className="font-semibold text-emerald-700 dark:text-emerald-400">✓ {inv.approved} approved · {cr(inv.approved_cr)}{pct != null ? ` · ${pct}%` : ""}</div>
+                          : <div className="text-slate-500 whitespace-nowrap">None approved yet</div>}
+                        <div className="text-slate-500">{Number(inv.rejected) > 0 && <span className="text-red-600 dark:text-red-400">✗ {inv.rejected} rejected · </span>}{inv.total} pitched</div></>}</td>
+                      <td className={`px-3 py-2.5 max-w-[220px] ${late ? "text-red-600" : "text-slate-600 dark:text-gray-300"}`}><div className="text-slate-800 dark:text-gray-200 truncate">{r.owner_name || "—"}</div>
+                        <div className="truncate text-[12px]">{r.next_action || (r.won || r.lost ? "—" : <span className="text-amber-600">No next action</span>)}{r.next_action_date ? ` · ${fmtDate(r.next_action_date)}` : ""}</div></td>
                       <td className="px-3 py-2.5"><UpdatedCell at={r.updated_at} by={r.updated_by_name} /></td>
-                      {listCols.map((f: any) => <td key={f.k} className="px-3 py-2.5 text-slate-600 dark:text-gray-300 max-w-[160px] truncate">{showValue(f, r.fields[f.k], cfg.team)}</td>)}
-                      <td className="px-3 py-2.5 text-slate-600 dark:text-gray-300 whitespace-nowrap">{r.owner_name || "—"}</td>
-                      <td className={`px-3 py-2.5 max-w-[240px] ${late ? "text-red-600" : "text-slate-600 dark:text-gray-300"}`}><div className="truncate">{r.next_action || (r.won || r.lost ? "—" : <span className="text-amber-600">None</span>)}</div><div className="text-[11px]">{r.next_action_date ? fmtDate(r.next_action_date) : ""}</div></td>
                     </tr>);
                 })}</tbody>
               </table>

@@ -3,6 +3,7 @@ import { checkValues, todayIST } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { Router } from "express";
 import { query } from "../lib/db";
+import { titleCase, NAME_FIELD } from "../lib/titleCase";
 import { logAudit } from "../lib/audit";
 import { userDesks, visibleNames, ownRecordsUserId } from "../lib/visibility";
 import { BUSINESS_LINES, LENDER_STATUSES, lineById, type BusinessLine, type LineField } from "../lib/businessLines";
@@ -131,7 +132,7 @@ function row(line: BusinessLine, r: any) {
     company: r.company_name, client_id: r.client_id, owner_id: r.assigned_rm_id, owner_name: r.owner_name, priority: r.priority,
     next_action: r.next_action, next_action_date: r.next_action_date ? String(r.next_action_date instanceof Date ? r.next_action_date.toISOString() : r.next_action_date).slice(0, 10) : null,
     value_cr: (() => { const vf = line.fields.find(f => f.core === "value"); const v = vf ? deskValues(line, r)[vf.k] : null; return v ?? toCrore(r.value_estimate); })(), expected_fee: r.expected_fee != null ? Number(r.expected_fee) : null,
-    updated_at: r.updated_at, created_at: r.created_at, created_by_name: r.created_by_name, updated_by_name: r.updated_by_name || null, last_activity: r.last_activity, mandate: r.mandate || null,
+    updated_at: r.updated_at, created_at: r.created_at, created_by_name: r.created_by_name, updated_by_name: r.updated_by_name || null, last_activity: r.last_activity, mandate: r.mandate || null, inv: r.inv && Number(r.inv.total) ? r.inv : null,
     fields: toFields(line, r),
   };
 }
@@ -192,6 +193,10 @@ async function deskRows(req: any, line: BusinessLine): Promise<any[]> {
   return (await query(
     `SELECT l.*, ${deskSelect(line)}, c.name AS company_name, u.name AS owner_name, ${lastEditorSql("l", { leadEvents: true, createdBy: "l.created_by_name" })} AS updated_by_name,
             (SELECT MAX(i.occurred_at) FROM interactions i WHERE i.lead_id=l.id) AS last_activity,
+            (SELECT json_build_object('total', COUNT(*), 'approved', COUNT(*) FILTER (WHERE il.status LIKE 'Approved%' OR il.status IN ('Committed','Invested / Disbursed')),
+                    'rejected', COUNT(*) FILTER (WHERE il.status = 'Rejected'), 'requested_cr', MAX(il.requested_cr),
+                    'approved_cr', COALESCE(SUM(il.approved_cr) FILTER (WHERE il.status LIKE 'Approved%' OR il.status IN ('Committed','Invested / Disbursed')), 0))
+               FROM investor_links il WHERE il.lead_id = l.id) AS inv,
             (SELECT row_to_json(x) FROM (SELECT d.id, d.deal_code FROM deals d WHERE d.lead_id=l.id AND d.stage <> 'deleted' ORDER BY d.created_at LIMIT 1) x) AS mandate
        FROM leads l LEFT JOIN clients c ON c.id=l.client_id LEFT JOIN users u ON u.id=l.assigned_rm_id WHERE ${w}`, p)).rows.map((r: any) => row(line, r));
 }
@@ -312,6 +317,11 @@ async function resolveCompany(line: BusinessLine, input: any, d: any, user: any)
 }
 /** Split posted desk fields into leads columns + details, validating kinds. */
 /** Dates / amounts / percentages / order / caps, plus disbursement tranches (no future dates, total ≤ the deal). null = fine. */
+function titleFields(line: BusinessLine, input: Record<string, any>) {
+  for (const f of line.fields) if (f.kind === "text" && NAME_FIELD.test(f.k) && typeof input[f.k] === "string") input[f.k] = titleCase(input[f.k]);
+  const cf = line.fields.find(f => f.kind === "company");
+  if (cf && input[cf.k] && typeof input[cf.k] === "object" && !input[cf.k].id && input[cf.k].name) input[cf.k] = { ...input[cf.k], name: titleCase(input[cf.k].name) };
+}
 function deskErrors(line: BusinessLine, input: Record<string, any>, before: Record<string, any> = {}) {
   const defs = line.fields.map(f => ({ k: f.k, label: f.label, kind: f.kind }));
   const vals: Record<string, any> = {};
@@ -377,6 +387,7 @@ router.post("/:line/records", async (req, res) => {
     const st = stageOf(line, stage);
     if (!st) return res.status(400).json({ error: "Unknown stage" });
     if ((st.hold || st.lost) && !clean(req.body?.reason)) return res.status(400).json({ error: `Pick a reason for "${st.label}"` });
+    titleFields(line, input);
     const bad = deskErrors(line, input); if (bad) return res.status(400).json({ error: bad[0].message, errors: bad });
     const { cols, details } = splitFields(line, input);
     if (details.mandate_ref) {
@@ -432,6 +443,7 @@ router.patch("/records/:id", async (req, res) => {
     let changed = 0;
     // fields
     if (b.fields && typeof b.fields === "object") {
+      titleFields(line, b.fields);
       const bad = deskErrors(line, b.fields, before); if (bad) return res.status(400).json({ error: bad[0].message, errors: bad });
       const { cols, details } = splitFields(line, b.fields, before);
       if (details.mandate_ref && details.mandate_ref !== before.mandate_ref) {

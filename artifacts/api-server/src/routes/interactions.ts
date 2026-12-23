@@ -134,6 +134,8 @@ export async function saveInteraction(b: any, user: { id: string | null; name: s
   );
   const it = r.rows[0];
   if (!it) return null; // duplicate external event
+  if (it.lead_id) await query("UPDATE leads SET updated_at = now() WHERE id = $1", [it.lead_id]).catch(() => {});   // call / meeting logged = opportunity updated
+  if (it.deal_id) await query("UPDATE deals SET updated_at = now() WHERE id = $1", [it.deal_id]).catch(() => {});
   const fallback = { id: user.id as string, name: user.name };
   const created: any[] = [];
   for (const a of Array.isArray(b.action_items) ? b.action_items : []) {

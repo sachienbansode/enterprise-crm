@@ -1,4 +1,5 @@
 import { dateBounds, todayIST } from "../../lib/fieldRules";
+import { titleCase, NAME_FIELD } from "../../lib/titleCase";
 import { useFullForm, ExpandToggle, formBox, SectionNav, type NavItem } from "../FormLayout";
 import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -20,12 +21,12 @@ export function showValue(f: DeskField, v: any, team: any[] = []): string {
     case "money": return cr(v);
     case "pct": return `${v}%`;
     case "date": return fmtDate(v);
-    case "company": return v?.name || "—";
+    case "company": return titleCase(v?.name) || "—";
     case "user": return team.find(u => u.id === v)?.name || "—";
     case "multi": return (v as string[]).join(", ");
     case "lenders": return `${v.length} Lender${v.length === 1 ? "" : "s"}`;
     case "tranches": return `${v.length} Disbursement${v.length === 1 ? "" : "s"}`;
-    default: return String(v);
+    default: return f.kind === "text" && NAME_FIELD.test(f.k) ? titleCase(String(v)) : String(v);
   }
 }
 

@@ -7,6 +7,8 @@
 import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
+// any mapping change counts as an update of the opportunity (lists sort by it; footer shows who)
+const touchLead = (id: string) => query("UPDATE leads SET updated_at = now() WHERE id = $1", [id]).catch(() => {});
 import { linkInvestor } from "../lib/parties";
 import { checkValues } from "../lib/fieldRules";
 import { investorMatches, nameSimilarity, nameKey, SAME } from "../lib/nameMatch";
@@ -174,6 +176,7 @@ investorLinksRouter.post("/investor-links", async (req, res) => {
       [b.investor_id, b.client_id, b.lead_id || null, b.status, !!b.is_final, b.approved_cr, clean(b.note), b.is_final ? req.user?.name : null, b.is_final ? new Date() : null, req.user?.id || null, req.user?.name || null,
        dt(b.pitched_on), b.requested_cr, b.approved_cr, dt(b.decision_on), clean(b.reject_reason), clean(b.instrument), num(b.valuation_cr), clean(b.terms), clean(b.next_step), dt(b.next_step_date), clean(b.contact_person)]);
     await logAudit({ entityType: "investor_link", entityId: r.rows[0].id, action: "CREATE", userId: req.user?.id, userName: req.user?.name, userRole: req.user?.role, after: r.rows[0], recordDisplay: "Investor linked to company" } as any);
+    if (r.rows[0]?.lead_id) await touchLead(r.rows[0].lead_id);
     if (b.lead_id) await decisionNote(b.lead_id, r.rows[0].id, null, r.rows[0], req.user?.name);
     res.status(201).json((await query(`${SELECT} WHERE x.id=$1`, [r.rows[0].id])).rows[0]);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
@@ -197,6 +200,7 @@ investorLinksRouter.patch("/investor-links/:id", async (req, res) => {
       [prev.id, b.lead_id || null, b.status, !!b.is_final, b.approved_cr, clean(b.note), req.user?.name || null,
        dt(b.pitched_on), b.requested_cr, dt(b.decision_on), clean(b.reject_reason), clean(b.instrument), num(b.valuation_cr), clean(b.terms), clean(b.next_step), dt(b.next_step_date), clean(b.contact_person)]);
     await logAudit({ entityType: "investor_link", entityId: prev.id, action: "UPDATE", userId: req.user?.id, userName: req.user?.name, userRole: req.user?.role, before: prev, after: r.rows[0], recordDisplay: "Investor link" } as any);
+    if (r.rows[0]?.lead_id) await touchLead(r.rows[0].lead_id);
     if (b.lead_id) await decisionNote(b.lead_id, prev.id, prev, r.rows[0], req.user?.name);
     res.json((await query(`${SELECT} WHERE x.id=$1`, [prev.id])).rows[0]);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
@@ -209,6 +213,7 @@ investorLinksRouter.delete("/investor-links/:id", async (req, res) => {
   if (!prev) return res.status(404).json({ error: "Not found" });
   await query("DELETE FROM investor_links WHERE id=$1", [prev.id]);
   await logAudit({ entityType: "investor_link", entityId: prev.id, action: "DELETE", userId: req.user?.id, userName: req.user?.name, userRole: req.user?.role, before: prev, recordDisplay: "Investor unlinked" } as any);
+  if (prev.lead_id) await touchLead(prev.lead_id);
   res.json({ ok: true });
 });
 
@@ -224,7 +229,7 @@ async function decisionNote(leadId: string, linkId: string, prev: any, now: any,
   if (now.is_final && (!prev || !prev.is_final)) text += " · ★ tagged as Final investor";
   await query(`INSERT INTO interactions (type, lead_id, client_id, vertical, title, summary, source, created_by_name)
     SELECT 'Note', l.id, l.client_id, l.vertical, $2, $3, 'system', $4 FROM leads l WHERE l.id = $1`,
-    [leadId, now.is_final && (!prev || !prev.is_final) ? "Final investor" : "Investor update", text, by || "System"]).catch(() => {});
+    [leadId, now.is_final && (!prev || !prev.is_final) ? "Final investor" : "Investor update", text, by || "System"]).catch(() => {});  await query("UPDATE leads SET updated_at = now() WHERE id = $1", [leadId]).catch(() => {});   // shows as the opportunity's last update
 }
 
 // Pitch one opportunity to several investors at once → one "Pitched" row each
