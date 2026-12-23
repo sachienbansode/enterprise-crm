@@ -312,7 +312,8 @@ export async function ensureAppSchema() {
   await ensureDeskTables();
   adoptLooseIbLeads().catch(e => console.error("[ib-adopt]", e.message));   // IB opportunities without a desk → their desk
   await ensureInvestorLinks();
-  await ensureNotes();   // append-only notes trail   // investors ↔ companies / opportunities, Final investor tag
+  await ensureNotes();   // append-only notes trail
+  await query("CREATE INDEX IF NOT EXISTS ix_audit_logs_entity ON audit_logs (entity_id, created_at DESC)").catch(() => {});   // last updated by (lists)   // investors ↔ companies / opportunities, Final investor tag
   await ensurePartySchema();   // one identity per party: people + links (investors, lenders, company people)
   syncParties().catch(e => console.error("[parties] sync:", e.message));   // backfill in the background
   await ensureAiLearning();   // ai_feedback + ai_lessons (NIYTRI Intelligence learning loop)   // desk tables: ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities, ib_deal_lenders, ib_disbursements

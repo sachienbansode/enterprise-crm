@@ -1,3 +1,4 @@
+import { lastEditorSql } from "../lib/updatedBy";
 import { rejectInvalid } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { linkPeopleToClient } from "../lib/parties";
@@ -59,7 +60,7 @@ router.get("/", async (req, res) => {
 
     params.push(pageSize, offset);
     const result = await query(
-      `SELECT c.*, u.name as rm_name, ${OWNER_SELECT},
+      `SELECT c.*, u.name as rm_name, ${OWNER_SELECT}, ${lastEditorSql("c", { createdBy: "c.info_updated_by" })} AS updated_by_name,
         array_agg(cv2.vertical) FILTER (WHERE cv2.vertical IS NOT NULL) as verticals
         FROM clients c
         LEFT JOIN users u ON c.rm_id = u.id
@@ -67,7 +68,7 @@ router.get("/", async (req, res) => {
         LEFT JOIN client_verticals cv2 ON c.id = cv2.client_id
         ${where}
         GROUP BY c.id, u.name, ow.id, ow.name, ow.email
-        ORDER BY c.created_at DESC
+        ORDER BY c.updated_at DESC NULLS LAST, c.created_at DESC
         LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params,
     );

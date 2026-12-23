@@ -1,3 +1,4 @@
+import UpdatedCell from "./UpdatedCell";
 import type { ReactNode } from "react";
 
 // Phone list card — same look as the IB opportunity / deal cards:
@@ -12,10 +13,10 @@ export function MList({ children, className = "" }: { children: ReactNode; class
 }
 
 export function MCard({
-  title, sub, badge, value, left, right, lines, chips, footer, onClick, selected, accent, dark,
+  title, sub, badge, value, left, right, lines, chips, footer, onClick, selected, accent, dark, updated,
 }: {
   title: ReactNode; sub?: ReactNode; badge?: ReactNode; value?: ReactNode; left?: ReactNode; right?: ReactNode;
-  lines?: ReactNode[]; chips?: ReactNode[]; footer?: ReactNode; onClick?: () => void; selected?: boolean; accent?: string; dark?: boolean;
+  lines?: ReactNode[]; chips?: ReactNode[]; footer?: ReactNode; onClick?: () => void; selected?: boolean; accent?: string; dark?: boolean; updated?: { at?: string | null; by?: string | null };
 }) {
   const muted = dark === false ? "text-slate-500" : "text-slate-500 dark:text-gray-400";
   return (
@@ -38,6 +39,7 @@ export function MCard({
       )}
       {chips && chips.filter(Boolean).length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5">{chips.filter(Boolean)}</div>}
       {lines?.filter(Boolean).map((l, i) => <div key={i} className={`mt-1 text-[12.5px] ${muted} flex items-center gap-1.5 min-w-0`}>{l}</div>)}
+      {updated?.at && <div className="mt-1.5"><UpdatedCell inline at={updated.at} by={updated.by} /></div>}
       {footer && <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-gray-800 flex items-center justify-end gap-2" onClick={e => e.stopPropagation()}>{footer}</div>}
     </div>
   );

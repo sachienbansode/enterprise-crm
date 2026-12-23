@@ -1,3 +1,4 @@
+import { lastEditorSql } from "../lib/updatedBy";
 import { Router } from "express";
 import { query } from "../lib/db";
 import { visibleNames, visibleIds, userVerticalIds, VERTICALS, ownRecordsUserId } from "../lib/visibility";
@@ -97,7 +98,7 @@ router.get("/", async (req, res) => {
     const {
       status, category, channel, priority, vertical, search,
       assigned_to, assigned_to_me, user_id, date_from, date_to,
-      sla_status, sort_by = "created_at_desc", page = "1", limit = "20",
+      sla_status, sort_by = "updated_at_desc", page = "1", limit = "20",
     } = req.query as Record<string, string>;
     const pageNum = parseInt(page, 10);
     const pageSize = Math.min(parseInt(limit, 10), 100);
@@ -156,7 +157,7 @@ router.get("/", async (req, res) => {
 
     params.push(pageSize, offset);
     const result = await query(
-      `SELECT sr.*, c.name as client_name, c.client_code,
+      `SELECT sr.*, c.name as client_name, c.client_code, ${lastEditorSql("sr", { createdBy: "creator.name" })} AS updated_by_name,
         creator.name as created_by_name, assignee.name as assigned_to_name,
         assignee.email as assigned_to_email
         FROM service_requests sr
@@ -165,7 +166,7 @@ router.get("/", async (req, res) => {
         LEFT JOIN users assignee ON sr.assigned_to = assignee.id
         ${where}
         ORDER BY ${
-          sort_by === "updated_at_desc"  ? "sr.updated_at DESC" :
+          sort_by === "updated_at_desc"  ? "sr.updated_at DESC NULLS LAST, sr.created_at DESC" :
           sort_by === "priority_asc"     ? "CASE sr.priority WHEN 'Critical' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 ELSE 4 END ASC, sr.created_at DESC" :
           sort_by === "sla_deadline_asc" ? "sr.sla_deadline ASC NULLS LAST, sr.created_at DESC" :
           sort_by === "subject_asc"      ? "sr.subject ASC" :

@@ -1,3 +1,4 @@
+import { lastEditorSql } from "../lib/updatedBy";
 import { checkValues, todayIST } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { Router } from "express";
@@ -96,7 +97,7 @@ async function loadRecord(req: any, id: string) {
   const line = await withOptions(await lineFor(req, bl));
   const r = (await query(
     `SELECT l.*, ${deskSelect(line)}, c.name AS company_name, c.client_code, c.sector AS company_sector, c.hq_city AS company_city, c.website AS company_website,
-            u.name AS owner_name, (SELECT e.by_name FROM lead_events e WHERE e.lead_id=l.id AND e.by_name IS NOT NULL ORDER BY e.at DESC LIMIT 1) AS updated_by_name,
+            u.name AS owner_name, ${lastEditorSql("l", { leadEvents: true, createdBy: "l.created_by_name" })} AS updated_by_name,
             (SELECT row_to_json(x) FROM (SELECT d.id, d.deal_code, d.stage FROM deals d WHERE d.lead_id=l.id AND d.stage <> 'deleted' ORDER BY d.created_at LIMIT 1) x) AS mandate
        FROM leads l LEFT JOIN clients c ON c.id=l.client_id LEFT JOIN users u ON u.id=l.assigned_rm_id WHERE l.id=$1 AND l.stage <> 'deleted'`, [id])).rows[0];
   if (!r) throw Object.assign(new Error("Not found"), { status: 404 });
@@ -189,7 +190,7 @@ async function deskRows(req: any, line: BusinessLine): Promise<any[]> {
   const own = ownRecordsUserId();
   if (own) { p.push(own); w += ` AND (l.assigned_rm_id=$${p.length} OR l.created_by=$${p.length})`; }
   return (await query(
-    `SELECT l.*, ${deskSelect(line)}, c.name AS company_name, u.name AS owner_name,
+    `SELECT l.*, ${deskSelect(line)}, c.name AS company_name, u.name AS owner_name, ${lastEditorSql("l", { leadEvents: true, createdBy: "l.created_by_name" })} AS updated_by_name,
             (SELECT MAX(i.occurred_at) FROM interactions i WHERE i.lead_id=l.id) AS last_activity,
             (SELECT row_to_json(x) FROM (SELECT d.id, d.deal_code FROM deals d WHERE d.lead_id=l.id AND d.stage <> 'deleted' ORDER BY d.created_at LIMIT 1) x) AS mandate
        FROM leads l LEFT JOIN clients c ON c.id=l.client_id LEFT JOIN users u ON u.id=l.assigned_rm_id WHERE ${w}`, p)).rows.map((r: any) => row(line, r));
@@ -235,7 +236,7 @@ router.get("/:line/records", async (req, res) => {
       rows = rows.filter(r => [r.code, r.name, r.company, r.owner_name, r.next_action, ...Object.values(r.fields).map(v => (typeof v === "object" ? JSON.stringify(v) : v))]
         .some(x => x != null && String(x).toLowerCase().includes(s)));
     }
-    const sort = q.sort || "next";
+    const sort = q.sort || "updated";   // latest updated first
     const by: Record<string, (a: any, b: any) => number> = {
       next: (a, b) => (a.next_action_date || "9999").localeCompare(b.next_action_date || "9999"),
       value: (a, b) => (b.value_cr || 0) - (a.value_cr || 0),

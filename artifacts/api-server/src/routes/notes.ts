@@ -45,7 +45,7 @@ export async function addNote(type: string, id: string, body: string, user: { id
   const text = String(body || "").trim().slice(0, 8000); if (!text || !TABLE[type]) return null;
   await seed(type, id);
   const r = await query("INSERT INTO record_notes (entity_type, entity_id, body, created_by, created_by_name) VALUES ($1,$2,$3,$4,$5) RETURNING *", [type, id, text, user.id || null, user.name || null]);
-  await query(`UPDATE ${TABLE[type]} SET notes=$2 WHERE id=$1`, [id, text]).catch(() => {});
+  await query(`UPDATE ${TABLE[type]} SET notes=$2, updated_at=now() WHERE id=$1`, [id, text]).catch(() => query(`UPDATE ${TABLE[type]} SET notes=$2 WHERE id=$1`, [id, text]).catch(() => {}));
   return r.rows[0];
 }
 

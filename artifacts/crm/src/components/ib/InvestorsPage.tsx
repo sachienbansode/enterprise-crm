@@ -1,3 +1,4 @@
+import UpdatedCell from "../UpdatedCell";
 import NotesTrail from "../NotesTrail";
 import { useFullForm, ExpandToggle } from "../FormLayout";
 import { BulkImportButton } from "../BulkImport";
@@ -65,7 +66,7 @@ export default function InvestorsPage({ t }: { t: any; isDark?: boolean }) {
         {rows && rows.length === 0 && <div className={`text-sm ${t.textMuted} text-center py-12`}>No investors found. Add mutual funds, insurers, FPIs, AIFs, PE funds and family offices you work with.</div>}
         <MList>
           {(rows || []).map(i => (
-            <MCard key={i.id} onClick={() => openView(i)} title={i.name} sub={`${i.investor_type}${i.city ? ` · ${i.city}` : ""}`}
+            <MCard key={i.id} updated={{ at: i.updated_at, by: i.updated_by_name }} onClick={() => openView(i)} title={i.name} sub={`${i.investor_type}${i.city ? ` · ${i.city}` : ""}`}
               badge={<span className={`text-[11px] px-1.5 py-0.5 rounded font-semibold ${REL_TONE[i.relationship] || ""}`}>{i.relationship}</span>}
               value={i.ticket_min_cr != null || i.ticket_max_cr != null ? `${crToText(i.ticket_min_cr)} – ${crToText(i.ticket_max_cr)}` : undefined}
               chips={(i.deal_types || []).slice(0, 4).map((d: string) => <span key={d} className="text-[11px] px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">{d}</span>)}
@@ -74,7 +75,7 @@ export default function InvestorsPage({ t }: { t: any; isDark?: boolean }) {
         </MList>
         <table className="hidden md:table w-full text-xs">
           <thead><tr className={`text-left ${t.textMuted} border-b ${t.border}`}>
-            {["Investor", "Type", "City", "AUM", "Ticket Size", "Sectors", "Deal Types", "Contact", "Relationship", "Meetings"].map(h => <th key={h} className="px-3 py-2 font-medium uppercase text-[10px] tracking-wide">{h}</th>)}
+            {["Investor", "Type", "City", "AUM", "Ticket Size", "Sectors", "Deal Types", "Contact", "Relationship", "Meetings", "Last Updated"].map(h => <th key={h} className="px-3 py-2 font-medium uppercase text-[10px] tracking-wide">{h}</th>)}
           </tr></thead>
           <tbody>
             {(rows || []).map(i => (
@@ -89,6 +90,7 @@ export default function InvestorsPage({ t }: { t: any; isDark?: boolean }) {
                 <td className={`px-3 py-2.5 ${t.textMuted}`}>{i.contact_name || "—"}</td>
                 <td className="px-3 py-2.5"><span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${REL_TONE[i.relationship] || ""}`}>{i.relationship}</span></td>
                 <td className={`px-3 py-2.5 ${t.textMuted}`}>{i.meetings || 0}{i.last_met ? ` · ${new Date(i.last_met).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}` : ""}</td>
+                <td className="px-3 py-2.5"><UpdatedCell at={i.updated_at} by={i.updated_by_name} /></td>
               </tr>
             ))}
           </tbody>

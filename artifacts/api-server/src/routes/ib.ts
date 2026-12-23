@@ -1,3 +1,4 @@
+import { lastEditorSql } from "../lib/updatedBy";
 import { rejectInvalid } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { NAME_NORM_SQL } from "./clientMerge";
@@ -63,14 +64,14 @@ router.get("/companies", async (req, res) => {
     }
     if (sector) { params.push(sector); where += ` AND c.sector = $${params.length}`; }
     const r = await query(
-      `SELECT c.id, c.client_code, c.name, c.cin, c.sector, c.listed_status, c.group_name, c.relationship_strength, c.hq_city,
+      `SELECT c.id, c.updated_at, ${lastEditorSql("c", { createdBy: "c.info_updated_by" })} AS updated_by_name, c.client_code, c.name, c.cin, c.sector, c.listed_status, c.group_name, c.relationship_strength, c.hq_city,
               c.revenue_cr, c.valuation_cr, ro.name AS relationship_owner,
               (SELECT COUNT(*)::int FROM leads l WHERE l.client_id=c.id AND l.vertical=$${params.length + 1}
                   AND l.stage NOT IN ('closed','lost','deleted')) AS open_opps,
               (SELECT MAX(occurred_at) FROM interactions i WHERE i.client_id=c.id) AS last_interaction,
               (SELECT string_agg(p.name, ', ') FROM (SELECT name FROM company_people WHERE client_id=c.id ORDER BY (role_type='Promoter') DESC, is_key DESC, created_at LIMIT 2) p) AS promoters
          FROM clients c LEFT JOIN users ro ON ro.id = c.relationship_owner_id
-         ${where} ORDER BY c.name LIMIT 500`,
+         ${where} ORDER BY c.updated_at DESC NULLS LAST, c.name LIMIT 500`,
       [...params, IB],
     );
     res.json({ data: r.rows, total: r.rows.length });

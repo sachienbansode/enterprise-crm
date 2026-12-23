@@ -27,6 +27,7 @@ import { MeetingView } from "./components/MeetingView";
 import PersonView from "./components/PersonView";
 import EmailComposer from "./components/EmailComposer";
 import ExportCsvButton from "./components/ExportCsvButton";
+import UpdatedCell from "./components/UpdatedCell";
 import { openDocument } from "./lib/openDoc";
 import CardScanner from "./components/CardScanner";
 import AdminPipelineStagesV2 from "./components/AdminPipelineStages";
@@ -2881,7 +2882,7 @@ function ClientsModule({ t, loggedUser }: { t: ReturnType<typeof useTheme>; logg
           ) : (<>
             <MList className="p-3">
               {clients.map(c => (
-                <MCard key={c.id} selected={selected?.id === c.id} onClick={() => setSelected(selected?.id === c.id ? null : c)}
+                <MCard key={c.id} updated={{ at: c.updated_at, by: c.updated_by_name }} selected={selected?.id === c.id} onClick={() => setSelected(selected?.id === c.id ? null : c)}
                   accent={c.status === "Active" ? "bg-emerald-500" : "bg-amber-500"}
                   title={c.name}
                   badge={<StatusBadge s={c.kyc_status} />}
@@ -2896,7 +2897,7 @@ function ClientsModule({ t, loggedUser }: { t: ReturnType<typeof useTheme>; logg
             <table className="w-full max-md:hidden">
               <thead className={`sticky top-0 z-10 ${t.tableHead}`}>
                 <tr className={`border-b ${t.border}`}>
-                  {["Client Code", "Name", "Type / Category", "PAN", "Mobile", "RM", "Verticals", "KYC", "Status", ""].map(h => (
+                  {["Client Code", "Name", "Type / Category", "PAN", "Mobile", "RM", "Verticals", "KYC", "Status", "Last Updated", ""].map(h => (
                     <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-3 py-2.5`}>{h}</th>
                   ))}
                 </tr>
@@ -2927,6 +2928,7 @@ function ClientsModule({ t, loggedUser }: { t: ReturnType<typeof useTheme>; logg
                         <span className={`w-1.5 h-1.5 rounded-full ${c.status === "Active" ? "bg-emerald-500" : "bg-amber-500"}`} />{c.status}
                       </span>
                     </td>
+                    <td className="px-3 py-2.5"><UpdatedCell at={c.updated_at} by={c.updated_by_name} /></td>
                     <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
                       <button
                         onClick={() => { setEditingClient(c); setCreateClientOpen(true); }}
@@ -3331,11 +3333,11 @@ function LeadsPipeline({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
   const [editingLead, setEditingLead] = useState<any>(null);
   useVoiceFormRequest(x => x === `lead:${vId}`, () => { setEditingLead(null); setShowCreate(true); });   // 🎤 "new lead …" spoken anywhere
   const [search, setSearch] = useState("");
-  const [sortBy, setSortBy] = useState("created_at_desc");
+  const [sortBy, setSortBy] = useState("updated_at_desc");
 
   const LEAD_SORT_OPTIONS = [
+    { value: "updated_at_desc",  label: "Recently Updated" },
     { value: "created_at_desc",  label: "Newest First" },
-    { value: "updated_at_desc",  label: "Recently Modified" },
     { value: "priority_asc",     label: "Priority (Critical First)" },
     { value: "days_open_desc",   label: "Longest Open" },
     { value: "name_asc",         label: "Name A–Z" },
@@ -3581,6 +3583,7 @@ function LeadsPipeline({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
                             <span className={`text-[9px] ${t.textMuted} font-mono`}>{lead.lead_code}</span>
                           </div>
                           {lead.days_open != null && <div className={`text-[9px] ${t.textMuted} flex items-center gap-1 mt-1`}><Clock className="w-2.5 h-2.5" />{isWonStage(lead.stage) || isLostStage(lead.stage) ? `${isWonStage(lead.stage) ? "Won" : "Lost"} after ${lead.days_open}d` : `${lead.days_open}d open`}</div>}
+                          <div className="mt-1 text-[9px]"><UpdatedCell inline at={lead.updated_at} by={lead.updated_by_name} /></div>
                           {lead.next_action && !isWonStage(lead.stage) && !isLostStage(lead.stage) && (
                             <div className={`text-[9px] mt-1 truncate ${lead.next_action_date && new Date(lead.next_action_date) < new Date(new Date().toDateString()) ? "text-red-500 font-semibold" : t.textMuted}`} title={lead.next_action}>
                               → {lead.next_action}
@@ -3610,7 +3613,7 @@ function LeadsPipeline({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
               {filtered.map((lead: any) => {
                 const overdue = lead.next_action_date && new Date(lead.next_action_date) < new Date(new Date().toDateString());
                 return (
-                  <MCard key={lead.id} selected={selected?.id === lead.id} onClick={() => setSelected(selected?.id === lead.id ? null : lead)}
+                  <MCard key={lead.id} updated={{ at: lead.updated_at, by: lead.updated_by_name }} selected={selected?.id === lead.id} onClick={() => setSelected(selected?.id === lead.id ? null : lead)}
                     title={lead.name} badge={<PriorityBadge p={lead.priority} />}
                     value={lead.value_estimate ? fmtMoneyStr(lead.value_estimate) : "—"}
                     left={lead.source} right={lead.lead_code}
@@ -3626,7 +3629,7 @@ function LeadsPipeline({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
             <table className="w-full max-md:hidden">
               <thead className={`sticky top-0 ${t.tableHead}`}>
                 <tr className={`border-b ${t.border}`}>
-                  {["Lead Code", "Name", "Stage", "Priority", "Value", "Source", "Days Open", "RM", "Actions"].map(h => (
+                  {["Lead Code", "Name", "Stage", "Priority", "Value", "Source", "Days Open", "RM", "Last Updated", "Actions"].map(h => (
                     <th key={h} className={`text-left text-[10px] font-bold uppercase tracking-wide ${t.textMuted} px-4 py-2.5 whitespace-nowrap`}>{h}</th>
                   ))}
                 </tr>
@@ -3645,6 +3648,7 @@ function LeadsPipeline({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
                     <td className={`px-4 py-3 ${t.textMuted}`}>{lead.source}</td>
                     <td className={`px-4 py-3 ${t.textMuted}`}>{lead.days_open ? `${lead.days_open}d` : "—"}</td>
                     <td className={`px-4 py-3 ${t.textMuted}`}>{lead.rm_name || "—"}</td>
+                    <td className="px-4 py-3"><UpdatedCell at={lead.updated_at} by={lead.updated_by_name} /></td>
                     <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                       <div className="flex items-center gap-1">
                         <button onClick={() => setEditingLead(lead)} className={`p-1 rounded hover:bg-blue-100 dark:hover:bg-blue-900/30 text-blue-500`} title="Edit lead">
@@ -3950,11 +3954,11 @@ function DealsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<typeof u
   useVoiceFormRequest(x => x === `deal:${vId}`, () => { setEditingDeal(null); setShowCreate(true); });   // 🎤 "new deal …" spoken anywhere
   const [dealTab, setDealTab] = useState<"activity" | "documents">("activity");
   const [dealActivityKey, setDealActivityKey] = useState(0);
-  const [sortBy, setSortBy] = useState("created_at_desc");
+  const [sortBy, setSortBy] = useState("updated_at_desc");
 
   const DEAL_SORT_OPTIONS = [
+    { value: "updated_at_desc", label: "Recently Updated" },
     { value: "created_at_desc", label: "Newest First" },
-    { value: "updated_at_desc", label: "Recently Modified" },
     { value: "name_asc",        label: "Name A–Z" },
     { value: "value_desc",      label: "Value (High–Low)" },
     { value: "stage_asc",       label: "Stage" },
@@ -4098,7 +4102,7 @@ function DealsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<typeof u
             <div className="flex-1 overflow-y-auto">
               <MList className="p-3">
                 {paginated.map((d: any) => (
-                  <MCard key={d.id} selected={selected?.id === d.id} onClick={() => setSelected(selected?.id === d.id ? null : d)}
+                  <MCard key={d.id} updated={{ at: d.updated_at, by: d.updated_by_name }} selected={selected?.id === d.id} onClick={() => setSelected(selected?.id === d.id ? null : d)}
                     title={d.name} badge={<StatusBadge s={d.stage} />}
                     value={d.value ? fmtMoneyStr(d.value) : "—"}
                     left={d.type} right={d.deal_code}
@@ -4109,7 +4113,7 @@ function DealsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<typeof u
               <table className="w-full max-md:hidden">
                 <thead className={`sticky top-0 ${t.tableHead}`}>
                   <tr className={`border-b ${t.border}`}>
-                    {["Deal ID", "Name", "Type", "Value", "Stage", "RM", "Date", ""].map(h => <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-4 py-2.5 whitespace-nowrap`}>{h}</th>)}
+                    {["Deal ID", "Name", "Type", "Value", "Stage", "RM", "Date", "Last Updated", ""].map(h => <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-4 py-2.5 whitespace-nowrap`}>{h}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -4123,7 +4127,8 @@ function DealsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<typeof u
                       <td className="px-4 py-3"><StatusBadge s={d.stage} /></td>
                       <td className={`px-4 py-3 ${t.textMuted}`}>{d.rm_name || "—"}</td>
                       <td className={`px-4 py-3 ${t.textMuted}`}>{fmtDateShort(d.deal_date)}</td>
-                      <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
+                      <td className="px-4 py-3"><UpdatedCell at={d.updated_at} by={d.updated_by_name} /></td>
+                    <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                         <div className="flex items-center gap-1">
                           <button onClick={() => setEditingDeal(d)} className="p-1 rounded hover:bg-blue-100 dark:hover:bg-blue-900/30 text-blue-500" title="Edit deal"><Edit className="w-3.5 h-3.5" /></button>
                           <button onClick={() => setSelected(d)} className={t.textMuted}><Eye className="w-3.5 h-3.5" /></button>
@@ -4309,7 +4314,7 @@ function CustomersView({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
           ) : (<>
             <MList className="p-3">
               {clients.map(c => (
-                <MCard key={c.id} selected={selected?.id === c.id} onClick={() => setSelected(selected?.id === c.id ? null : c)}
+                <MCard key={c.id} updated={{ at: c.updated_at, by: c.updated_by_name }} selected={selected?.id === c.id} onClick={() => setSelected(selected?.id === c.id ? null : c)}
                   accent={c.status === "Active" ? "bg-emerald-500" : "bg-amber-500"}
                   title={c.name} badge={<StatusBadge s={c.kyc_status} />}
                   left={c.category} right={c.client_code}
@@ -4318,7 +4323,7 @@ function CustomersView({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
               ))}
             </MList>
             <table className="w-full max-md:hidden">
-              <thead className={`sticky top-0 ${t.tableHead}`}><tr className={`border-b ${t.border}`}>{["Code", "Name", "Category", "Contact", "RM", "KYC", "Status", ""].map(h => <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-4 py-2.5`}>{h}</th>)}</tr></thead>
+              <thead className={`sticky top-0 ${t.tableHead}`}><tr className={`border-b ${t.border}`}>{["Code", "Name", "Category", "Contact", "RM", "KYC", "Status", "Last Updated", ""].map(h => <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-4 py-2.5`}>{h}</th>)}</tr></thead>
               <tbody>{clients.map(c => (
                 <tr key={c.id} onClick={() => setSelected(selected?.id === c.id ? null : c)} className={`border-b ${t.border} last:border-0 ${t.rowHover} cursor-pointer text-xs ${selected?.id === c.id ? (isDark ? "bg-blue-950/30" : "bg-blue-50") : ""}`}>
                   <td className="px-4 py-3 font-mono text-blue-400 text-[10px]">{c.client_code}</td>
@@ -4328,7 +4333,8 @@ function CustomersView({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
                   <td className={`px-4 py-3 ${t.textMuted}`}>{c.rm_name || "—"}</td>
                   <td className="px-4 py-3"><StatusBadge s={c.kyc_status} /></td>
                   <td className="px-4 py-3"><span className={`text-xs ${c.status === "Active" ? t.successText : t.warningText}`}>{c.status}</span></td>
-                  <td className="px-4 py-3"><Eye className={`w-4 h-4 ${t.textMuted}`} /></td>
+                  <td className="px-4 py-3"><UpdatedCell at={c.updated_at} by={c.updated_by_name} /></td>
+                    <td className="px-4 py-3"><Eye className={`w-4 h-4 ${t.textMuted}`} /></td>
                 </tr>
               ))}</tbody>
             </table>

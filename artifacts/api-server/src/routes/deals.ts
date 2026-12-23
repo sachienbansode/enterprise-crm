@@ -1,3 +1,4 @@
+import { lastEditorSql } from "../lib/updatedBy";
 import { rejectInvalid } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { Router } from "express";
@@ -36,7 +37,7 @@ router.param("id", async (req, res, next, id) => {
 // GET /api/deals — list with filters and pagination
 router.get("/", async (req, res) => {
   try {
-    const { vertical, stage, type, search, client_id, sort_by = "created_at_desc", page = "1", limit = "50" } = req.query as Record<string, string>;
+    const { vertical, stage, type, search, client_id, sort_by = "updated_at_desc", page = "1", limit = "50" } = req.query as Record<string, string>;
     const pageNum = parseInt(page, 10);
     const pageSize = Math.min(parseInt(limit, 10), 100);
     const offset = (pageNum - 1) * pageSize;
@@ -62,7 +63,7 @@ router.get("/", async (req, res) => {
 
     params.push(pageSize, offset);
     const result = await query(
-      `SELECT d.*, u.name as rm_name, c.name as client_name, c.client_code,
+      `SELECT d.*, u.name as rm_name, c.name as client_name, c.client_code, ${lastEditorSql("d", { createdBy: "d.created_by_name" })} AS updated_by_name,
               (SELECT l.lead_code FROM leads l WHERE l.id = d.lead_id) AS lead_code,
               (SELECT l.value_estimate FROM leads l WHERE l.id = d.lead_id) AS lead_value, (SELECT l.id FROM leads l WHERE l.id = d.lead_id) AS lead_ref_id
         FROM deals d
@@ -70,7 +71,7 @@ router.get("/", async (req, res) => {
         LEFT JOIN clients c ON d.client_id = c.id
         ${where}
         ORDER BY ${
-          sort_by === "updated_at_desc" ? "d.updated_at DESC" :
+          sort_by === "updated_at_desc" ? "d.updated_at DESC NULLS LAST, d.created_at DESC" :
           sort_by === "name_asc"        ? "d.name ASC" :
           sort_by === "value_desc"      ? `${VALUE_RUPEES} DESC NULLS LAST, d.created_at DESC` :
           sort_by === "stage_asc"       ? "d.stage ASC, d.created_at DESC" :

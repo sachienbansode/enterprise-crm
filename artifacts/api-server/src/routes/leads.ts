@@ -1,3 +1,4 @@
+import { lastEditorSql } from "../lib/updatedBy";
 import { rejectInvalid } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { adoptIbLead } from "../lib/ibAdopt";
@@ -29,7 +30,7 @@ router.param("id", async (req, res, next, id) => {
 
 router.get("/", async (req, res) => {
   try {
-    const { vertical, stage, priority, status, search, client_id, sort_by = "created_at_desc", page = "1", limit = "50" } = req.query as Record<string, string>;
+    const { vertical, stage, priority, status, search, client_id, sort_by = "updated_at_desc", page = "1", limit = "50" } = req.query as Record<string, string>;
     const pageNum = parseInt(page, 10);
     const pageSize = Math.min(parseInt(limit, 10), 100);
     const offset = (pageNum - 1) * pageSize;
@@ -58,6 +59,7 @@ router.get("/", async (req, res) => {
     const result = await query(
       `SELECT l.*, u.name as rm_name, c.name as client_name, c.client_code,
         EXTRACT(DAY FROM COALESCE(l.closed_at, NOW()) - l.opened_at)::int as days_open,
+        ${lastEditorSql("l", { leadEvents: true, createdBy: "l.created_by_name" })} AS updated_by_name,
         (SELECT d.deal_code FROM deals d WHERE d.lead_id = l.id AND d.stage <> 'deleted' ORDER BY d.created_at LIMIT 1) AS deal_code,
         (SELECT d.value FROM deals d WHERE d.lead_id = l.id AND d.stage <> 'deleted' ORDER BY d.created_at LIMIT 1) AS deal_value
         FROM leads l
@@ -65,7 +67,7 @@ router.get("/", async (req, res) => {
         LEFT JOIN clients c ON l.client_id = c.id
         ${where}
         ORDER BY ${
-          sort_by === "updated_at_desc"  ? "l.updated_at DESC" :
+          sort_by === "updated_at_desc"  ? "l.updated_at DESC NULLS LAST, l.created_at DESC" :
           sort_by === "priority_asc"     ? "CASE l.priority WHEN 'Critical' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 ELSE 4 END ASC, l.created_at DESC" :
           sort_by === "days_open_desc"   ? "EXTRACT(DAY FROM COALESCE(l.closed_at, NOW()) - l.opened_at) DESC NULLS LAST, l.created_at DESC" :
           sort_by === "name_asc"         ? "l.name ASC" :

@@ -1,3 +1,4 @@
+import { lastEditorSql } from "../lib/updatedBy";
 import { rejectInvalid } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { Router } from "express";
@@ -149,8 +150,9 @@ ibMandatesRouter.get("/investors", async (req, res) => {
     if (deal_type) { params.push(deal_type); where += ` AND $${params.length} = ANY(i.deal_types)`; }
     const r = await query(`SELECT i.*,
         (SELECT COUNT(*)::int FROM roadshow_meetings m WHERE m.investor_id=i.id) AS meetings,
-        (SELECT MAX(meeting_date) FROM roadshow_meetings m WHERE m.investor_id=i.id) AS last_met
-      FROM investors i ${where} ORDER BY i.name LIMIT 500`, params);
+        (SELECT MAX(meeting_date) FROM roadshow_meetings m WHERE m.investor_id=i.id) AS last_met,
+        ${lastEditorSql("i", { createdBy: "i.created_by_name" })} AS updated_by_name
+      FROM investors i ${where} ORDER BY i.updated_at DESC NULLS LAST, i.name LIMIT 500`, params);
     res.json({ data: r.rows, total: r.rows.length });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });

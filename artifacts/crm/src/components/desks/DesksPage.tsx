@@ -1,3 +1,4 @@
+import UpdatedCell from "../UpdatedCell";
 import { BulkImportButton } from "../BulkImport";
 import ExportCsvButton from "../ExportCsvButton";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -52,7 +53,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
   const [desk, setDeskState] = useState(read(LS, "ib_ecm"));
   const [cfg, setCfg] = useState<any>(null);
   const [view, setView] = useState(""); const [stage, setStage] = useState(""); const [q, setQ] = useState("");
-  const [owner, setOwner] = useState(""); const [priority, setPriority] = useState(""); const [due, setDue] = useState(""); const [sort, setSort] = useState("next");
+  const [owner, setOwner] = useState(""); const [priority, setPriority] = useState(""); const [due, setDue] = useState(""); const [sort, setSort] = useState("updated");
   const [page, setPage] = useState(1); const [data, setData] = useState<any>(null); const [loading, setLoading] = useState(false);
   const [showFilters, setShowFilters] = useState(false); const [creating, setCreating] = useState(false); const [openId, setOpenId] = useState<string | null>(null);
   const [admin, setAdmin] = useState(false); const [rev, setRev] = useState(0);
@@ -85,7 +86,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
   // 🎤 "new ECM lead …" spoken anywhere → this desk's New form opens and is filled
   useVoiceFormRequest(t => t.startsWith("desk:"), t => { const id = t.slice(5); setOpenId(null); if (id !== desk) setDesk(id); setCreating(true); });
   const refresh = () => setRev(r => r + 1);
-  const filterCount = [stage, owner, priority, due].filter(Boolean).length + (sort !== "next" ? 1 : 0);
+  const filterCount = [stage, owner, priority, due].filter(Boolean).length + (sort !== "updated" ? 1 : 0);
   const hasName = !!cfg?.fields?.some((f: any) => f.core === "name");
   const listCols = useMemo(() => (cfg?.fields || []).filter((f: any) => f.list && !["company", "user"].includes(f.kind) && f.core !== "next_action_date" && f.core !== "value").slice(0, 4), [cfg]);
 
@@ -184,6 +185,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
                       </div>
                     )}
                     {(r.hold_reason || r.lost_reason) && <div className="mt-1 text-[12px] text-amber-700 dark:text-amber-300 truncate">{r.hold_reason || r.lost_reason}</div>}
+                    <div className="mt-1"><UpdatedCell inline at={r.updated_at} by={r.updated_by_name} /></div>
                   </button>
                 );
               })}
@@ -191,7 +193,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
             <div className={`hidden md:block rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 overflow-x-auto ${loading ? "opacity-60" : ""}`}>
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-200 dark:border-gray-800">
-                  {[hasName ? "Project / Company" : "Company", cfg.stageLabel || "Stage", cfg.valueLabel, ...listCols.map((f: any) => f.label), "Owner", "Next Action"].map(h => <th key={h} className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
+                  {[hasName ? "Project / Company" : "Company", cfg.stageLabel || "Stage", cfg.valueLabel, "Last Updated", ...listCols.map((f: any) => f.label), "Owner", "Next Action"].map(h => <th key={h} className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
                 <tbody>{data.rows.map((r: any) => {
                   const late = r.next_action_date && r.next_action_date < today() && !r.won && !r.lost;
                   return (
@@ -200,6 +202,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
                       <td className="px-3 py-2.5 whitespace-nowrap"><span className={`text-[11px] px-2 py-0.5 rounded-full text-white ${r.stage_color || "bg-slate-400"}`}>{r.stage_label}</span>
                         {(r.hold_reason || r.lost_reason) && <div className="text-[11px] text-amber-600 mt-0.5 max-w-[180px] truncate">{r.hold_reason || r.lost_reason}</div>}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap font-semibold text-slate-900 dark:text-white">{r.value_cr != null ? cr(r.value_cr) : "—"}</td>
+                      <td className="px-3 py-2.5"><UpdatedCell at={r.updated_at} by={r.updated_by_name} /></td>
                       {listCols.map((f: any) => <td key={f.k} className="px-3 py-2.5 text-slate-600 dark:text-gray-300 max-w-[160px] truncate">{showValue(f, r.fields[f.k], cfg.team)}</td>)}
                       <td className="px-3 py-2.5 text-slate-600 dark:text-gray-300 whitespace-nowrap">{r.owner_name || "—"}</td>
                       <td className={`px-3 py-2.5 max-w-[240px] ${late ? "text-red-600" : "text-slate-600 dark:text-gray-300"}`}><div className="truncate">{r.next_action || (r.won || r.lost ? "—" : <span className="text-amber-600">None</span>)}</div><div className="text-[11px]">{r.next_action_date ? fmtDate(r.next_action_date) : ""}</div></td>
@@ -223,7 +226,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
             {([["Owner", owner, setOwner, [["", "Everyone"], ["me", "Mine"], ...(cfg.team || []).map((u: any) => [u.id, u.name])]],
               ["Priority", priority, setPriority, [["", "Any"], ["High", "High"], ["Medium", "Medium"], ["Low", "Low"]]],
               ["Follow-up", due, setDue, [["", "Any"], ["overdue", "Overdue"], ["next7", "Due in 7 Days"], ["none", "No Next Action"]]],
-              ["Sort", sort, setSort, [["next", "Next Follow-Up"], ["value", "Largest First"], ["updated", "Recently Updated"], ["stage", "Furthest Stage"], ["priority", "Priority"], ["company", "Company A–Z"]]],
+              ["Sort", sort, setSort, [["updated", "Recently Updated"], ["next", "Next Follow-Up"], ["value", "Largest First"], ["stage", "Furthest Stage"], ["priority", "Priority"], ["company", "Company A–Z"]]],
             ] as [string, string, (s: string) => void, string[][]][]).map(([label, val, setter, opts]) => (
               <div key={label}><div className="text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{label}</div>
                 {opts.length > 6 ? <select value={val} onChange={e => setter(e.target.value)} className={inputCls}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>

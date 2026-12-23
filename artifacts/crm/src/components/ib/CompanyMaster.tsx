@@ -1,3 +1,4 @@
+import UpdatedCell from "../UpdatedCell";
 import NotesTrail from "../NotesTrail";
 import { BulkImportButton } from "../BulkImport";
 import ExportCsvButton from "../ExportCsvButton";
@@ -110,7 +111,7 @@ export default function CompanyMaster({ t, isDark, loggedUser }: { t: any; isDar
           ) : (<>
             <MList className="p-3">
               {rows.map(c => (
-                <MCard key={c.id} selected={openId === c.id} onClick={() => setOpenId(c.id)}
+                <MCard key={c.id} updated={{ at: c.updated_at, by: c.updated_by_name }} selected={openId === c.id} onClick={() => setOpenId(c.id)}
                   title={c.name}
                   badge={c.relationship_strength ? <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${strengthCls(c.relationship_strength)}`}>{c.relationship_strength}</span> : undefined}
                   sub={[c.sector, c.listed_status, c.group_name].filter(Boolean).join(" · ")}
@@ -124,7 +125,7 @@ export default function CompanyMaster({ t, isDark, loggedUser }: { t: any; isDar
             <table className="w-full max-md:hidden">
               <thead className={`sticky top-0 ${t.tableHead}`}>
                 <tr className={`border-b ${t.border}`}>
-                  {(openId ? ["Company", "Relationship", "Open opps"] : ["Company", "CIN", "Sector", "Key people", "Relationship", "Open opps", "Last contact"]).map(h => <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-4 py-2.5`}>{h}</th>)}
+                  {(openId ? ["Company", "Relationship", "Open opps"] : ["Company", "CIN", "Sector", "Key people", "Relationship", "Open opps", "Last contact", "Last Updated"]).map(h => <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-4 py-2.5`}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -145,6 +146,7 @@ export default function CompanyMaster({ t, isDark, loggedUser }: { t: any; isDar
                     </td>
                     <td className={`px-4 py-3 font-semibold ${t.text}`}>{c.open_opps}</td>
                     {!openId && <td className={`px-4 py-3 ${t.textMuted}`}>{ago(c.last_interaction)}</td>}
+                    {!openId && <td className="px-4 py-3"><UpdatedCell at={c.updated_at} by={c.updated_by_name} /></td>}
                   </tr>
                 ))}
               </tbody>

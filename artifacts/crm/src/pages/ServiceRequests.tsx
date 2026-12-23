@@ -1,3 +1,4 @@
+import UpdatedCell from "../components/UpdatedCell";
 import ExportCsvButton from "../components/ExportCsvButton";
 import { MList, MCard } from "../components/MobileCard";
 import { appToast } from "../lib/dialog";
@@ -847,7 +848,7 @@ export function ServiceRequestModule({ t, isDark, loggedUser }: { t: any; isDark
   const [mySrsOnly, setMySrsOnly] = useState(false);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [sortBy, setSortBy] = useState("created_at_desc");
+  const [sortBy, setSortBy] = useState("updated_at_desc");
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
@@ -855,8 +856,8 @@ export function ServiceRequestModule({ t, isDark, loggedUser }: { t: any; isDark
   const totalPages = Math.ceil(totalCount / SR_PAGE_SIZE);
 
   const SR_SORT_OPTIONS = [
+    { value: "updated_at_desc",  label: "Recently Updated" },
     { value: "created_at_desc",  label: "Newest First" },
-    { value: "updated_at_desc",  label: "Recently Modified" },
     { value: "priority_asc",     label: "Priority (Critical First)" },
     { value: "sla_deadline_asc", label: "SLA Deadline (Soonest)" },
     { value: "subject_asc",      label: "Subject A–Z" },
@@ -911,7 +912,7 @@ export function ServiceRequestModule({ t, isDark, loggedUser }: { t: any; isDark
   };
 
   const hasFilters = statusFilter.length || priorityFilter.length || categoryFilter.length || verticalFilter.length || channelFilter.length || mySrsOnly || dateFrom || dateTo || search;
-  const clearFilters = () => { setStatusFilter([]); setPriorityFilter([]); setCategoryFilter([]); setVerticalFilter([]); setChannelFilter([]); setMySrsOnly(false); setDateFrom(""); setDateTo(""); setSearch(""); setSortBy("created_at_desc"); setPage(1); };
+  const clearFilters = () => { setStatusFilter([]); setPriorityFilter([]); setCategoryFilter([]); setVerticalFilter([]); setChannelFilter([]); setMySrsOnly(false); setDateFrom(""); setDateTo(""); setSearch(""); setSortBy("updated_at_desc"); setPage(1); };
 
   useOpenRequest("sr", id => { fetch(`${API_BASE}/api/service-requests/${id}`).then(r => r.ok ? r.json() : null).then(sr => sr && setSelectedSr(sr)).catch(() => {}); });
 
@@ -989,7 +990,7 @@ export function ServiceRequestModule({ t, isDark, loggedUser }: { t: any; isDark
               {srs.map(sr => {
                 const sla = slaInfo(sr.sla_deadline, sr.status);
                 return (
-                  <MCard key={sr.id} selected={selectedSr?.id === sr.id} onClick={() => setSelectedSr(selectedSr?.id === sr.id ? null : sr)}
+                  <MCard key={sr.id} updated={{ at: sr.updated_at, by: sr.updated_by_name }} selected={selectedSr?.id === sr.id} onClick={() => setSelectedSr(selectedSr?.id === sr.id ? null : sr)}
                     title={sr.subject}
                     badge={<span className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border font-medium whitespace-nowrap ${priorityBadge(sr.priority)}`}><span className={`w-1.5 h-1.5 rounded-full ${priorityDot(sr.priority)}`} />{sr.priority}</span>}
                     value={sr.client_name || <span className="text-[14px] font-medium opacity-60">No client linked</span>}
@@ -1015,6 +1016,7 @@ export function ServiceRequestModule({ t, isDark, loggedUser }: { t: any; isDark
                       <th className="px-3 py-2.5 text-left w-[120px]">SLA</th>
                       <th className={`px-3 py-2.5 text-left w-[100px] ${selectedSr ? "hidden" : ""}`}>Assigned To</th>
                       <th className={`px-3 py-2.5 text-left w-[90px] ${selectedSr ? "hidden" : ""}`}>Created</th>
+                      <th className={`px-3 py-2.5 text-left w-[120px] ${selectedSr ? "hidden" : ""}`}>Last Updated</th>
                       <th className="px-3 py-2.5 w-[40px]"></th>
                     </tr>
                   </thead>
@@ -1059,6 +1061,7 @@ export function ServiceRequestModule({ t, isDark, loggedUser }: { t: any; isDark
                           <td className={`px-3 py-2.5 ${selectedSr ? "hidden" : ""}`}>
                             <div className={`text-[10px] ${t.textMuted}`}>{fmtDate(sr.created_at)}</div>
                           </td>
+                          <td className={`px-3 py-2.5 ${selectedSr ? "hidden" : ""}`}><UpdatedCell at={sr.updated_at} by={sr.updated_by_name} /></td>
                           <td className="px-3 py-2.5 text-right">
                             <button className={`p-1.5 rounded-lg ${t.bgCard} border ${t.border} ${isSelected ? "text-blue-400" : t.textMuted} hover:text-blue-400 transition-colors`}>
                               <Eye className="w-3 h-3" />
