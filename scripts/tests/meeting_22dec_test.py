@@ -41,6 +41,16 @@ s, d, _ = call(f"/ib/investors/{iid}/links", RM); check("Investor shows its comp
 s, d, _ = call(f"/activity/lead/{l.get('id')}", RM); check("Final investor noted in the opportunity's history", "Final investor" in json.dumps(d), str(d)[:200])
 check("Retail user can't link investors to an IB company", call("/ib/investor-links", RET, {"investor_id": iid, "client_id": cid})[0] in (403, 404))
 s, d, _ = call(f"/ib/investor-links/{b['id']}", RM, {"is_final": False}, m="PATCH"); check("Final tag can be removed", s == 200 and not d.get("is_final"), d)
+# investor / lender mapping on a transaction: pitch many, reject with reason, partial and full approval, totals
+s, inv2, _ = call("/ib/investors", RM); ids = [i["id"] for i in inv2["data"][:3]]
+s, d, _ = call("/ib/investor-links/bulk", RM, {"investor_ids": ids, "client_id": cid, "lead_id": l.get("id")}); check("Pitch to several investors at once", s == 201 and d.get("added", 0) >= 2, d)
+s, m, _ = call(f"/ib/leads/{l.get('id')}/investors", RM); rows = [x for x in m["data"] if x["investor_id"] in ids]
+s, e, _ = call(f"/ib/investor-links/{rows[0]['id']}", RM, {"status": "Rejected"}, m="PATCH"); check("Rejection needs a reason", s == 400, e)
+s, e, _ = call(f"/ib/investor-links/{rows[0]['id']}", RM, {"status": "Rejected", "reject_reason": "Valuation mismatch"}, m="PATCH"); check("Rejected with reason", s == 200 and e["status"] == "Rejected", e)
+s, e, _ = call(f"/ib/investor-links/{rows[1]['id']}", RM, {"status": "Approved – partial", "requested_cr": 100, "approved_cr": 40}, m="PATCH"); check("Partial approval saved with amount", s == 200 and e["status"] == "Approved – partial" and float(e["approved_cr"]) == 40, e)
+s, e, _ = call(f"/ib/investor-links/{rows[2]['id']}", RM, {"status": "Approved – partial", "requested_cr": 100, "approved_cr": 100}, m="PATCH"); check("Approving the full amount becomes Approved – full", s == 200 and e["status"] == "Approved – full", e)
+s, m, _ = call(f"/ib/leads/{l.get('id')}/investors", RM); sm = m.get("summary", {}); check("Transaction totals: approved, rejected, partial / full counts", sm.get("approved", 0) >= 140 and sm.get("rejected") == 1 and sm.get("approved_full") >= 1 and sm.get("approved_partial") >= 1, sm)
+
 # 4 investor activity (Quick Log target)
 s, d, _ = call(f"/ib/investors/{iid}/activity", RM); check("Investor activity has a record to log against", s == 200 and d.get("client_id"), d)
 

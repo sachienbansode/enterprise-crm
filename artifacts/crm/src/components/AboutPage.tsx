@@ -6,6 +6,14 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "23 Dec 2026", title: "Investor / Lender Mapping for Every IB Transaction", items: [
+    "On every desk record (Equity, Debt, Real Estate, ECM) and in Company 360 → Investors: pitch the transaction to several investors or lenders at once. If one isn't in the list, add it by name.",
+    "Record each investor's journey: pitched, meeting, evaluation, due diligence, term sheet, then the decision.",
+    "Rejected needs a reason (valuation, ticket size, sector fit, credit, governance…). Approved needs the amount: less than requested is saved as Approved – partial, the full amount as Approved – full.",
+    "Also record committed / invested amounts, instrument, valuation, terms, the investor's contact person and the next step with a date.",
+    "Totals for each transaction: amount being raised, approved (and % covered), committed, still to raise, and how many were pitched, in play, approved full or partial, and rejected.",
+    "★ Final investor tag. Every decision is written to the opportunity's history. Lenders typed on the Debt / Real Estate form can be added to the mapping in one tap.",
+  ] },
   { date: "23 Dec 2026", title: "Investors, Bulk Upload and the 22-Dec Meeting Items", items: [
     "Speak to Fill on the New Company form and the Promoter / Management form in Companies & Promoters. An IB user saying \"add a company…\" lands on the company form, not the Client Registry.",
     "A new opportunity from Company 360 first asks which desk, then opens that desk's own form with the company filled in. It now shows on the desk and in desk search. Older IB opportunities without a desk were moved to the right desk.",
