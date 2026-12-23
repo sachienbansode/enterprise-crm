@@ -1,6 +1,7 @@
 import { alignVertical } from "../lib/visibility";
 import { Router } from "express";
 import { query } from "../lib/db";
+import { lastEditorSql } from "../lib/updatedBy";
 
 const router = Router();
 
@@ -16,7 +17,7 @@ router.get("/", async (req, res) => {
     const total = parseInt(countResult.rows[0].count, 10);
 
     const result = await query(
-      "SELECT id, name, email, auth_type, role, vertical, status, mfa_enabled, last_login, created_at FROM users ORDER BY name ASC LIMIT $1 OFFSET $2",
+      `SELECT u.id, u.name, u.email, u.auth_type, u.role, u.vertical, u.status, u.mfa_enabled, u.last_login, u.created_at, u.updated_at, ${lastEditorSql("u")} AS updated_by_name FROM users u ORDER BY u.updated_at DESC NULLS LAST, u.name ASC LIMIT $1 OFFSET $2`,
       [pageSize, offset],
     );
     res.json({ data: result.rows, total, page: pageNum, pageSize });

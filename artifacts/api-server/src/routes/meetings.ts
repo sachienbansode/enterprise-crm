@@ -551,9 +551,9 @@ meetingsRouter.get("/", async (req, res) => {
     const r = await query(
       `SELECT m.id, m.source, m.title, m.client_id, c.name AS company, m.lead_id, m.start_at, m.end_at, m.duration_sec, m.status, m.error,
               m.organizer_name, m.join_url, (m.recording_id IS NOT NULL OR m.audio_path IS NOT NULL) AS has_audio, m.interaction_id,
-              jsonb_array_length(m.segments) AS turns, m.speakers
+              jsonb_array_length(m.segments) AS turns, m.speakers, m.updated_at, COALESCE(m.closed_by_name, m.created_by_name, m.organizer_name) AS updated_by_name
          FROM meetings m LEFT JOIN clients c ON c.id=m.client_id ${where.length ? "WHERE " + where.join(" AND ") : ""}
-        ORDER BY COALESCE(m.start_at, m.created_at) DESC LIMIT 100`, params);
+        ORDER BY m.updated_at DESC NULLS LAST, COALESCE(m.start_at, m.created_at) DESC LIMIT 100`, params);
     res.json(r.rows);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -581,9 +581,9 @@ meetingsRouter.get("/admin/all", requireAdmin, async (req, res) => {
     const [rows, stats] = await Promise.all([
       query(`SELECT m.id, m.source, m.title, m.client_id, c.name AS company, m.lead_id, l.name AS opportunity, l.lead_code, m.start_at, m.created_at, m.duration_sec, m.status, m.error,
                     COALESCE(m.created_by_name, m.organizer_name) AS recorded_by, m.audio_bytes, (m.audio_path IS NOT NULL OR m.recording_id IS NOT NULL) AS has_audio,
-                    m.transcript_source, jsonb_array_length(COALESCE(m.segments,'[]'::jsonb)) AS turns, m.vertical
+                    m.transcript_source, jsonb_array_length(COALESCE(m.segments,'[]'::jsonb)) AS turns, m.vertical, m.updated_at, COALESCE(m.closed_by_name, m.created_by_name, m.organizer_name) AS updated_by_name
                FROM meetings m LEFT JOIN clients c ON c.id=m.client_id LEFT JOIN leads l ON l.id=m.lead_id ${w}
-              ORDER BY COALESCE(m.start_at, m.created_at) DESC LIMIT ${limit} OFFSET ${offset}`, params),
+              ORDER BY m.updated_at DESC NULLS LAST, COALESCE(m.start_at, m.created_at) DESC LIMIT ${limit} OFFSET ${offset}`, params),
       query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE m.status='transcribed')::int AS transcribed, COUNT(*) FILTER (WHERE m.status='failed')::int AS failed,
                     COUNT(*) FILTER (WHERE m.status IN ('recording','transcribing','scheduled'))::int AS processing,
                     COALESCE(SUM(CASE WHEN m.audio_path IS NOT NULL THEN m.audio_bytes END),0)::bigint AS bytes, COALESCE(SUM(m.duration_sec),0)::int AS seconds

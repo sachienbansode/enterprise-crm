@@ -1,4 +1,5 @@
 import { MList, MCard } from "./MobileCard";
+import UpdatedCell from "./UpdatedCell";
 import { useCallback, useEffect, useState } from "react";
 import { Mic, Video, Search, RefreshCw, Trash2, RotateCcw, ChevronLeft, ChevronRight, HardDrive, CheckCircle2, AlertTriangle, Clock } from "lucide-react";
 import { appConfirm, appToast } from "../lib/dialog";
@@ -102,7 +103,7 @@ export default function AdminRecordings({ t }: { t: any }) {
             {rows.map(r => {
               const [sl, sc] = STATUS[r.status] || [r.status, "bg-gray-500/15 text-gray-500"];
               return (
-                <MCard key={r.id} onClick={() => open(r.id)} selected={sel.has(r.id)}
+                <MCard key={r.id} updated={{ at: r.updated_at, by: r.updated_by_name }} onClick={() => open(r.id)} selected={sel.has(r.id)}
                   title={<span className="flex items-center gap-1.5">{r.source === "teams" ? <Video className="w-4 h-4 text-sky-500 flex-shrink-0" /> : <Mic className="w-4 h-4 text-red-500 flex-shrink-0" />}<span className="truncate">{r.title || "Meeting"}</span></span>}
                   badge={<span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${sc}`}>{sl}</span>}
                   sub={r.company || "No company"}
@@ -124,7 +125,7 @@ export default function AdminRecordings({ t }: { t: any }) {
               <thead className={t.tableHead}>
                 <tr className={`border-b ${t.border}`}>
                   <th className="w-8 px-3 py-2.5"><input type="checkbox" aria-label="Select All" checked={rows.length > 0 && rows.every(r => sel.has(r.id))} onChange={e => setSel(e.target.checked ? new Set(rows.map(r => r.id)) : new Set())} /></th>
-                  {["When", "Meeting", "Company", "Opportunity", "Recorded by", "Length", "Audio", "Status", ""].map(h => <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-3 py-2.5 whitespace-nowrap ${["Recorded by", "Audio"].includes(h) ? "hidden md:table-cell" : ""} ${h === "Company" ? "hidden sm:table-cell" : ""} ${h === "Opportunity" ? "hidden lg:table-cell" : ""}`}>{h}</th>)}
+                  {["When", "Meeting", "Company", "Opportunity", "Recorded by", "Length", "Audio", "Status", "Last Updated", ""].map(h => <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-3 py-2.5 whitespace-nowrap ${["Recorded by", "Audio"].includes(h) ? "hidden md:table-cell" : ""} ${h === "Company" ? "hidden sm:table-cell" : ""} ${h === "Opportunity" ? "hidden lg:table-cell" : ""}`}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -146,6 +147,7 @@ export default function AdminRecordings({ t }: { t: any }) {
                       <td className={`px-3 py-2.5 whitespace-nowrap ${t.textSub}`}>{mins(r.duration_sec)}</td>
                       <td className={`px-3 py-2.5 hidden md:table-cell whitespace-nowrap ${t.textMuted}`}>{r.source === "teams" ? (r.has_audio ? "In Teams" : "—") : r.has_audio ? mb(r.audio_bytes) : "Deleted"}</td>
                       <td className="px-3 py-2.5"><span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${sc}`}>{sl}</span></td>
+                      <td className="px-3 py-2.5 hidden md:table-cell"><UpdatedCell at={r.updated_at} by={r.updated_by_name} /></td>
                       <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
                         <div className="flex items-center gap-0.5 justify-end">
                           {r.status === "failed" && r.source === "recording" && <button onClick={() => retry(r.id)} title="Transcribe again" aria-label="Retry" className={`p-1.5 rounded-lg ${t.textMuted} hover:text-blue-500 hover:bg-blue-500/10`}><RotateCcw className="w-3.5 h-3.5" /></button>}

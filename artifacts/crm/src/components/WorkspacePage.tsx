@@ -5,6 +5,7 @@ import { ClipboardList, Plus, Bell, PhoneCall, Search, X, RefreshCw, CheckCircle
 import { appToast } from "../lib/dialog";
 import { openRecord } from "../lib/openRecord";
 import { MList, MCard } from "./MobileCard";
+import UpdatedCell from "./UpdatedCell";
 import { TaskCompleteDialog, TaskDetail, MeetingCloseDialog, MeetingDetail, patchMeeting } from "./TaskDialogs";
 
 // My Workspace — each representative's daily page: everything to do (tasks, opportunity follow-ups, reminders, meetings),
@@ -440,12 +441,12 @@ function TaskHistoryTab({ t, q, rev, onChanged }: { t: any; q: string; rev: numb
       {!rows ? <div className={`text-xs ${t.textMuted} py-8 text-center`}>Loading…</div> : !rows.length ? <div className={`text-sm ${t.textMuted} py-12 text-center`}>No tasks match these filters.</div> : (<>
         <div className={`text-[11px] ${t.textMuted}`}>{total} task{total === 1 ? "" : "s"} · click a task for its full history</div>
         <MList>
-          {rows.map(r => <MCard key={r.id} onClick={() => setDetailId(r.id)} title={r.title} sub={[r.lead_code || r.deal_code, r.client_name].filter(Boolean).join(" · ")}
+          {rows.map(r => <MCard key={r.id} updated={{ at: r.updated_at, by: r.updated_by_name }} onClick={() => setDetailId(r.id)} title={r.title} sub={[r.lead_code || r.deal_code, r.client_name].filter(Boolean).join(" · ")}
             badge={<span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${r.status === "Done" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-blue-500/15 text-blue-700 dark:text-blue-300"}`}>{r.status === "Done" ? (late(r) ? "Done late" : "Done") : "Open"}</span>}
             value={r.status === "Done" ? `Done ${fmtDay(ymd(new Date(r.completed_at)))}` : `Due ${fmtDay(r.due_date)}`} left={r.completion_note || ""} right="" />)}
         </MList>
         <table className="hidden md:table w-full text-xs">
-          <thead><tr className={`text-left ${t.textMuted} border-b ${t.border}`}>{["Task", "Linked to", "Due", "Completed", "Completion note", "Status"].map(h => <th key={h} className="px-3 py-2 font-medium uppercase text-[10px] tracking-wide">{h}</th>)}</tr></thead>
+          <thead><tr className={`text-left ${t.textMuted} border-b ${t.border}`}>{["Task", "Linked to", "Due", "Completed", "Completion note", "Status", "Last Updated"].map(h => <th key={h} className="px-3 py-2 font-medium uppercase text-[10px] tracking-wide">{h}</th>)}</tr></thead>
           <tbody>
             {rows.map(r => (
               <tr key={r.id} onClick={() => setDetailId(r.id)} className={`border-b ${t.border} ${t.rowHover} cursor-pointer align-top`}>
@@ -455,6 +456,7 @@ function TaskHistoryTab({ t, q, rev, onChanged }: { t: any; q: string; rev: numb
                 <td className={`px-3 py-2 whitespace-nowrap ${t.textMuted}`}>{r.completed_at ? <>{new Date(r.completed_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}<div>{r.completed_by_name}</div></> : "—"}</td>
                 <td className={`px-3 py-2 max-w-[300px] ${t.text}`}>{r.completion_note || <span className={t.textMuted}>—</span>}</td>
                 <td className="px-3 py-2 whitespace-nowrap"><span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${r.status === "Done" ? (late(r) ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400") : "bg-blue-500/15 text-blue-700 dark:text-blue-300"}`}>{r.status === "Done" ? (late(r) ? "Done late" : "Done on time") : "Open"}</span></td>
+                <td className="px-3 py-2"><UpdatedCell at={r.updated_at} by={r.updated_by_name} /></td>
               </tr>
             ))}
           </tbody>

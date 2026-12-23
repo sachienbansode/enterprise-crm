@@ -388,8 +388,10 @@ workspaceRouter.get("/task-history", async (req, res) => {
     const rows = (await query(
       `SELECT t.id, t.title, t.status, t.priority, t.due_date, t.remind_at, t.completed_at, t.completion_note, t.completed_by_name, t.owner_name, t.created_by_name, t.created_at, t.vertical,
               t.lead_id, l.name AS lead_name, l.lead_code, t.deal_id, d.name AS deal_name, d.deal_code, t.client_id, c.name AS client_name,
-              (SELECT COUNT(*)::int FROM task_events e WHERE e.task_id=t.id AND e.action='rescheduled') AS times_rescheduled
-         ${base} ORDER BY COALESCE(t.completed_at, t.due_date::timestamptz, t.created_at) DESC LIMIT ${size} OFFSET ${(page - 1) * size}`, p)).rows;
+              (SELECT COUNT(*)::int FROM task_events e WHERE e.task_id=t.id AND e.action='rescheduled') AS times_rescheduled,
+              COALESCE((SELECT e.at FROM task_events e WHERE e.task_id=t.id ORDER BY e.at DESC LIMIT 1), t.completed_at, t.created_at) AS updated_at,
+              COALESCE((SELECT e.by_name FROM task_events e WHERE e.task_id=t.id AND e.by_name IS NOT NULL ORDER BY e.at DESC LIMIT 1), t.completed_by_name, t.created_by_name) AS updated_by_name
+         ${base} ORDER BY COALESCE((SELECT MAX(e.at) FROM task_events e WHERE e.task_id=t.id), t.completed_at, t.created_at) DESC LIMIT ${size} OFFSET ${(page - 1) * size}`, p)).rows;
     res.json({ data: rows, total, page, size });
   } catch (e) { fail(res, e); }
 });

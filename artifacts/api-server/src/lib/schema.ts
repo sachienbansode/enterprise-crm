@@ -313,6 +313,10 @@ export async function ensureAppSchema() {
   adoptLooseIbLeads().catch(e => console.error("[ib-adopt]", e.message));   // IB opportunities without a desk → their desk
   await ensureInvestorLinks();
   await ensureNotes();   // append-only notes trail
+  // updated_at kept current on every change for tables whose routes don't set it (lists sort by it)
+  await query(`CREATE OR REPLACE FUNCTION niytri_touch_updated() RETURNS trigger AS $$ BEGIN IF NEW IS DISTINCT FROM OLD THEN NEW.updated_at := now(); END IF; RETURN NEW; END $$ LANGUAGE plpgsql`).catch(() => {});
+  for (const tb of ["documents", "meetings", "call_audits"])
+    await query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_touch_${tb}') THEN CREATE TRIGGER trg_touch_${tb} BEFORE UPDATE ON ${tb} FOR EACH ROW EXECUTE FUNCTION niytri_touch_updated(); END IF; END $$`).catch(() => {});
   await query("CREATE INDEX IF NOT EXISTS ix_audit_logs_entity ON audit_logs (entity_id, created_at DESC)").catch(() => {});   // last updated by (lists)   // investors ↔ companies / opportunities, Final investor tag
   await ensurePartySchema();   // one identity per party: people + links (investors, lenders, company people)
   syncParties().catch(e => console.error("[parties] sync:", e.message));   // backfill in the background

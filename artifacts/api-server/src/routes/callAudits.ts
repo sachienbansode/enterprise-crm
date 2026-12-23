@@ -85,7 +85,8 @@ const LIST_SELECT = `
          a.employee_id, a.employee_name, a.team, a.call_purpose, a.duration_sec, a.recording_ref, a.recording_path, a.call_id, a.agent_id, a.line_number, a.folio_no, a.arn_code, a.txn_ref, a.audio_name, a.audio_bytes, (a.audio_path IS NOT NULL) AS has_audio,
          a.sample_batch, a.sample_reason, a.in_sample, a.checklist, a.score, a.result, a.issue_category, a.outcome, a.severity, a.observations, a.recommendation,
          a.action_required, a.action_owner_id, a.action_owner_name, a.action_due, a.sr_id, a.sr_code, sr.status AS sr_status,
-         a.transcript, a.transcript_source, a.ai_check, a.auditor_name, a.audited_at, a.closed_at, a.closed_by_name, a.closure_remarks, a.created_by_name, a.created_at,
+         a.transcript, a.transcript_source, a.ai_check, a.auditor_name, a.audited_at, a.closed_at, a.closed_by_name, a.closure_remarks, a.created_by_name, a.created_at, a.updated_at,
+         COALESCE((SELECT x.n FROM (VALUES (a.closed_by_name, a.closed_at), (a.auditor_name, a.audited_at), (a.created_by_name, a.created_at)) x(n, t) WHERE x.n IS NOT NULL AND x.t IS NOT NULL ORDER BY x.t DESC LIMIT 1), a.created_by_name) AS updated_by_name,
          (SELECT COALESCE(json_agg(json_build_object('id', s.id, 'sr_code', s.sr_code, 'status', s.status, 'subject', s.subject, 'priority', s.priority,
                    'assignee', u.name, 'due', s.sla_deadline, 'created_at', s.created_at) ORDER BY s.created_at), '[]'::json)
             FROM service_requests s LEFT JOIN users u ON u.id = s.assigned_to WHERE s.call_audit_id = a.id) AS srs,
@@ -120,7 +121,7 @@ callAuditsRouter.get("/", async (req, res) => {
     if (q.outcome) add("a.outcome = ?", q.outcome);
     if (q.search) { p.push(`%${q.search}%`); const n = `$${p.length}`; where.push(`(a.audit_code ILIKE ${n} OR a.employee_name ILIKE ${n} OR a.caller_name ILIKE ${n} OR a.phone ILIKE ${n} OR a.recording_ref ILIKE ${n} OR a.recording_path ILIKE ${n} OR a.call_id ILIKE ${n} OR a.folio_no ILIKE ${n} OR a.arn_code ILIKE ${n} OR a.txn_ref ILIKE ${n} OR a.agent_id ILIKE ${n} OR c.name ILIKE ${n} OR a.audio_name ILIKE ${n})`); }
     const base = `${LIST_SELECT} ${where.length ? "WHERE " + where.join(" AND ") : ""}`;
-    const rows = (await query(`SELECT * FROM (${base}) x ${q.state ? `WHERE state = $${p.length + 1}` : ""} ORDER BY (state='Pending') DESC, call_date DESC NULLS LAST, created_at DESC LIMIT 500`,
+    const rows = (await query(`SELECT * FROM (${base}) x ${q.state ? `WHERE state = $${p.length + 1}` : ""} ORDER BY updated_at DESC NULLS LAST, created_at DESC LIMIT 500`,
       q.state ? [...p, q.state] : p)).rows;
     const all = (await query(`SELECT state, outcome, result, COUNT(*)::int n FROM (${base}) x GROUP BY 1,2,3`, p)).rows;
     const sum = (f: (r: any) => boolean) => all.filter(f).reduce((s: number, r: any) => s + r.n, 0);

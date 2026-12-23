@@ -126,7 +126,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           </div>}
         </div>}
         {/* views */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0">
+        <div className="flex flex-wrap gap-2">
           {tile && <button onClick={() => setTile("")} className="flex-shrink-0 h-9 pl-3.5 pr-2.5 rounded-full text-[13px] font-medium bg-blue-600 text-white flex items-center gap-1.5">
             {dash?.tiles?.find((x: any) => x.id === tile)?.label || "Dashboard"}<X className="w-3.5 h-3.5" /></button>}
           {(data?.views || []).map((v: any) => <Chip key={v.id} on={!tile && view === v.id} onClick={() => { setTile(""); setView(v.id); setStage(""); }} count={v.count}>{v.label}</Chip>)}
@@ -139,7 +139,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           </button>
         </div>
         {/* stage chips + totals */}
-        {data?.stages?.length > 1 && <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0">
+        {data?.stages?.length > 1 && <div className="flex flex-wrap gap-1.5">
           {data.stages.map((s: any) => (
             <button key={s.id} onClick={() => setStage(stage === s.id ? "" : s.id)} className={`flex-shrink-0 h-8 px-3 rounded-full text-[12px] flex items-center gap-1.5 border ${stage === s.id ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-slate-600 dark:text-gray-300"}`}>
               <span className={`w-2 h-2 rounded-full ${s.color}`} />{s.label}<span className="opacity-60">{s.count}</span></button>

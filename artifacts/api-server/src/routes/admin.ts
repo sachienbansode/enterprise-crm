@@ -2,6 +2,8 @@ import { alignVertical } from "../lib/visibility";
 import { Router } from "express";
 import { createHash } from "crypto";
 import { query } from "../lib/db";
+import { logAudit } from "../lib/audit";
+import { lastEditorSql } from "../lib/updatedBy";
 import { encrypt, decrypt } from "../lib/crypto";
 import { invalidateVisibility, MODULES } from "../lib/visibility";
 import { invalidateRolePages } from "../lib/rolePages";
@@ -284,11 +286,11 @@ router.get("/audit-logs", async (req, res) => {
 router.get("/users", async (req, res) => {
   try {
     const { search, status } = req.query;
-    let sql = "SELECT id, name, email, role, vertical, status, auth_type, mfa_enabled, mobile, location, last_login, created_at FROM users WHERE 1=1";
+    let sql = `SELECT id, name, email, role, vertical, status, auth_type, mfa_enabled, mobile, location, last_login, created_at, updated_at, ${lastEditorSql("users")} AS updated_by_name FROM users WHERE 1=1`;
     const params: any[] = [];
     if (search) { params.push(`%${search}%`); sql += ` AND (name ILIKE $${params.length} OR email ILIKE $${params.length} OR mobile ILIKE $${params.length})`; }
     if (status) { params.push(status); sql += ` AND status=$${params.length}`; }
-    sql += " ORDER BY name";
+    sql += " ORDER BY updated_at DESC NULLS LAST, name";
     const r = await query(sql, params);
     res.json(r.rows);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
@@ -307,10 +309,14 @@ router.put("/users/:id", async (req, res) => {
       await query("UPDATE users SET password_hash=$1 WHERE id=$2", [pwHash(password), req.params.id]);
       await query("UPDATE user_sessions SET is_active=FALSE WHERE user_id=$1", [req.params.id]); // sign out everywhere after a reset
     }
+    const before = (await query("SELECT name, role, vertical, status, auth_type, mfa_enabled, mobile, location FROM users WHERE id=$1", [req.params.id])).rows[0] || null;
     const r = await query(
       "UPDATE users SET name=$1, role=$2, vertical=$3, status=$4, auth_type=$5, mfa_enabled=$6, mobile=$7, location=$8, updated_at=NOW() WHERE id=$9 RETURNING id,name,email,role,vertical,status,auth_type,mfa_enabled,mobile,location,last_login,created_at",
       [name, role, await alignVertical(role, vertical), status, auth_type, mfa_enabled, mobile || null, location || null, req.params.id],
     );
+    const me: any = (req as any).user || {};
+    if (r.rows[0]) await logAudit({ entityType: "user_admin", entityId: req.params.id, action: "UPDATE", userId: me.id, userName: me.name, userRole: me.role, before,
+      after: { name, role, vertical: r.rows[0].vertical, status, auth_type, mfa_enabled, mobile: mobile || null, location: location || null, ...(password ? { password: "reset" } : {}) }, recordDisplay: r.rows[0].name });
     res.json(r.rows[0]);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -331,6 +337,8 @@ router.post("/users", async (req, res) => {
       "INSERT INTO users (name, email, role, vertical, auth_type, mfa_enabled, mobile, location, status, password_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Active',$9) RETURNING id,name,email,role,vertical,status,auth_type,mfa_enabled,mobile,location,created_at",
       [name.trim(), email.trim().toLowerCase(), role || "Junior RM", await alignVertical(role || "Junior RM", vertical), auth_type || "app", mfa_enabled ?? false, mobile || null, location || null, password ? pwHash(password) : null],
     );
+    { const me: any = (req as any).user || {}; await logAudit({ entityType: "user_admin", entityId: r.rows[0].id, action: "CREATE", userId: me.id, userName: me.name, userRole: me.role,
+      after: { name: r.rows[0].name, email: r.rows[0].email, role: r.rows[0].role, vertical: r.rows[0].vertical }, recordDisplay: r.rows[0].name }); }
     res.status(201).json(r.rows[0]);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });

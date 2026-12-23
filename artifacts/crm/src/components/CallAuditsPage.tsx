@@ -4,6 +4,7 @@ import { Plus, PhoneCall, Upload, Shuffle, Download, Search, X, RefreshCw, Play,
 import { appConfirm, appToast } from "../lib/dialog";
 import { openRecord } from "../lib/openRecord";
 import { MList, MCard } from "./MobileCard";
+import UpdatedCell from "./UpdatedCell";
 
 // Call Recording Audits — the AMC CRO team listens to sampled call recordings, fills a checklist and records observations.
 // A non-compliant call (or one marked "action required") raises a Service Request for the action owner automatically.
@@ -116,7 +117,7 @@ export default function CallAuditsPage({ t }: { t: any; isDark?: boolean }) {
         ) : (<>
           <MList>
             {rows.map(r => (
-              <MCard key={r.id} onClick={() => setOpen(r)} title={`${r.audit_code} · ${r.employee_name || "Employee not set"}`}
+              <MCard key={r.id} updated={{ at: r.updated_at, by: r.updated_by_name }} onClick={() => setOpen(r)} title={`${r.audit_code} · ${r.employee_name || "Employee not set"}`}
                 sub={[r.call_id ? `Call ${r.call_id}` : "Call ID not set", fmtDate(r.call_date), r.call_time, r.phone || r.caller_name].filter(Boolean).join(" · ")}
                 badge={<span className={`text-[11px] px-1.5 py-0.5 rounded font-semibold ${STATE_TONE[r.state] || ""}`}>{r.state}</span>}
                 value={r.result ? <span className={r.result === "Passed" ? OUT_TONE.Satisfactory : OUT_TONE["Non-compliant"]}>{r.result}{r.issue_category ? ` · ${r.issue_category}` : ""}</span> : undefined}
@@ -125,7 +126,7 @@ export default function CallAuditsPage({ t }: { t: any; isDark?: boolean }) {
           </MList>
           <table className="hidden md:table w-full text-xs">
             <thead><tr className={`text-left ${t.textMuted} border-b ${t.border}`}>
-              {["Audit", "Call ID", "Call", "Employee", "Caller", "Purpose", "Sample", "Status", "Result", "Action SR"].map(h => <th key={h} className="px-3 py-2 font-medium uppercase text-[10px] tracking-wide">{h}</th>)}
+              {["Audit", "Call ID", "Call", "Employee", "Caller", "Purpose", "Sample", "Status", "Result", "Action SR", "Last Updated"].map(h => <th key={h} className="px-3 py-2 font-medium uppercase text-[10px] tracking-wide">{h}</th>)}
             </tr></thead>
             <tbody>
               {rows.map(r => (
@@ -142,6 +143,7 @@ export default function CallAuditsPage({ t }: { t: any; isDark?: boolean }) {
                     {r.issue_category && <div className="text-red-500/80">{r.issue_category}</div>}
                     {r.auditor_name && <div className={t.textMuted}>{r.auditor_name}</div>}</td>
                   <td className="px-3 py-2">{r.srs?.length ? r.srs.map((x: any) => <div key={x.id} className="font-mono text-blue-500 whitespace-nowrap">{x.sr_code}<span className={`ml-1 ${t.textMuted} font-sans`}>{x.status}</span></div>) : <span className={t.textMuted}>—</span>}</td>
+                  <td className="px-3 py-2"><UpdatedCell at={r.updated_at} by={r.updated_by_name} /></td>
                 </tr>
               ))}
             </tbody>

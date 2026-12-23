@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { query } from "../lib/db";
+import { lastEditorSql } from "../lib/updatedBy";
 import { visibleNames, visibleIds } from "../lib/visibility";
 
 import { existsSync, mkdirSync, writeFileSync, createReadStream, statSync } from "fs";
@@ -54,11 +55,11 @@ router.get("/", async (req, res) => {
     params.push(pageSize, offset);
     const result = await query(
       `SELECT d.*, u.name as created_by_name, c.name as client_name, c.client_code,
-       (d.s3_bucket = 'local') as is_local
+       (d.s3_bucket = 'local') as is_local, ${lastEditorSql("d", { createdBy: "u.name" })} AS updated_by_name
        FROM documents d
        LEFT JOIN users u ON d.created_by = u.id
        LEFT JOIN clients c ON d.client_id = c.id
-       ${where} ORDER BY d.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+       ${where} ORDER BY d.updated_at DESC NULLS LAST, d.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params,
     );
 

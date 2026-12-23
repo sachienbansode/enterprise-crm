@@ -4168,6 +4168,7 @@ function DealsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<typeof u
                             <span className={`text-[9px] ${t.textMuted}`}>{deal.type}</span>
                             <span className={`text-[9px] font-mono ${verticalAccent(v.id)}`}>{deal.deal_code}</span>
                           </div>
+                          <div className="mt-1 text-[9px]"><UpdatedCell inline at={deal.updated_at} by={deal.updated_by_name} /></div>
                         </div>
                       ))}
                       <button onClick={() => setShowCreate(true)} className={`w-full py-2 rounded-xl border border-dashed ${t.border} ${t.textMuted} text-xs flex items-center justify-center gap-1.5 hover:opacity-70`}>
@@ -4512,6 +4513,7 @@ function DocumentsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
                   <div className="min-w-0">
                     <div className={`text-sm font-medium ${t.text} truncate`}>{doc.name}</div>
                     <div className={`text-[10px] ${t.textMuted} mt-0.5`}>{doc.type} · {doc.client_name || "—"} · {fmtDateShort(doc.created_at)}</div>
+                    <div className="text-[10px] mt-0.5"><UpdatedCell inline at={doc.updated_at} by={doc.updated_by_name} /></div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0 flex-wrap pl-7 sm:pl-0">
@@ -4800,7 +4802,7 @@ function AdminUsers({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: boo
           <MList className="p-3">
             {paged.length === 0 && <div className={`text-center text-sm py-12 ${t.textMuted}`}>No users found</div>}
             {paged.map(u => (
-              <MCard key={u.id} onClick={() => setEditUser(u)} accent={u.status === "Active" ? "bg-emerald-500" : "bg-gray-400"}
+              <MCard key={u.id} updated={{ at: u.updated_at, by: u.updated_by_name }} onClick={() => setEditUser(u)} accent={u.status === "Active" ? "bg-emerald-500" : "bg-gray-400"}
                 title={<span className="flex items-center gap-2.5"><span className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-violet-600 flex items-center justify-center text-[12px] font-bold text-white flex-shrink-0">{(u.name || "?").split(" ").map((n: string) => n[0]).join("").slice(0, 2)}</span><span className="min-w-0"><span className="block truncate">{u.name}</span><span className={`block text-[12.5px] font-normal ${t.textMuted} truncate`}>{maskValue(u.email)}</span></span></span>}
                 badge={<Badge text={u.role} color={ROLE_COLOR[u.role] || badgeColors("blue")} />}
                 chips={[<AuthBadge key="a" method={u.auth_type as AuthMethod} />,
@@ -4813,14 +4815,14 @@ function AdminUsers({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: boo
           <table className="w-full min-w-[900px] max-md:hidden">
             <thead className={`sticky top-0 ${t.tableHead}`}>
               <tr className={`border-b ${t.border}`}>
-                {["User", "Email", "Mobile", "Location", "Vertical", "Role", "Auth", "MFA", "Status", "Last Login", ""].map(h => (
+                {["User", "Email", "Mobile", "Location", "Vertical", "Role", "Auth", "MFA", "Status", "Last Login", "Last Updated", ""].map(h => (
                   <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-3 py-2.5 whitespace-nowrap`}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {paged.length === 0 ? (
-                <tr><td colSpan={11} className={`text-center text-xs py-12 ${t.textMuted}`}>No users found</td></tr>
+                <tr><td colSpan={12} className={`text-center text-xs py-12 ${t.textMuted}`}>No users found</td></tr>
               ) : paged.map(u => (
                 <tr key={u.id} className={`border-b ${t.border} last:border-0 ${t.rowHover} text-xs`}>
                   <td className="px-3 py-2.5">
@@ -4848,6 +4850,7 @@ function AdminUsers({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: boo
                   <td className={`px-3 py-2.5 ${t.textMuted} whitespace-nowrap`}>
                     {u.last_login ? new Date(u.last_login).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
                   </td>
+                  <td className="px-3 py-2.5"><UpdatedCell at={u.updated_at} by={u.updated_by_name} /></td>
                   <td className="px-3 py-2.5">
                     <button onClick={() => setEditUser(u)} className={`p-1.5 rounded-lg hover:text-blue-400 ${t.textMuted}`}><Edit className="w-3.5 h-3.5" /></button>
                   </td>

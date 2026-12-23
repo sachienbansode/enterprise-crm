@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { query } from "../lib/db";
+import { nameKey, nameSimilarity, SAME } from "../lib/nameMatch";
 import { aiComplete } from "./ai";
 import { transcribeClip } from "./meetings";
 import { LENDER_STATUSES } from "../lib/businessLines";
@@ -19,7 +20,6 @@ type Target = { id: string; label: string; fields: VField[]; values?: Record<str
 const router = Router();
 const clean = (v: any) => (v == null ? "" : String(v).trim());
 const opts = (f: VField): Opt[] => (f.options || []).map(o => (typeof o === "string" ? { value: o, label: o } : { value: String(o.value), label: String(o.label) }));
-const norm = (s: string) => s.toLowerCase().replace(/\b(pvt|private|ltd|limited|llp|the|co|company|india)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
 
 function istToday() {
   const d = new Date(Date.now() + 5.5 * 3600e3);
@@ -45,8 +45,11 @@ async function matchClient(name: string, companyOnly: boolean) {
   const s = clean(name); if (s.length < 2) return null;
   const rows = (await query(`SELECT id, name, client_code, sector, hq_city AS city, website, type FROM clients WHERE COALESCE(status,'') <> 'Merged' AND name ILIKE $1
                               ${companyOnly ? "AND type <> 'Individual'" : ""} ORDER BY length(name) LIMIT 20`, [`%${s.split(/\s+/)[0]}%`])).rows;
-  const n = norm(s);
-  const hit = rows.find((r: any) => norm(r.name) === n) || rows.find((r: any) => norm(r.name).startsWith(n) || n.startsWith(norm(r.name))) || null;
+  // Whole-name match only: "Prithviraj Services Pvt Ltd" must not pick "Prithviraj Pvt Ltd". Same name ignoring Pvt / Ltd / punctuation,
+  // or a one-letter typo with the same number of words — anything else is a new company.
+  const k = nameKey(s), words = k.split(" ").length;
+  const hit = rows.find((r: any) => nameKey(r.name) === k)
+    || rows.find((r: any) => { const rk = nameKey(r.name); return rk.split(" ").length === words && nameSimilarity(rk, k) >= SAME; }) || null;
   return hit ? { id: hit.id, name: hit.name, sector: hit.sector || undefined, city: hit.city || undefined, website: hit.website || undefined } : null;
 }
 
