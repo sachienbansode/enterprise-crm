@@ -8,6 +8,7 @@ import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
 import { linkInvestor } from "../lib/parties";
+import { investorMatches, nameSimilarity, nameKey, SAME } from "../lib/nameMatch";
 import { visibleIds, deskSql, isReadOnlyRole } from "../lib/visibility";
 
 export const investorLinksRouter = Router();
@@ -58,6 +59,7 @@ async function requestedFor(leadId?: string | null): Promise<number | null> {
 function decide(b: any, requested: number | null): string | null {
   b.status = OLD[b.status] || b.status;
   if (!LINK_STATUSES.includes(b.status)) b.status = "Pitched";
+  for (const k of ["approved_cr", "requested_cr", "valuation_cr"]) if (b[k] != null && b[k] !== "" && (num(b[k]) == null || (num(b[k]) as number) < 0)) return `${k === "approved_cr" ? "Amount approved" : k === "requested_cr" ? "Amount pitched" : "Valuation"} must be a number (₹ Cr)`;
   b.approved_cr = num(b.approved_cr); b.requested_cr = num(b.requested_cr) ?? requested;
   if (b.status === "Rejected" && !clean(b.reject_reason)) return "Pick why the investor rejected";
   if (b.status !== "Rejected") b.reject_reason = null;
@@ -109,10 +111,19 @@ investorLinksRouter.get("/leads/:lid/investors", async (req, res) => {
   const r = await query(`${SELECT} WHERE x.lead_id = $1 AND ${await visible()} ORDER BY x.is_final DESC,
       array_position(ARRAY['Invested / Disbursed','Committed','Approved – full','Approved – partial','Term sheet','Due diligence','Under evaluation','Meeting held','Pitched','Identified','Withdrawn','Rejected']::text[], x.status::text), i.name`, [req.params.lid]);
   const requested = await requestedFor(req.params.lid);
-  // lenders typed on the desk form (Debt / Real Estate) that are not in this mapping yet
-  const mapped = new Set(r.rows.map((x: any) => String(x.investor_name).toLowerCase()));
-  const deskLenders = (await query("SELECT lender_name, status, note FROM ib_deal_lenders WHERE lead_id=$1 ORDER BY sort", [req.params.lid]).catch(() => ({ rows: [] as any[] }))).rows
-    .filter((d: any) => !mapped.has(String(d.lender_name).toLowerCase())).map((d: any) => ({ ...d, maps_to: Object.entries(LENDER).find(([k]) => k.toLowerCase() === String(d.status || "").toLowerCase())?.[1] || "Pitched" }));
+  // lenders typed on the desk form (Debt / Real Estate) that are not in this mapping yet — matched fuzzily (typos, Ltd / Limited, spacing),
+  // the same lender typed twice is shown once, and each one comes with the investor-list entry it most likely is
+  const mappedNames = r.rows.map((x: any) => String(x.investor_name));
+  const typed = (await query("SELECT lender_name, status, note FROM ib_deal_lenders WHERE lead_id=$1 ORDER BY sort", [req.params.lid]).catch(() => ({ rows: [] as any[] }))).rows;
+  const seenKeys: { key: string; row: any }[] = []; const deskLenders: any[] = [];
+  for (const d of typed) {
+    if (mappedNames.some(n => nameSimilarity(n, d.lender_name) >= SAME)) continue;
+    const dupe = seenKeys.find(k => nameSimilarity(k.key, d.lender_name) >= SAME);
+    if (dupe) { dupe.row.also_typed = [...(dupe.row.also_typed || []), d.lender_name]; continue; }
+    const m = await investorMatches(d.lender_name);
+    const row = { ...d, maps_to: Object.entries(LENDER).find(([k]) => k.toLowerCase() === String(d.status || "").toLowerCase())?.[1] || "Pitched", match: m.exact, similar: m.similar.slice(0, 3) };
+    seenKeys.push({ key: d.lender_name, row }); deskLenders.push(row);
+  }
   res.json({ data: r.rows, summary: summarize(r.rows, requested), desk_lenders: deskLenders, statuses: LINK_STATUSES, reasons: REJECT_REASONS, instruments: INSTRUMENTS });
 });
 
@@ -203,7 +214,9 @@ investorLinksRouter.post("/investor-links/bulk", async (req, res) => {
     const b = req.body || {}; const ids: string[] = (Array.isArray(b.investor_ids) ? b.investor_ids : []).filter((x: any) => UUID.test(String(x))).slice(0, 200);
     if (!ids.length) return res.status(400).json({ error: "Pick at least one investor" });
     if (!(await checkTargets({ ...b, investor_id: ids[0] }, res))) return;
-    const requested = await requestedFor(b.lead_id);
+    const asked = num(b.requested_cr);
+    if (b.requested_cr != null && b.requested_cr !== "" && (asked == null || asked <= 0 || asked > 1e7)) return res.status(400).json({ error: "Amount pitched must be a number above 0 (₹ Cr)" });
+    const requested = asked ?? await requestedFor(b.lead_id);   // amount pitched to these investors; else the transaction's deal size
     let added = 0;
     for (const iid of ids) {
       const r = await query(`INSERT INTO investor_links (investor_id, client_id, lead_id, status, pitched_on, requested_cr, instrument, note, next_step, next_step_date, created_by, created_by_name)
@@ -221,11 +234,48 @@ investorLinksRouter.post("/investors/quick", async (req, res) => {
   try {
     if (isReadOnlyRole(req.user?.role)) return res.status(403).json({ error: "Your role is view-only" });
     const name = clean(req.body?.name); if (!name) return res.status(400).json({ error: "Enter the name" });
-    const ex = (await query("SELECT * FROM investors WHERE lower(name)=lower($1) AND is_active", [name])).rows[0];
-    if (ex) return res.json(ex);
+    // typos / suffixes: the same firm is reused; a close name is offered back to the user before a new one is created
+    if (UUID.test(String(req.body?.use_id || ""))) { const u = (await query("SELECT * FROM investors WHERE id=$1 AND is_active", [req.body.use_id])).rows[0]; if (u) return res.json({ ...u, matched: true }); }
+    const m = await investorMatches(name);
+    if (m.exact) return res.json({ ...(await query("SELECT * FROM investors WHERE id=$1", [m.exact.id])).rows[0], matched: true });
+    if (m.similar.length && !req.body?.force) return res.status(409).json({ code: "SIMILAR", error: `Similar names already in the list: ${m.similar.map((x: any) => x.name).join(", ")}`, candidates: m.similar });
     const r = await query("INSERT INTO investors (name, investor_type, created_by, created_by_name) VALUES ($1,$2,$3,$4) RETURNING *", [name, clean(req.body?.investor_type) || "Other", req.user?.id || null, req.user?.name || null]);
     await linkInvestor(r.rows[0].id, req.user?.name || "system").catch(() => {});
     res.status(201).json(r.rows[0]);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+// Possible duplicate investors (typos, suffixes, spacing) — pairs to review and merge
+investorLinksRouter.get("/investors/duplicates", async (_req, res) => {
+  const all = (await query(`SELECT i.id, i.name, i.investor_type, i.city, (SELECT COUNT(*)::int FROM investor_links x WHERE x.investor_id=i.id) AS links,
+      (SELECT COUNT(*)::int FROM roadshow_meetings m WHERE m.investor_id=i.id) AS meetings FROM investors i WHERE i.is_active ORDER BY i.created_at`)).rows;
+  const pairs: any[] = [];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const sc = nameSimilarity(all[i].name, all[j].name);
+    if (sc >= 0.85) pairs.push({ a: all[i], b: all[j], score: Math.round(sc * 100) });
+  }
+  res.json({ pairs: pairs.sort((x, y) => y.score - x.score).slice(0, 200) });
+});
+// Merge one investor into another: links, roadshow meetings, activity move to the one kept; the other is deactivated (kept for audit)
+investorLinksRouter.post("/investors/merge", async (req, res) => {
+  try {
+    if (isReadOnlyRole(req.user?.role)) return res.status(403).json({ error: "Your role is view-only" });
+    const { keep_id, merge_id } = req.body || {};
+    if (!UUID.test(keep_id || "") || !UUID.test(merge_id || "") || keep_id === merge_id) return res.status(400).json({ error: "Pick the investor to keep and the duplicate" });
+    const [k, m] = (await query("SELECT * FROM investors WHERE id = ANY($1) AND is_active", [[keep_id, merge_id]])).rows.sort((x: any) => (x.id === keep_id ? -1 : 1));
+    if (!k || !m) return res.status(404).json({ error: "Investor not found" });
+    // a link the kept investor already has for the same company / transaction: keep the further-along one
+    await query(`DELETE FROM investor_links d USING investor_links k WHERE d.investor_id=$2 AND k.investor_id=$1 AND d.client_id=k.client_id
+                   AND COALESCE(d.lead_id,'00000000-0000-0000-0000-000000000000'::uuid)=COALESCE(k.lead_id,'00000000-0000-0000-0000-000000000000'::uuid)`, [keep_id, merge_id]);
+    const moved = (await query("UPDATE investor_links SET investor_id=$1, updated_at=now() WHERE investor_id=$2", [keep_id, merge_id])).rowCount;
+    await query("UPDATE roadshow_meetings SET investor_id=$1 WHERE investor_id=$2", [keep_id, merge_id]).catch(() => {});
+    if (m.client_id && k.client_id && m.client_id !== k.client_id) await query("UPDATE interactions SET client_id=$1 WHERE client_id=$2", [k.client_id, m.client_id]).catch(() => {});
+    // fill the kept record's blanks from the duplicate
+    const fill = ["city", "website", "contact_name", "contact_designation", "contact_email", "contact_phone", "aum_cr", "ticket_min_cr", "ticket_max_cr", "notes"];
+    await query(`UPDATE investors SET ${fill.map((c, i) => `${c}=COALESCE(${c}, $${i + 2})`).join(", ")}, updated_at=now() WHERE id=$1`, [keep_id, ...fill.map(c => m[c])]);
+    await query("UPDATE investors SET is_active=false, notes=COALESCE(notes,'') || $2, updated_at=now() WHERE id=$1", [merge_id, `\n[Merged into ${k.name} by ${req.user?.name || "user"}]`]);
+    await logAudit({ entityType: "investor", entityId: merge_id, entityCode: m.name, action: "UPDATE", userId: req.user?.id, userName: req.user?.name, userRole: req.user?.role, before: m, after: { merged_into: k.name, links_moved: moved }, recordDisplay: `${m.name} merged into ${k.name}` } as any);
+    res.json({ ok: true, kept: k.name, merged: m.name, links_moved: moved });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 

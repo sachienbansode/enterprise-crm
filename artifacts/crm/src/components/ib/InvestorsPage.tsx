@@ -19,7 +19,7 @@ const REL_TONE: Record<string, string> = { Hot: "bg-red-500/15 text-red-600 dark
 async function api(path: string, method = "GET", body?: any) {
   const r = await fetch(`/api/ib${path}`, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || `Request failed (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(d.error || `Request failed (${r.status})`), { code: d.code, candidates: d.candidates, status: r.status });
   return d;
 }
 
@@ -30,6 +30,7 @@ export default function InvestorsPage({ t }: { t: any; isDark?: boolean }) {
   const [opts, setOpts] = useState<{ types: string[]; deal_types: string[] }>({ types: [], deal_types: [] });
   const [edit, setEdit] = useState<any | null>(null);
   const [view, setView] = useState<any | null>(null);
+  const [dupes, setDupes] = useState(false);
   const load = useCallback(() => {
     const q = new URLSearchParams(); if (search) q.set("search", search); if (type) q.set("type", type); if (dealType) q.set("deal_type", dealType);
     api(`/investors?${q}`).then(d => setRows(d.data)).catch(e => { setRows([]); appToast(e.message, "error"); });
@@ -53,6 +54,7 @@ export default function InvestorsPage({ t }: { t: any; isDark?: boolean }) {
           <button onClick={load} aria-label="Refresh" className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button>
           <ExportCsvButton screen="ib-investors" params={{ search, type, deal_type: dealType }} label="CSV" />
           <BulkImportButton type="investors" />
+          <button onClick={() => setDupes(true)} title="Find investors entered twice (typos, Ltd / Limited) and merge them" className="text-xs px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300">Duplicates</button>
           <button onClick={() => setEdit({ name: "", investor_type: "Mutual Fund", relationship: "Warm", sectors: [], deal_types: [], country: "India" })} className="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 text-white flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> New Investor</button>
         </div>
       </div>
@@ -91,6 +93,7 @@ export default function InvestorsPage({ t }: { t: any; isDark?: boolean }) {
         </table>
       </div>
 
+      {dupes && <DuplicateInvestors onClose={() => setDupes(false)} onMerged={() => load()} />}
       {view && <InvestorView inv={view} onClose={() => setView(null)} onEdit={() => { setEdit(view); setView(null); }} />}
       {edit && <InvestorForm inv={edit} opts={opts} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
     </div>
@@ -116,6 +119,37 @@ function InvestorActivity({ inv }: { inv: any }) {
           {x.summary && <div className="text-gray-500 mt-0.5 line-clamp-2">{x.summary}</div>}
           <div className="text-gray-400 mt-0.5">{x.created_by_name}{x.next_follow_up ? ` · follow up ${String(x.next_follow_up).slice(0, 10)}` : ""}</div>
         </div>))}</div>
+    </div>
+  );
+}
+
+// Investors entered twice — merge keeps one record and moves links, roadshow meetings and activity to it
+function DuplicateInvestors({ onClose, onMerged }: { onClose: () => void; onMerged: () => void }) {
+  const [pairs, setPairs] = useState<any[] | null>(null);
+  const load = () => api("/investors/duplicates").then(d => setPairs(d.pairs)).catch(() => setPairs([]));
+  useEffect(() => { load(); }, []);
+  const merge = async (keep: any, drop: any) => {
+    if (!(await appConfirm({ title: `Merge into ${keep.name}?`, message: `"${drop.name}" will be merged into "${keep.name}": its company links, roadshow meetings and activity move across, and "${drop.name}" is removed from the list (kept in the audit log).`, confirmLabel: "Merge" }))) return;
+    try { const r = await api("/investors/merge", "POST", { keep_id: keep.id, merge_id: drop.id }); appToast(`Merged — ${r.links_moved} link(s) moved`, "success"); load(); onMerged(); } catch (e: any) { appToast(e.message, "error"); }
+  };
+  const side = (x: any) => <div className="min-w-0"><div className="font-medium text-gray-900 dark:text-white truncate">{x.name}</div><div className="text-[11px] text-gray-500">{x.investor_type || "—"}{x.city ? ` · ${x.city}` : ""} · {x.links} link(s) · {x.meetings} meeting(s)</div></div>;
+  return (
+    <div className="fixed inset-0 z-[70] bg-black/40 flex items-end sm:items-center justify-center" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl p-4 space-y-3">
+        <div className="flex items-center"><div className="flex-1"><div className="font-semibold text-gray-900 dark:text-white">Possible duplicate investors</div><div className="text-xs text-gray-500">Names that look like the same firm (typos, Ltd / Limited, spacing). Pick the one to keep.</div></div>
+          <button onClick={onClose} aria-label="Close" className="p-1.5 text-gray-500"><X className="w-4 h-4" /></button></div>
+        {!pairs ? <div className="text-sm text-gray-500">Checking…</div> : !pairs.length ? <div className="text-sm text-emerald-600">No duplicates found.</div> :
+          pairs.map(p => (
+            <div key={p.a.id + p.b.id} className="rounded-xl border border-gray-200 dark:border-gray-800 p-3 text-sm space-y-2">
+              <div className="text-[11px] text-amber-600">{p.score}% match</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{side(p.a)}{side(p.b)}</div>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => merge(p.a, p.b)} className="text-xs px-2.5 py-1 rounded-lg bg-indigo-600 text-white">Keep “{p.a.name}”</button>
+                <button onClick={() => merge(p.b, p.a)} className="text-xs px-2.5 py-1 rounded-lg bg-indigo-600 text-white">Keep “{p.b.name}”</button>
+                <button onClick={() => setPairs(x => (x || []).filter(y => y !== p))} className="text-xs px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300">Different firms</button>
+              </div>
+            </div>))}
+      </div>
     </div>
   );
 }
@@ -183,7 +217,12 @@ function InvestorForm({ inv, opts, onClose, onSaved }: { inv: any; opts: { types
     if (!String(f.name || "").trim()) return appToast("Enter the investor's name", "error");
     setBusy(true);
     try { if (f.id) await api(`/investors/${f.id}`, "PATCH", f); else await api("/investors", "POST", f); appToast(f.id ? "Investor updated" : "Investor added", "success"); onSaved(); }
-    catch (e: any) { appToast(e.message, "error"); } finally { setBusy(false); }
+    catch (e: any) {
+      if (e.code === "SIMILAR" && !f.id) {   // a close name exists — probably a typo of the same firm
+        const ok = await appConfirm({ title: "Similar investor already in the list", message: `${(e.candidates || []).map((c: any) => `${c.name} (${c.investor_type || "—"}, ${c.score}% match)`).join("\n")}\n\nAdd "${f.name}" as a different investor anyway?`, confirmLabel: "Add anyway" });
+        if (ok) { try { await api("/investors", "POST", { ...f, force: true }); appToast("Investor added", "success"); onSaved(); } catch (e2: any) { appToast(e2.message, "error"); } }
+      } else appToast(e.message, "error");
+    } finally { setBusy(false); }
   };
   const remove = async () => {
     if (!(await appConfirm({ title: "Remove investor", message: `Remove ${f.name} from the investor list? Roadshow history is kept.`, confirmLabel: "Remove", tone: "danger" }))) return;

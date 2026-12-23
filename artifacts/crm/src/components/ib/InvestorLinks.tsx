@@ -11,7 +11,7 @@ import { openRecord } from "../../lib/openRecord";
 type Mode = { mode: "investor"; investorId: string } | { mode: "company"; companyId: string } | { mode: "lead"; leadId: string; companyId: string };
 const api = async (p: string, method = "GET", body?: any) => {
   const r = await fetch(`/api/ib${p}`, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `Error ${r.status}`); return j;
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || `Error ${r.status}`), { code: j.code, candidates: j.candidates }); return j;
 };
 const cr = (v: any) => (v == null || v === "" ? "—" : `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })} Cr`);
 const d = (v: any) => (v ? new Date(v).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" }) : "");
@@ -58,14 +58,15 @@ export default function InvestorLinks(props: Mode) {
   const rows: any[] = data?.data || [];
   const patch = async (x: any, b: any) => { try { await api(`/investor-links/${x.id}`, "PATCH", b); load(); if (b.is_final) appToast(`${x.investor_name} tagged as Final investor`, "success"); } catch (e: any) { appToast(e.message, "error"); } };
   const del = async (x: any) => { if (await appConfirm({ title: "Remove from the mapping?", message: `${x.investor_name}${x.lead_code ? ` — ${x.lead_code}` : ""}. Its history notes stay.`, confirmLabel: "Remove", tone: "danger" })) { await api(`/investor-links/${x.id}`, "DELETE").catch(() => {}); load(); } };
-  const mapLender = async (l: any) => {   // Sanctioned needs the amount → saved as Term sheet, then the update sheet opens for the approved amount
+  // a lender typed on the desk form → the investor-list entry it is (matched), one the user picks among close names, or a new entry
+  const mapLender = async (l: any, use?: { id?: string; force?: boolean }) => {
     const approve = l.maps_to.startsWith("Approved");
     try {
-      const inv = await api("/investors/quick", "POST", { name: l.lender_name, investor_type: "Bank / NBFC" });
+      const inv = await api("/investors/quick", "POST", { name: l.lender_name, investor_type: "Bank / NBFC", use_id: use?.id || l.match?.id, force: use?.force });
       const row = await api("/investor-links", "POST", { investor_id: inv.id, client_id: (props as any).companyId, lead_id: (props as any).leadId, status: approve ? "Term sheet" : l.maps_to,
         note: l.note || undefined, reject_reason: l.maps_to === "Rejected" ? "Other" : undefined });
       await load(); if (approve) setEdit({ ...row, status: "Approved – full", __focus: "approved" });
-    } catch (e: any) { appToast(e.message, "error"); }
+    } catch (e: any) { appToast(e.message, "error"); load(); }
   };
   const groups = useMemo(() => {
     if (props.mode !== "company") return [{ key: "all", rows }];
@@ -90,6 +91,7 @@ export default function InvestorLinks(props: Mode) {
         </span>
       </div>
       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-gray-600 dark:text-gray-300">
+        {x.requested_cr != null && x.approved_cr == null && x.status !== "Rejected" && <span>Pitched for {cr(x.requested_cr)}</span>}
         {x.approved_cr != null && <span className="text-emerald-700 dark:text-emerald-400 font-medium">Approved {cr(x.approved_cr)}{x.requested_cr ? ` of ${cr(x.requested_cr)}` : ""}</span>}
         {x.status === "Rejected" && <span className="text-red-600">Rejected: {x.reject_reason || "—"}</span>}
         {x.instrument && <span>{x.instrument}</span>}{x.valuation_cr != null && <span>Valuation {cr(x.valuation_cr)}</span>}
@@ -128,8 +130,18 @@ export default function InvestorLinks(props: Mode) {
       {props.mode === "lead" && (data?.desk_lenders || []).length > 0 && (
         <div className="rounded-lg border border-dashed border-gray-300 dark:border-gray-700 p-2.5 space-y-1.5">
           <div className="text-[11px] text-gray-500">Lenders typed on the desk form, not in this mapping yet:</div>
-          {data.desk_lenders.map((l: any) => <div key={l.lender_name} className="flex items-center gap-2 text-xs"><span className="flex-1 text-gray-800 dark:text-gray-200">{l.lender_name} <span className="text-gray-500">· {l.status}</span></span>
-            <button onClick={() => mapLender(l)} className="text-[11px] px-2 py-0.5 rounded border border-indigo-300 text-indigo-600">Add as “{l.maps_to}”</button></div>)}
+          {data.desk_lenders.map((l: any) => (
+            <div key={l.lender_name} className="text-xs space-y-1 py-1 border-b border-gray-100 dark:border-gray-800 last:border-0">
+              <div className="flex items-center gap-2 flex-wrap"><span className="flex-1 text-gray-800 dark:text-gray-200">{l.lender_name} <span className="text-gray-500">· {l.status}</span>
+                {l.also_typed?.length ? <span className="text-amber-600"> · also typed as {l.also_typed.join(", ")}</span> : null}</span>
+                {l.match ? <button onClick={() => mapLender(l, { id: l.match.id })} className="text-[11px] px-2 py-0.5 rounded border border-indigo-300 text-indigo-600">Add “{l.match.name}” as {l.maps_to}</button>
+                  : !l.similar?.length && <button onClick={() => mapLender(l, { force: true })} className="text-[11px] px-2 py-0.5 rounded border border-indigo-300 text-indigo-600">Add as new · {l.maps_to}</button>}
+              </div>
+              {l.match && l.match.name.toLowerCase() !== l.lender_name.toLowerCase() && <div className="text-[11px] text-gray-500">Matched to “{l.match.name}” in the investor list (same firm — spelling differs).</div>}
+              {!l.match && l.similar?.length > 0 && <div className="flex items-center gap-1.5 flex-wrap text-[11px]"><span className="text-amber-600">Looks like:</span>
+                {l.similar.map((c: any) => <button key={c.id} onClick={() => mapLender(l, { id: c.id })} className="px-2 py-0.5 rounded border border-amber-400 text-amber-700 dark:text-amber-300">{c.name} ({c.score}%)</button>)}
+                <button onClick={() => mapLender(l, { force: true })} className="px-2 py-0.5 rounded border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300">No — add as new</button></div>}
+            </div>))}
         </div>)}
       {edit && <EditLink x={edit} opts={opts} requestedDefault={data?.summary?.requested} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
       {pitch && props.mode !== "investor" && <PitchForm companyId={(props as any).companyId} leadId={props.mode === "lead" ? props.leadId : undefined} opts={opts} onClose={() => setPitch(false)} onSaved={() => { setPitch(false); load(); }} />}
@@ -139,6 +151,13 @@ export default function InvestorLinks(props: Mode) {
 }
 
 const inp = "w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500";
+/** ₹ Cr amount box: plain text (no spinner, the mouse wheel can't change it), digits with up to 2 decimals, commas allowed while typing. */
+function Amount({ value, onChange, placeholder, autoFocus, invalid }: { value: any; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean; invalid?: boolean }) {
+  return <input type="text" inputMode="decimal" autoComplete="off" autoFocus={autoFocus} value={value ?? ""} placeholder={placeholder}
+    onChange={e => { const v = e.target.value.replace(/[,\s₹]/g, ""); if (v === "" || /^\d{0,7}(\.\d{0,2})?$/.test(v)) onChange(v); }}
+    className={`${inp} ${invalid ? "border-red-400 focus:ring-red-400" : ""}`} />;
+}
+const amountOk = (v: any) => v === "" || v == null || (/^\d{1,7}(\.\d{1,2})?$/.test(String(v)) && Number(v) > 0);
 const L = ({ l, children, span }: any) => <label className={`block ${span ? "col-span-2" : ""}`}><span className="text-xs text-gray-500">{l}</span>{children}</label>;
 const Sheet = ({ title, onClose, children }: any) => (
   <div className="fixed inset-0 z-[80] bg-black/40 flex items-end sm:items-center justify-center" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -155,6 +174,8 @@ function EditLink({ x, opts, requestedDefault, onClose, onSaved }: { x: any; opt
   const [busy, setBusy] = useState(false); const set = (k: string, v: any) => setF((o: any) => ({ ...o, [k]: v }));
   const approvedish = ["Approved – partial", "Approved – full", "Committed", "Invested / Disbursed"].includes(f.status);
   const save = async () => {
+    if (![f.requested_cr, f.approved_cr, f.valuation_cr].every(amountOk)) return appToast("Amounts must be numbers above 0 (₹ Cr, up to 2 decimals)", "error");
+    if (approvedish && !f.approved_cr) return appToast("Enter the amount approved", "error");
     setBusy(true);
     try { await api(`/investor-links/${x.id}`, "PATCH", { status: f.status, requested_cr: f.requested_cr, approved_cr: f.approved_cr, pitched_on: f.pitched_on || null, decision_on: f.decision_on || null,
       reject_reason: f.reject_reason, instrument: f.instrument, valuation_cr: f.valuation_cr, terms: f.terms, contact_person: f.contact_person, next_step: f.next_step, next_step_date: f.next_step_date || null, note: f.note, is_final: !!f.is_final });
@@ -165,13 +186,13 @@ function EditLink({ x, opts, requestedDefault, onClose, onSaved }: { x: any; opt
       <div className="grid grid-cols-2 gap-2">
         <L l="Status" span><select value={f.status} onChange={e => set("status", e.target.value)} className={inp}>{opts.statuses.map(s => <option key={s}>{s}</option>)}</select></L>
         {f.status === "Rejected" && <L l="Why rejected *" span><select autoFocus={x.__focus === "reason"} value={f.reject_reason || ""} onChange={e => set("reject_reason", e.target.value)} className={inp}><option value="">— pick —</option>{opts.reasons.map(s => <option key={s}>{s}</option>)}</select></L>}
-        <L l="Amount requested (₹ Cr)"><input type="number" value={f.requested_cr} onChange={e => set("requested_cr", e.target.value)} className={inp} /></L>
-        <L l={`Amount approved (₹ Cr)${approvedish ? " *" : ""}`}><input autoFocus={x.__focus === "approved"} type="number" value={f.approved_cr} onChange={e => set("approved_cr", e.target.value)} className={inp} placeholder={approvedish ? "required" : ""} /></L>
+        <L l="Amount pitched / requested (₹ Cr)"><Amount value={f.requested_cr} onChange={v => set("requested_cr", v)} invalid={!amountOk(f.requested_cr)} /></L>
+        <L l={`Amount approved (₹ Cr)${approvedish ? " *" : ""}`}><Amount autoFocus={x.__focus === "approved"} value={f.approved_cr} onChange={v => set("approved_cr", v)} placeholder={approvedish ? "required" : ""} invalid={!amountOk(f.approved_cr)} /></L>
         {approvedish && f.requested_cr && f.approved_cr && <div className="col-span-2 text-[11px] text-emerald-700 dark:text-emerald-400">{Number(f.approved_cr) >= Number(f.requested_cr) ? "Full amount — saved as Approved – full" : `Partial — ${Math.round(Number(f.approved_cr) / Number(f.requested_cr) * 100)}% of the amount requested`}</div>}
         <L l="Pitched on"><input type="date" value={f.pitched_on} onChange={e => set("pitched_on", e.target.value)} className={inp} /></L>
         <L l="Decision on"><input type="date" value={f.decision_on} onChange={e => set("decision_on", e.target.value)} className={inp} /></L>
         <L l="Instrument"><select value={f.instrument || ""} onChange={e => set("instrument", e.target.value)} className={inp}><option value="">—</option>{opts.instruments.map(s => <option key={s}>{s}</option>)}</select></L>
-        <L l="Valuation / pricing (₹ Cr)"><input type="number" value={f.valuation_cr ?? ""} onChange={e => set("valuation_cr", e.target.value)} className={inp} /></L>
+        <L l="Valuation / pricing (₹ Cr)"><Amount value={f.valuation_cr ?? ""} onChange={v => set("valuation_cr", v)} invalid={!amountOk(f.valuation_cr)} /></L>
         <L l="Terms / conditions" span><input value={f.terms || ""} onChange={e => set("terms", e.target.value)} className={inp} placeholder="e.g. 11.5% p.a., 5 yrs, security cover 1.5x / board seat" /></L>
         <L l="Contact person at investor"><input value={f.contact_person || ""} onChange={e => set("contact_person", e.target.value)} className={inp} /></L>
         <L l="Next step date"><input type="date" value={f.next_step_date} onChange={e => set("next_step_date", e.target.value)} className={inp} /></L>
@@ -188,17 +209,30 @@ function EditLink({ x, opts, requestedDefault, onClose, onSaved }: { x: any; opt
 function PitchForm({ companyId, leadId, opts, onClose, onSaved }: { companyId: string; leadId?: string; opts: Opts; onClose: () => void; onSaved: () => void }) {
   const [q, setQ] = useState(""); const [all, setAll] = useState<any[]>([]); const [sel, setSel] = useState<Record<string, any>>({});
   const [opps, setOpps] = useState<any[]>([]); const [lead, setLead] = useState(leadId || "");
-  const [f, setF] = useState<any>({ pitched_on: new Date().toISOString().slice(0, 10), instrument: "", next_step: "", next_step_date: "", note: "" });
+  const [f, setF] = useState<any>({ pitched_on: new Date().toISOString().slice(0, 10), requested_cr: "", instrument: "", next_step: "", next_step_date: "", note: "" });
+  const [dealSize, setDealSize] = useState<number | null>(null);
   const [newType, setNewType] = useState("PE / VC"); const [busy, setBusy] = useState(false);
   useEffect(() => { fetch("/api/ib/investors").then(r => r.json()).then(dd => setAll(dd.data || [])).catch(() => {}); }, []);
+  useEffect(() => {   // the transaction's deal size → default amount pitched
+    if (!lead) { setDealSize(null); return; }
+    fetch(`/api/ib/leads/${lead}/investors`).then(r => r.json()).then(dd => { const v = dd.summary?.requested ?? null; setDealSize(v); setF((o: any) => o.requested_cr ? o : { ...o, requested_cr: v != null ? String(v) : "" }); }).catch(() => {});
+  }, [lead]);
   useEffect(() => { if (!leadId) fetch(`/api/ib/companies/${companyId}`).then(r => r.json()).then(dd => setOpps((dd.opportunities || []).filter((o: any) => String(o.business_line || "").startsWith("ib_")))).catch(() => {}); }, [companyId, leadId]);
   const list = all.filter(i => !q.trim() || `${i.name} ${i.investor_type} ${(i.sectors || []).join(" ")} ${i.city}`.toLowerCase().includes(q.toLowerCase())).slice(0, 60);
   const exact = all.some(i => i.name.toLowerCase() === q.trim().toLowerCase());
-  const addNew = async () => { try { const inv = await api("/investors/quick", "POST", { name: q.trim(), investor_type: newType }); setAll(a => [inv, ...a]); setSel(s => ({ ...s, [inv.id]: inv })); setQ(""); } catch (e: any) { appToast(e.message, "error"); } };
+  const [similar, setSimilar] = useState<any[] | null>(null);
+  const addNew = async (force = false) => {
+    try {
+      const inv = await api("/investors/quick", "POST", { name: q.trim(), investor_type: newType, force });
+      if (inv.matched) appToast(`Already in the list as “${inv.name}” — selected`, "info");
+      setAll(a => a.some(x => x.id === inv.id) ? a : [inv, ...a]); setSel(s => ({ ...s, [inv.id]: inv })); setQ(""); setSimilar(null);
+    } catch (e: any) { if (e.code === "SIMILAR") setSimilar(e.candidates || []); else appToast(e.message, "error"); }
+  };
   const save = async () => {
     const ids = Object.keys(sel); if (!ids.length) return appToast("Pick at least one investor", "error");
+    if (!amountOk(f.requested_cr)) return appToast("Amount pitched must be a number above 0 (₹ Cr, up to 2 decimals)", "error");
     setBusy(true);
-    try { const r = await api("/investor-links/bulk", "POST", { investor_ids: ids, client_id: companyId, lead_id: lead || null, ...f, next_step_date: f.next_step_date || null });
+    try { const r = await api("/investor-links/bulk", "POST", { investor_ids: ids, client_id: companyId, lead_id: lead || null, ...f, requested_cr: f.requested_cr || null, next_step_date: f.next_step_date || null });
       appToast(`Pitched to ${r.added}${r.skipped ? ` (${r.skipped} already in the mapping)` : ""}`, "success"); onSaved(); } catch (e: any) { appToast(e.message, "error"); } finally { setBusy(false); }
   };
   return (
@@ -207,7 +241,11 @@ function PitchForm({ companyId, leadId, opts, onClose, onSaved }: { companyId: s
       <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search investors / lenders — name, type, sector, city" className={inp} />
       {q.trim().length > 2 && !exact && <div className="flex gap-2 items-center text-xs"><span className="flex-1 text-gray-500">Not in the list?</span>
         <select value={newType} onChange={e => setNewType(e.target.value)} className="text-xs border rounded px-1 py-1 dark:bg-gray-800 dark:border-gray-700">{["PE / VC", "AIF", "Family Office", "Bank / NBFC", "Mutual Fund", "Insurance", "FPI", "HNI", "Corporate", "Other"].map(x => <option key={x}>{x}</option>)}</select>
-        <button onClick={addNew} className="px-2 py-1 rounded border border-indigo-300 text-indigo-600">Add “{q.trim()}”</button></div>}
+        <button onClick={() => addNew()} className="px-2 py-1 rounded border border-indigo-300 text-indigo-600">Add “{q.trim()}”</button></div>}
+      {similar && <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 p-2 text-xs space-y-1.5">
+        <div className="text-amber-800 dark:text-amber-300">Similar names are already in the list — is it one of these?</div>
+        <div className="flex flex-wrap gap-1.5">{similar.map(c => <button key={c.id} onClick={() => { const it = all.find(x => x.id === c.id) || c; setSel(s => ({ ...s, [c.id]: it })); setQ(""); setSimilar(null); }} className="px-2 py-0.5 rounded border border-amber-400">{c.name} ({c.score}%)</button>)}
+          <button onClick={() => addNew(true)} className="px-2 py-0.5 rounded border border-gray-300 dark:border-gray-700">No — add “{q.trim()}” as new</button></div></div>}
       {Object.keys(sel).length > 0 && <div className="flex flex-wrap gap-1">{Object.values(sel).map((i: any) => <button key={i.id} onClick={() => setSel(s => { const n = { ...s }; delete n[i.id]; return n; })} className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-600 text-white">{i.name} ✕</button>)}</div>}
       <div className="max-h-52 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
         {list.map(i => <label key={i.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800">
@@ -216,8 +254,9 @@ function PitchForm({ companyId, leadId, opts, onClose, onSaved }: { companyId: s
         {!list.length && <div className="px-3 py-3 text-xs text-gray-500">No match.</div>}
       </div>
       <div className="grid grid-cols-2 gap-2">
+        <L l="Amount pitched (₹ Cr)"><Amount value={f.requested_cr} onChange={v => setF({ ...f, requested_cr: v })} placeholder={dealSize != null ? `Deal size ${dealSize}` : "e.g. 50"} invalid={!amountOk(f.requested_cr)} /></L>
         <L l="Pitched on"><input type="date" value={f.pitched_on} onChange={e => setF({ ...f, pitched_on: e.target.value })} className={inp} /></L>
-        <L l="Instrument"><select value={f.instrument} onChange={e => setF({ ...f, instrument: e.target.value })} className={inp}><option value="">—</option>{opts.instruments.map(s => <option key={s}>{s}</option>)}</select></L>
+        <L l="Instrument" span><select value={f.instrument} onChange={e => setF({ ...f, instrument: e.target.value })} className={inp}><option value="">—</option>{opts.instruments.map(s => <option key={s}>{s}</option>)}</select></L>
         <L l="Next step" span><input value={f.next_step} onChange={e => setF({ ...f, next_step: e.target.value })} className={inp} placeholder="e.g. Follow up on teaser" /></L>
         <L l="Next step date"><input type="date" value={f.next_step_date} onChange={e => setF({ ...f, next_step_date: e.target.value })} className={inp} /></L>
         <L l="Note"><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} className={inp} /></L>

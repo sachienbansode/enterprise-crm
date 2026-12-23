@@ -13,6 +13,8 @@ const RELEASES: { date: string; title: string; items: string[] }[] = [
     "Also record committed / invested amounts, instrument, valuation, terms, the investor's contact person and the next step with a date.",
     "Totals for each transaction: amount being raised, approved (and % covered), committed, still to raise, and how many were pitched, in play, approved full or partial, and rejected.",
     "★ Final investor tag. Every decision is written to the opportunity's history. Lenders typed on the Debt / Real Estate form can be added to the mapping in one tap.",
+    "No duplicate investors from typos. \"Harbor Bank Limited\", \"harbour bnak\" and \"HarbourBank\" are all recognised as \"Harbour Bank Ltd\". A close but different name (e.g. \"HDFC Securities\" vs \"HDFC Bank\") is shown back as \"Looks like…\" so you choose.",
+    "The same checks run when adding from the Investor list, from Pitch to investors, from desk lenders (matched to the list, and the same lender typed twice is shown once) and in bulk upload. Investors → Duplicates lists look-alike names to merge.",
   ] },
   { date: "23 Dec 2026", title: "Investors, Bulk Upload and the 22-Dec Meeting Items", items: [
     "Speak to Fill on the New Company form and the Promoter / Management form in Companies & Promoters. An IB user saying \"add a company…\" lands on the company form, not the Client Registry.",

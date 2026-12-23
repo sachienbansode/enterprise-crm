@@ -51,6 +51,17 @@ s, e, _ = call(f"/ib/investor-links/{rows[1]['id']}", RM, {"status": "Approved �
 s, e, _ = call(f"/ib/investor-links/{rows[2]['id']}", RM, {"status": "Approved – partial", "requested_cr": 100, "approved_cr": 100}, m="PATCH"); check("Approving the full amount becomes Approved – full", s == 200 and e["status"] == "Approved – full", e)
 s, m, _ = call(f"/ib/leads/{l.get('id')}/investors", RM); sm = m.get("summary", {}); check("Transaction totals: approved, rejected, partial / full counts", sm.get("approved", 0) >= 140 and sm.get("rejected") == 1 and sm.get("approved_full") >= 1 and sm.get("approved_partial") >= 1, sm)
 
+# duplicates: typos / suffixes reuse the same investor; close-but-different names are offered back; merge
+base = f"Zq{RUN.lower()} Harbour Bank Ltd"
+s, a, _ = call("/ib/investors/quick", RM, {"name": base, "investor_type": "Bank / NBFC", "force": True})
+for typo in [f"Zq{RUN.lower()} Harbor Bank Limited", f"zq{RUN.lower()} harbour bnak", f"Zq{RUN.lower()}Harbour Bank"]:
+    s, d, _ = call("/ib/investors/quick", RM, {"name": typo}); check(f"Typo / suffix reuses the same investor: {typo}", s == 200 and d.get("id") == a.get("id"), d)
+s, d, _ = call("/ib/investors/quick", RM, {"name": f"Zq{RUN.lower()} Harbour Securities"}); check("A close but different name asks first (SIMILAR)", s == 409 and d.get("code") == "SIMILAR", d)
+s, d, _ = call("/ib/investors", RM, {"name": f"Zq{RUN.lower()} Harbor Bank"}); check("Investor master refuses the same firm under a new spelling", s == 409, d)
+s, b2, _ = call("/ib/investors/quick", RM, {"name": f"Zq{RUN.lower()} Harbour Securities", "force": True})
+s, d, _ = call("/ib/investors/duplicates", RM); check("Possible duplicates listed", any({p["a"]["id"], p["b"]["id"]} == {a["id"], b2.get("id")} for p in d.get("pairs", [])), d)
+s, d, _ = call("/ib/investors/merge", RM, {"keep_id": a["id"], "merge_id": b2.get("id")}); check("Merge keeps one investor", s == 200 and d.get("ok"), d)
+
 # 4 investor activity (Quick Log target)
 s, d, _ = call(f"/ib/investors/{iid}/activity", RM); check("Investor activity has a record to log against", s == 200 and d.get("client_id"), d)
 
@@ -66,7 +77,7 @@ else: check("Document upload for the inline test", False, up)
 check("Bulk upload refused for a non-admin", call("/import/types", RM)[0] == 403)
 s, d, _ = call("/import/types", IBA); check("IB Admin sees upload types incl. desks", s == 200 and any(t["id"] == "desk:ib_ecm" for t in d.get("types", [])), d)
 s, t, _ = call("/import/template/investors", IBA, raw=True); check("Template downloads", s == 200 and t.startswith("Investor Name *"), t[:80])
-csv = f"Investor Name *,Type,AUM Cr\nZZTEST {RUN} Capital,Private Equity,500\nZZTEST {RUN} Capital,,\nBad AUM {RUN},,abc\n"
+csv = f"Investor Name *,Type,AUM Cr\nZZTEST {RUN} Capital,Private Equity,500\nZZTEST {RUN} Capital Ltd.,,\nBad AUM {RUN},,abc\n"
 s, d, _ = call("/import/investors", IBA, {"csv": csv}); check("Check finds the repeated row and the bad number", s == 200 and d["ok"] == 1 and d["failed"] == 2, d)
 s, d, _ = call("/import/investors", IBA, {"csv": csv, "dry_run": False}); check("Import creates only the valid row", s == 200 and d["ok"] == 1, d)
 

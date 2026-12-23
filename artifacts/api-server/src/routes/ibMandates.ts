@@ -2,6 +2,7 @@ import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
 import { linkInvestor } from "../lib/parties";
+import { investorMatches } from "../lib/nameMatch";
 
 // IB Phase 2 — mandate execution:
 //   • Milestones per mandate (checklist from a template for the deal kind: IPO, QIP, Rights, OFS / Block, M&A, PE, Debt …)
@@ -169,8 +170,9 @@ ibMandatesRouter.post("/investors", async (req, res) => {
   try {
     const b = req.body || {};
     if (!clean(b.name)) return res.status(400).json({ error: "Enter the investor's name" });
-    const dup = (await query("SELECT id, name FROM investors WHERE lower(name)=lower($1) AND is_active", [String(b.name).trim()])).rows[0];
-    if (dup) return res.status(409).json({ error: `${dup.name} is already in the investor list`, id: dup.id });
+    const m = await investorMatches(String(b.name).trim());   // typos, Ltd / Limited, spacing
+    if (m.exact) return res.status(409).json({ error: `${m.exact.name} is already in the investor list`, id: m.exact.id, code: "DUPLICATE" });
+    if (m.similar.length && !b.force) return res.status(409).json({ code: "SIMILAR", error: `Similar names already in the list: ${m.similar.map((x: any) => x.name).join(", ")}`, candidates: m.similar });
     const r = await query(`INSERT INTO investors (name, investor_type, city, country, aum_cr, ticket_min_cr, ticket_max_cr, sectors, deal_types, contact_name, contact_designation, contact_email, contact_phone, website, relationship, notes, created_by, created_by_name)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`, [...investorFields(b), req.user?.id || null, req.user?.name || null]);
     await linkInvestor(r.rows[0].id, req.user?.name || "system").catch(() => {});   // the investor's organisation in the group client master
@@ -186,6 +188,7 @@ ibMandatesRouter.patch("/investors/:iid", async (req, res) => {
     if (!prev) return res.status(404).json({ error: "Investor not found" });
     const b = { ...prev, ...req.body };
     if (!clean(b.name)) return res.status(400).json({ error: "Enter the investor's name" });
+    if (String(b.name).trim().toLowerCase() !== String(prev.name).toLowerCase()) { const m = await investorMatches(String(b.name).trim(), prev.id); if (m.exact) return res.status(409).json({ error: `${m.exact.name} is already in the investor list — merge instead of renaming`, code: "DUPLICATE" }); }
     const r = await query(`UPDATE investors SET name=$1, investor_type=$2, city=$3, country=$4, aum_cr=$5, ticket_min_cr=$6, ticket_max_cr=$7, sectors=$8, deal_types=$9,
         contact_name=$10, contact_designation=$11, contact_email=$12, contact_phone=$13, website=$14, relationship=$15, notes=$16, updated_at=NOW() WHERE id=$17 RETURNING *`,
       [...investorFields(b), prev.id]);

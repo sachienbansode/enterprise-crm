@@ -8,6 +8,7 @@ import { Router } from "express";
 import { query } from "../lib/db";
 import { isAdmin } from "../lib/session";
 import { pageAllowed } from "../lib/rolePages";
+import { investorMatches, nameSimilarity } from "../lib/nameMatch";
 
 export const bulkImportRouter = Router();
 const MAX_ROWS = 2000;
@@ -37,6 +38,7 @@ const INVESTOR: Col[] = [
   { k: "deal_types", label: "Deal Types", help: "separate with ;" }, { k: "contact_name", label: "Contact Name" }, { k: "contact_designation", label: "Contact Designation" },
   { k: "contact_email", label: "Contact Email" }, { k: "contact_phone", label: "Contact Phone" }, { k: "website", label: "Website" },
   { k: "relationship", label: "Relationship", example: "Warm", help: "Cold / Warm / Strong / New" }, { k: "notes", label: "Notes" },
+  { k: "allow_similar", label: "Allow Similar", help: "Yes = a different firm with a name close to one already in the list" },
 ];
 const CLIENT: Col[] = [
   { k: "name", label: "Client Name", required: true, example: "Meera Iyer" }, { k: "type", label: "Type", example: "Individual", help: "Individual / Non-Individual" },
@@ -132,7 +134,7 @@ bulkImportRouter.post("/:type", async (req, res) => {
       return r?.id || null;
     };
     const results: any[] = [];
-    const seen = new Set<string>();
+    const seen = new Set<string>(); const fileNames: string[] = [];
     for (const [n, r] of data.entries()) {
       const rowNo = n + 2;
       const get = (k: string) => (idx[k] !== undefined ? String(r[idx[k]] ?? "").trim() : "");
@@ -151,7 +153,10 @@ bulkImportRouter.post("/:type", async (req, res) => {
           if (get("promoter_name")) body.people = [{ name: get("promoter_name"), designation: get("promoter_designation"), role_type: get("promoter_role") || "Promoter", email: get("promoter_email"), mobile: get("promoter_mobile") }];
           key = body.cin || norm(body.name || "");
           if (body.cin && (await query("SELECT 1 FROM clients WHERE upper(cin)=$1", [body.cin])).rowCount) errs.push("A company with this CIN is already in the CRM");
-          else if ((await query("SELECT 1 FROM clients WHERE lower(name)=lower($1) AND COALESCE(status,'') <> 'Merged'", [body.name || ""])).rowCount) errs.push("A company with this name is already in the CRM");
+          else if (body.name) {
+            const ex = (await query("SELECT name FROM clients WHERE COALESCE(status,'') <> 'Merged' AND lower(left(name,3)) = lower(left($1,3))", [body.name])).rows.find((x: any) => nameSimilarity(x.name, body.name) >= 0.97);
+            if (ex) errs.push(`A company with this name is already in the CRM ("${ex.name}")`);
+          }
           path = "/ib/companies";
         } else if (type === "people") {
           const cid = await companyOf(get("company")); if (!cid) errs.push(`Company "${get("company")}" not found`);
@@ -163,8 +168,17 @@ bulkImportRouter.post("/:type", async (req, res) => {
           body = Object.fromEntries(INVESTOR.map(c => [c.k, get(c.k) || undefined]));
           for (const k of ["aum_cr", "ticket_min_cr", "ticket_max_cr"]) if (body[k]) { body[k] = numv(body[k]); if (body[k] == null) errs.push(`${k} is not a number`); }
           for (const k of ["sectors", "deal_types"]) body[k] = body[k] ? String(body[k]).split(/[;|]/).map((x: string) => x.trim()).filter(Boolean) : [];
-          key = norm(body.name || "");
-          if ((await query("SELECT 1 FROM investors WHERE lower(name)=lower($1) AND is_active", [body.name || ""])).rowCount) errs.push("This investor is already in the list");
+          key = "";   // in-file repeats are matched fuzzily below
+          const allow = /^(y|yes|true|1)$/i.test(get("allow_similar"));
+          delete body.allow_similar;
+          if (body.name) {
+            const m = await investorMatches(body.name);
+            if (m.exact) errs.push(`Already in the investor list as "${m.exact.name}"`);
+            else if (m.similar.length && !allow) errs.push(`Looks like "${m.similar[0].name}" (${m.similar[0].score}% match) — use that exact name, or put Yes in "Allow Similar" if it is a different firm`);
+            const twin = fileNames.find(n => nameSimilarity(n, body.name) >= 0.97);
+            if (twin) errs.push(`Repeated in this file ("${twin}")`); else fileNames.push(body.name);
+            if (!m.exact && !(m.similar.length && !allow)) body.force = true;
+          }
           path = "/ib/investors";
         } else if (type === "clients") {
           body = Object.fromEntries(CLIENT.filter(c => !["verticals", "rm"].includes(c.k)).map(c => [c.k, get(c.k) || undefined]));
