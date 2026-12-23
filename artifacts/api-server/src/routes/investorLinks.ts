@@ -8,6 +8,7 @@ import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
 import { linkInvestor } from "../lib/parties";
+import { checkValues } from "../lib/fieldRules";
 import { investorMatches, nameSimilarity, nameKey, SAME } from "../lib/nameMatch";
 import { visibleIds, deskSql, isReadOnlyRole } from "../lib/visibility";
 
@@ -54,6 +55,23 @@ async function requestedFor(leadId?: string | null): Promise<number | null> {
   if (!r) return null;
   const v = ({ ib_eq: r.eq, ib_debt: r.debt, ib_re: r.re, ib_ecm: r.ecm } as any)[r.business_line];
   return v == null ? null : Number(v);
+}
+/** Dates and amounts: pitch / decision not in the future, decision after the pitch, next step not in the past, amounts within the deal. */
+async function linkRules(b: any, prev: any, dealSize: number | null, linkId?: string): Promise<string | null> {
+  const defs = [{ k: "pitched_on", label: "Pitch date", kind: "date" }, { k: "decision_on", label: "Decision date", kind: "date" }, { k: "next_step_date", label: "Next step date", kind: "date" },
+    { k: "requested_cr", label: "Amount pitched", kind: "money" }, { k: "approved_cr", label: "Amount approved", kind: "money" }, { k: "valuation_cr", label: "Valuation", kind: "money" }];
+  const vals: Record<string, any> = {}; for (const d of defs) if (b[d.k] !== undefined) vals[d.k] = b[d.k];
+  const e = checkValues(vals, defs, prev || {}); if (e.length) return e[0].message;
+  const req = num(b.requested_cr ?? prev?.requested_cr), appr = num(b.approved_cr ?? prev?.approved_cr);
+  if (dealSize != null && req != null && req > dealSize) return `Amount pitched (₹${req} Cr) can't be more than the deal size (₹${dealSize} Cr)`;
+  if (dealSize != null && appr != null && appr > dealSize) return `Amount approved (₹${appr} Cr) can't be more than the deal size (₹${dealSize} Cr)`;
+  if (req != null && appr != null && appr > req) return `Amount approved (₹${appr} Cr) can't be more than the amount pitched (₹${req} Cr)`;
+  // committed / invested money across all investors can't go beyond the deal
+  if (dealSize != null && b.lead_id && ["Committed", "Invested / Disbursed"].includes(b.status) && appr != null) {
+    const others = Number((await query("SELECT COALESCE(SUM(approved_cr),0) AS s FROM investor_links WHERE lead_id=$1 AND status IN ('Committed','Invested / Disbursed') AND id <> COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000')", [b.lead_id, linkId || null])).rows[0].s);
+    if (others + appr > dealSize + 1e-9) return `Total committed would be ₹${others + appr} Cr — more than the deal size (₹${dealSize} Cr)`;
+  }
+  return null;
 }
 /** Check the decision fields and work out partial / full approval from the amounts. Returns an error or null. */
 function decide(b: any, requested: number | null): string | null {
@@ -144,7 +162,8 @@ investorLinksRouter.post("/investor-links", async (req, res) => {
     if (isReadOnlyRole(req.user?.role)) return res.status(403).json({ error: "Your role is view-only" });
     const b = req.body || {};
     if (!(await checkTargets(b, res))) return;
-    const err = decide(b, await requestedFor(b.lead_id)); if (err) return res.status(400).json({ error: err });
+    const deal = await requestedFor(b.lead_id);
+    const err = decide(b, deal) || await linkRules(b, null, deal); if (err) return res.status(400).json({ error: err });
     const r = await query(`INSERT INTO investor_links (investor_id, client_id, lead_id, status, is_final, amount_cr, note, final_by, final_at, created_by, created_by_name,
           pitched_on, requested_cr, approved_cr, decision_on, reject_reason, instrument, valuation_cr, terms, next_step, next_step_date, contact_person)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
@@ -168,7 +187,8 @@ investorLinksRouter.patch("/investor-links/:id", async (req, res) => {
     if (!prev) return res.status(404).json({ error: "Not found" });
     const b = { ...prev, ...req.body };
     if (req.body.lead_id !== undefined && !(await checkTargets(b, res))) return;
-    const err = decide(b, await requestedFor(b.lead_id)); if (err) return res.status(400).json({ error: err });
+    const deal = await requestedFor(b.lead_id);
+    const err = decide(b, deal) || await linkRules(b, prev, deal, prev.id); if (err) return res.status(400).json({ error: err });
     const r = await query(`UPDATE investor_links SET lead_id=$2, status=$3, is_final=$4, amount_cr=$5, note=$6,
         final_by = CASE WHEN $4 AND NOT is_final THEN $7 WHEN NOT $4 THEN NULL ELSE final_by END,
         final_at = CASE WHEN $4 AND NOT is_final THEN now() WHEN NOT $4 THEN NULL ELSE final_at END,
@@ -216,7 +236,10 @@ investorLinksRouter.post("/investor-links/bulk", async (req, res) => {
     if (!(await checkTargets({ ...b, investor_id: ids[0] }, res))) return;
     const asked = num(b.requested_cr);
     if (b.requested_cr != null && b.requested_cr !== "" && (asked == null || asked <= 0 || asked > 1e7)) return res.status(400).json({ error: "Amount pitched must be a number above 0 (₹ Cr)" });
-    const requested = asked ?? await requestedFor(b.lead_id);   // amount pitched to these investors; else the transaction's deal size
+    const deal = await requestedFor(b.lead_id);
+    const requested = asked ?? deal;   // amount pitched to these investors; else the transaction's deal size
+    const bulkErr = await linkRules({ pitched_on: b.pitched_on, next_step_date: b.next_step_date || undefined, requested_cr: asked ?? undefined }, null, deal);
+    if (bulkErr) return res.status(400).json({ error: bulkErr });
     let added = 0;
     for (const iid of ids) {
       const r = await query(`INSERT INTO investor_links (investor_id, client_id, lead_id, status, pitched_on, requested_cr, instrument, note, next_step, next_step_date, created_by, created_by_name)

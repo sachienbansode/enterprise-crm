@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Star, Trash2, X, Loader2, Landmark, Building2, Send, Pencil, Check } from "lucide-react";
 import { appConfirm, appToast } from "../../lib/dialog";
 import { openRecord } from "../../lib/openRecord";
+import { todayIST } from "../../lib/fieldRules";
 
 // Investor / lender mapping for IB transactions (all desks): who was pitched, who rejected and why, who approved how much
 // (partial or the full amount), commitments and money in — with totals against the amount being raised and a ★ Final tag.
@@ -176,6 +177,14 @@ function EditLink({ x, opts, requestedDefault, onClose, onSaved }: { x: any; opt
   const save = async () => {
     if (![f.requested_cr, f.approved_cr, f.valuation_cr].every(amountOk)) return appToast("Amounts must be numbers above 0 (₹ Cr, up to 2 decimals)", "error");
     if (approvedish && !f.approved_cr) return appToast("Enter the amount approved", "error");
+    const t = todayIST(), req = f.requested_cr ? Number(f.requested_cr) : null, ap = f.approved_cr ? Number(f.approved_cr) : null;
+    if (f.pitched_on && f.pitched_on > t) return appToast("Pitch date can't be in the future", "error");
+    if (f.decision_on && f.decision_on > t) return appToast("Decision date can't be in the future", "error");
+    if (f.decision_on && f.pitched_on && f.decision_on < f.pitched_on) return appToast("Decision date can't be before the pitch date", "error");
+    if (f.next_step_date && f.next_step_date !== (x.next_step_date || "").slice(0, 10) && f.next_step_date < t) return appToast("Next step date can't be in the past", "error");
+    if (requestedDefault != null && req != null && req > requestedDefault) return appToast(`Amount pitched can't be more than the deal size (₹${requestedDefault} Cr)`, "error");
+    if (requestedDefault != null && ap != null && ap > requestedDefault) return appToast(`Amount approved can't be more than the deal size (₹${requestedDefault} Cr)`, "error");
+    if (req != null && ap != null && ap > req) return appToast(`Amount approved can't be more than the amount pitched (₹${req} Cr)`, "error");
     setBusy(true);
     try { await api(`/investor-links/${x.id}`, "PATCH", { status: f.status, requested_cr: f.requested_cr, approved_cr: f.approved_cr, pitched_on: f.pitched_on || null, decision_on: f.decision_on || null,
       reject_reason: f.reject_reason, instrument: f.instrument, valuation_cr: f.valuation_cr, terms: f.terms, contact_person: f.contact_person, next_step: f.next_step, next_step_date: f.next_step_date || null, note: f.note, is_final: !!f.is_final });
@@ -189,13 +198,13 @@ function EditLink({ x, opts, requestedDefault, onClose, onSaved }: { x: any; opt
         <L l="Amount pitched / requested (₹ Cr)"><Amount value={f.requested_cr} onChange={v => set("requested_cr", v)} invalid={!amountOk(f.requested_cr)} /></L>
         <L l={`Amount approved (₹ Cr)${approvedish ? " *" : ""}`}><Amount autoFocus={x.__focus === "approved"} value={f.approved_cr} onChange={v => set("approved_cr", v)} placeholder={approvedish ? "required" : ""} invalid={!amountOk(f.approved_cr)} /></L>
         {approvedish && f.requested_cr && f.approved_cr && <div className="col-span-2 text-[11px] text-emerald-700 dark:text-emerald-400">{Number(f.approved_cr) >= Number(f.requested_cr) ? "Full amount — saved as Approved – full" : `Partial — ${Math.round(Number(f.approved_cr) / Number(f.requested_cr) * 100)}% of the amount requested`}</div>}
-        <L l="Pitched on"><input type="date" value={f.pitched_on} onChange={e => set("pitched_on", e.target.value)} className={inp} /></L>
-        <L l="Decision on"><input type="date" value={f.decision_on} onChange={e => set("decision_on", e.target.value)} className={inp} /></L>
+        <L l="Pitched on"><input type="date" value={f.pitched_on} min="2000-01-01" max={todayIST()} onChange={e => set("pitched_on", e.target.value)} className={inp} /></L>
+        <L l="Decision on"><input type="date" value={f.decision_on} min={f.pitched_on || "2000-01-01"} max={todayIST()} onChange={e => set("decision_on", e.target.value)} className={inp} /></L>
         <L l="Instrument"><select value={f.instrument || ""} onChange={e => set("instrument", e.target.value)} className={inp}><option value="">—</option>{opts.instruments.map(s => <option key={s}>{s}</option>)}</select></L>
         <L l="Valuation / pricing (₹ Cr)"><Amount value={f.valuation_cr ?? ""} onChange={v => set("valuation_cr", v)} invalid={!amountOk(f.valuation_cr)} /></L>
         <L l="Terms / conditions" span><input value={f.terms || ""} onChange={e => set("terms", e.target.value)} className={inp} placeholder="e.g. 11.5% p.a., 5 yrs, security cover 1.5x / board seat" /></L>
         <L l="Contact person at investor"><input value={f.contact_person || ""} onChange={e => set("contact_person", e.target.value)} className={inp} /></L>
-        <L l="Next step date"><input type="date" value={f.next_step_date} onChange={e => set("next_step_date", e.target.value)} className={inp} /></L>
+        <L l="Next step date"><input type="date" value={f.next_step_date} min={todayIST()} onChange={e => set("next_step_date", e.target.value)} className={inp} /></L>
         <L l="Next step" span><input value={f.next_step || ""} onChange={e => set("next_step", e.target.value)} className={inp} placeholder="e.g. Share data room access" /></L>
         <L l="Note" span><input value={f.note || ""} onChange={e => set("note", e.target.value)} className={inp} /></L>
         <label className="col-span-2 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" checked={!!f.is_final} onChange={e => set("is_final", e.target.checked)} />★ Final investor for this transaction</label>
@@ -231,6 +240,9 @@ function PitchForm({ companyId, leadId, opts, onClose, onSaved }: { companyId: s
   const save = async () => {
     const ids = Object.keys(sel); if (!ids.length) return appToast("Pick at least one investor", "error");
     if (!amountOk(f.requested_cr)) return appToast("Amount pitched must be a number above 0 (₹ Cr, up to 2 decimals)", "error");
+    if (f.pitched_on > todayIST()) return appToast("Pitch date can't be in the future", "error");
+    if (f.next_step_date && f.next_step_date < todayIST()) return appToast("Next step date can't be in the past", "error");
+    if (dealSize != null && f.requested_cr && Number(f.requested_cr) > dealSize) return appToast(`Amount pitched can't be more than the deal size (₹${dealSize} Cr)`, "error");
     setBusy(true);
     try { const r = await api("/investor-links/bulk", "POST", { investor_ids: ids, client_id: companyId, lead_id: lead || null, ...f, requested_cr: f.requested_cr || null, next_step_date: f.next_step_date || null });
       appToast(`Pitched to ${r.added}${r.skipped ? ` (${r.skipped} already in the mapping)` : ""}`, "success"); onSaved(); } catch (e: any) { appToast(e.message, "error"); } finally { setBusy(false); }
@@ -255,10 +267,10 @@ function PitchForm({ companyId, leadId, opts, onClose, onSaved }: { companyId: s
       </div>
       <div className="grid grid-cols-2 gap-2">
         <L l="Amount pitched (₹ Cr)"><Amount value={f.requested_cr} onChange={v => setF({ ...f, requested_cr: v })} placeholder={dealSize != null ? `Deal size ${dealSize}` : "e.g. 50"} invalid={!amountOk(f.requested_cr)} /></L>
-        <L l="Pitched on"><input type="date" value={f.pitched_on} onChange={e => setF({ ...f, pitched_on: e.target.value })} className={inp} /></L>
+        <L l="Pitched on"><input type="date" value={f.pitched_on} min="2000-01-01" max={todayIST()} onChange={e => setF({ ...f, pitched_on: e.target.value })} className={inp} /></L>
         <L l="Instrument" span><select value={f.instrument} onChange={e => setF({ ...f, instrument: e.target.value })} className={inp}><option value="">—</option>{opts.instruments.map(s => <option key={s}>{s}</option>)}</select></L>
         <L l="Next step" span><input value={f.next_step} onChange={e => setF({ ...f, next_step: e.target.value })} className={inp} placeholder="e.g. Follow up on teaser" /></L>
-        <L l="Next step date"><input type="date" value={f.next_step_date} onChange={e => setF({ ...f, next_step_date: e.target.value })} className={inp} /></L>
+        <L l="Next step date"><input type="date" value={f.next_step_date} min={todayIST()} onChange={e => setF({ ...f, next_step_date: e.target.value })} className={inp} /></L>
         <L l="Note"><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} className={inp} /></L>
       </div>
       <button onClick={save} disabled={busy} className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60">{busy && <Loader2 className="w-4 h-4 animate-spin" />}Pitch to {Object.keys(sel).length || ""} investor{Object.keys(sel).length === 1 ? "" : "s"}</button>

@@ -1,3 +1,4 @@
+import { checkValues, todayIST } from "../../lib/fieldRules";
 import NotesTrail from "../NotesTrail";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, RefreshCw, AlertTriangle } from "lucide-react";
@@ -40,6 +41,7 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(cfg.sections.map((s: string, i: number) => [s, (typeof window !== "undefined" && window.innerWidth >= 1024) || i < 2])));
   const scroller = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});   // dates / amounts / order — same rules as the server
   // 🎤 Speak to fill: this form is the voice target while open; filled fields are highlighted until edited
   // a company's own value is copied into the desk only if the desk accepts it (company sectors use another list than desk sectors)
   const fits = (k: string, x: any) => { const f = fields.find(y => y.k === k); return !!f && (f.kind !== "select" || !f.options?.length || f.options.includes(x)); };
@@ -67,7 +69,7 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
   };
   useVoiceTarget(target);
   useEffect(() => { if (voiceInit) target.apply(voiceInit.values, voiceInit.result); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k: string, x: any) => { setVoiceKeys(o => { if (!o.has(k)) return o; const n = new Set(o); n.delete(k); return n; }); setV(o => {
+  const set = (k: string, x: any) => { setFieldErr(o => { if (!o[k]) return o; const n = { ...o }; delete n[k]; return n; }); setVoiceKeys(o => { if (!o.has(k)) return o; const n = new Set(o); n.delete(k); return n; }); setV(o => {
     const n = { ...o, [k]: x };
     const c = fields.find(f => f.kind === "company");   // picking an existing company fills sector / city / website if blank
     if (c && k === c.k && x?.id) for (const [a, b] of [["sector", "sector"], ["city", "city"], ["website", "website"]]) if (!n[a] && x[b] && fits(a, x[b])) n[a] = x[b];
@@ -92,6 +94,26 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
     const stageMove = editing && stage && stage !== record.stage;
     const st = cfg.stages.find((x: any) => x.id === stage);
     if (stageMove && (st?.hold || st?.lost) && !reason) { setErr(`Pick a reason for "${st.label}"`); return; }
+    // dates / amounts / percentages / order / disbursements — shown under each field before anything is sent
+    const toCheck = editing ? changed() : v;
+    const vals: Record<string, any> = {};
+    for (const f of fields) if (f.k in toCheck && !f.computed && !["company", "lenders", "tranches", "user", "select", "multi"].includes(f.kind)) vals[f.k] = toCheck[f.k];
+    const probs = checkValues(vals, fields.map(f => ({ k: f.k, label: f.label, kind: f.kind })), editing ? record.fields || {} : {});
+    const tr = fields.find(f => f.kind === "tranches");
+    if (tr && Array.isArray(v[tr.k]) && (!editing || tr.k in toCheck)) {
+      const tt = todayIST(); let total = 0;
+      (v[tr.k] as any[]).forEach((x, i) => { const a = Number(x.amount_cr); if (!(a > 0)) probs.push({ k: tr.k, message: `Disbursement ${i + 1}: enter an amount above 0` }); else total += a;
+        if (!x.date) probs.push({ k: tr.k, message: `Disbursement ${i + 1}: enter the date` }); else if (String(x.date) > tt) probs.push({ k: tr.k, message: `Disbursement ${i + 1}: date can't be in the future` }); });
+      const cap = fields.find(f => f.core === "value"); const cv = cap ? Number(v[cap.k]) : NaN;
+      if (Number.isFinite(cv) && cv > 0 && total > cv) probs.push({ k: tr.k, message: `Total disbursed (₹${total} Cr) can't be more than the ${cap!.label.replace(/\s*\(.*\)/, "")} (₹${cv} Cr)` });
+    }
+    if (probs.length) {
+      const m: Record<string, string> = {}; for (const pr of probs) if (!m[pr.k]) m[pr.k] = pr.message;
+      setFieldErr(m); setErr(probs.length === 1 ? probs[0].message : `${probs.length} fields need a fix — see the red messages`);
+      const secs = new Set(fields.filter(f => m[f.k]).map(f => f.section)); setOpen(o => ({ ...o, ...Object.fromEntries([...secs].map(x => [x, true])) }));
+      setTimeout(() => document.querySelector("[data-field-error]")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+      return;
+    }
     const body: any = editing ? { fields: changed(), ...(stageMove ? { stage, reason: reason || undefined } : {}) } : { fields: v, stage };
     if (usedVoice) body.via = "voice";
     if (editing && !Object.keys(body.fields).length && !stageMove) { onClose(); return; }
@@ -99,14 +121,14 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
     try {
       const r = await fetch(editing ? `/api/lines/records/${record.id}` : `/api/lines/${cfg.id}/records`, { method: editing ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || "Could not save");
+      if (!r.ok) { if (Array.isArray(d.errors)) { const m: Record<string, string> = {}; for (const pr of d.errors) if (!m[pr.k]) m[pr.k] = pr.message; setFieldErr(m); } throw new Error(d.error || "Could not save"); }
       appToast(editing ? "Saved" : `${d.code} created`, "success"); onSaved(editing ? record.id : d.id);
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   const filledOf = (fs: DeskField[]) => fs.filter(f => { const x = v[f.k]; return x != null && x !== "" && !(Array.isArray(x) && !x.length); }).length;
   const navItems = [
     ...((!editing || stage !== record?.stage) ? [{ id: "stage", label: cfg.stageLabel || "Stage" }] : []),
-    ...cfg.sections.map((sec: string) => { const fs = fields.filter(f => f.section === sec); return fs.length ? { id: sec.replace(/\W+/g, "-").toLowerCase(), label: sec, filled: filledOf(fs), total: fs.length, required: fs.some(f => f.kind === "company") } : null; }).filter(Boolean) as any[],
+    ...cfg.sections.map((sec: string) => { const fs = fields.filter(f => f.section === sec); return fs.length ? { id: sec.replace(/\W+/g, "-").toLowerCase(), label: sec, filled: filledOf(fs), total: fs.length, required: fs.some(f => f.kind === "company"), error: fs.some(f => fieldErr[f.k]) } : null; }).filter(Boolean) as any[],
   ];
   return (
     <Sheet form scroller={scroller} nav={navItems} title={editing ? `Edit ${record.code}` : `New — ${cfg.label}`} sub={editing ? `${record.company} · ${cfg.label}` : "Only the company is required — add the rest as you learn it"} onClose={onClose}
@@ -157,6 +179,7 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
                               <NotesTrail type="lead" id={record.id} compact />
                             </div>
                           : <FieldInput f={f} value={v[f.k]} onChange={x => set(f.k, x)} team={cfg.team || []} />}
+                      {fieldErr[f.k] && <div data-field-error className="text-[12px] text-red-600 dark:text-red-400 mt-1 flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />{fieldErr[f.k]}</div>}
                       {f.help && <div className="text-[11.5px] text-slate-400 mt-1">{f.help}</div>}
                     </div>
                   ))}

@@ -217,7 +217,7 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
           })}
           {rec.client_id && <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5"><InvestorLinks mode="lead" leadId={rec.id} companyId={rec.client_id} /></div>}
           <button onClick={() => setShowEmpty(s => !s)} className="w-full h-10 text-sm text-blue-600 dark:text-blue-400">{showEmpty ? "Hide Empty Fields" : "Show All Fields"}</button>
-          <div className="text-[12px] text-slate-400 text-center pb-2">Created {stamp(rec.created_at)}{rec.created_by_name ? ` by ${rec.created_by_name}` : ""} · updated {stamp(rec.updated_at)}</div>
+          <div className="text-[12px] text-slate-400 text-center pb-2">Created {stamp(rec.created_at)}{rec.created_by_name ? ` by ${rec.created_by_name}` : ""} · updated {stamp(rec.updated_at)}{rec.updated_by_name && rec.updated_by_name !== rec.created_by_name ? ` by ${rec.updated_by_name}` : ""}</div>
         </>}
         {tab === "history" && (
           <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5 space-y-3">

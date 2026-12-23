@@ -1,3 +1,4 @@
+import { rejectInvalid } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { linkPeopleToClient } from "../lib/parties";
 import { Router } from "express";
@@ -148,6 +149,7 @@ async function clientCheck(c: { id?: string; name?: string; pan?: string | null;
 
 router.post("/", async (req, res) => {
   try {
+    if (rejectInvalid(res, req.body || {}, [{ k: "date_of_birth", label: "Date of birth", kind: "date" }, { k: "date_of_incorporation", label: "Date of incorporation", kind: "date" }])) return;
     const {
       name, type, category, pan, mobile, email, address, rm_id, risk_profile,
       demat_account, dp_id, ckyc_id, verticals, owner_id, created_by_id,
@@ -156,7 +158,6 @@ router.post("/", async (req, res) => {
     } = req.body;
     const chk = await clientCheck({ name, pan, mobile, email, kyc_status }, !!req.body.confirm_duplicate);
     if (chk) return res.status(chk.status).json(chk.body);
-    if (notes !== undefined) await recordNoteChange("client", prevClient.id, prevClient.notes, notes, req.user || {});   // notes are append-only (trail)
     const prefix = type === "Individual" ? "NIYT-I" : category === "Trust" ? "NIYT-T" : category?.includes("FPI") || category?.includes("FII") ? "NIYT-F" : category?.includes("Mutual Fund") ? "NIYT-M" : "NIYT-C";
     // next number after the highest existing code (a count could repeat a code)
     const mx = await query("SELECT COALESCE(MAX(substring(client_code FROM '^' || $1 || '-([0-9]+)$')::int), 0) AS n FROM clients", [prefix]);
@@ -230,6 +231,8 @@ router.patch("/:id", async (req, res) => {
       mobile: mobile ?? prevClient.mobile, email: email ?? prevClient.email, kyc_status: kyc_status ?? prevClient.kyc_status },
       !!req.body.confirm_duplicate || !name || normName(name) === normName(prevClient.name));
     if (chk) return res.status(chk.status).json(chk.body);
+    if (rejectInvalid(res, req.body || {}, [{ k: "date_of_birth", label: "Date of birth", kind: "date" }, { k: "date_of_incorporation", label: "Date of incorporation", kind: "date" }], prevClient)) return;
+    if (notes !== undefined) await recordNoteChange("client", prevClient.id, prevClient.notes, notes, req.user || {});   // notes are append-only (trail)
 
     const result = await query(
       `UPDATE clients SET

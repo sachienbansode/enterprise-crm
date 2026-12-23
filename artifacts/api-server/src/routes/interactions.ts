@@ -1,3 +1,4 @@
+import { rejectInvalid } from "../lib/fieldRules";
 import { logTaskEvent } from "../lib/taskEvents";
 import { Router } from "express";
 import { query } from "../lib/db";
@@ -163,6 +164,8 @@ interactionsRouter.post("/", async (req, res) => {
   try {
     const b = req.body || {};
     if (!String(b.summary || b.title || "").trim()) return res.status(400).json({ error: "Add a summary first" });
+    if (b.occurred_at && String(b.occurred_at).slice(0, 10) > new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10)) return res.status(400).json({ error: "A logged call / meeting can't be in the future" });
+    if (rejectInvalid(res, b, [{ k: "next_follow_up", label: "Next follow-up", kind: "date" }])) return;
     const out = await saveInteraction(b, { id: req.user!.id, name: req.user!.name, role: req.user!.role });
     res.status(201).json(out);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
@@ -202,6 +205,7 @@ tasksRouter.get("/", async (req, res) => {
 tasksRouter.post("/", async (req, res) => {
   const b = req.body || {};
   if (!String(b.title || "").trim()) return res.status(400).json({ error: "Task title is required" });
+  if (rejectInvalid(res, b, [{ k: "due_date", label: "Due date", kind: "date" }])) return;
   try {
     const ownerId = uuidOrNull(b.owner_id) || req.user!.id;
     const ownerName = (await query("SELECT name FROM users WHERE id=$1", [ownerId])).rows[0]?.name || req.user!.name;
@@ -221,6 +225,7 @@ tasksRouter.post("/", async (req, res) => {
 
 tasksRouter.patch("/:id", async (req, res) => {
   const b = req.body || {};
+  if (b.due_date && rejectInvalid(res, b, [{ k: "due_date", label: "Due date", kind: "date" }])) return;   // reschedule to today or later
   try {
     const status = b.status === "Done" || b.status === "Open" ? b.status : null;
     const r = await query(

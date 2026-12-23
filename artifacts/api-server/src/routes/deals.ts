@@ -1,3 +1,4 @@
+import { rejectInvalid } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { Router } from "express";
 import { query } from "../lib/db";
@@ -134,6 +135,7 @@ router.patch("/:id", async (req, res) => {
     const current = await query("SELECT * FROM deals WHERE id=$1", [req.params.id]);
     if (!current.rows.length) return res.status(404).json({ error: "Deal not found" });
     const prev = current.rows[0];
+    if (rejectInvalid(res, req.body || {}, [{ k: "expected_close", label: "Expected close", kind: "date" }, { k: "deal_date", label: "Deal date", kind: "date" }, { k: "value", label: "Deal value", kind: "number" }], prev)) return;
     if (notes !== undefined) await recordNoteChange("deal", prev.id, prev.notes, notes, req.user || {});   // notes are append-only (trail)
     const stageChanged = !!stage && stage !== prev.stage;
     let flow: any = { ok: true, path: prev.stage_path || {}, skipped: [] };
@@ -198,6 +200,7 @@ function isFutureDate(d: string | undefined): boolean {
 router.post("/", async (req, res) => {
   try {
     // only in a vertical this user works in (e.g. an AMC-only user can't open broking deals)
+    if (rejectInvalid(res, req.body || {}, [{ k: "expected_close", label: "Expected close", kind: "date" }, { k: "deal_date", label: "Deal date", kind: "date" }, { k: "value", label: "Deal value", kind: "number" }])) return;
     if (req.body?.vertical && !(await visibleNames("deals")).includes(String(req.body.vertical))) return res.status(403).json({ error: `You don't have access to ${req.body.vertical}` });
     const { name, vertical, type, deal_type, value, stage, client_id, rm_id, notes, deal_date, expected_close } = req.body;
     if (isFutureDate(deal_date)) return res.status(400).json({ error: "Deal date cannot be in the future." });

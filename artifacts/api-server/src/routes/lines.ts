@@ -1,3 +1,4 @@
+import { checkValues, todayIST } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { Router } from "express";
 import { query } from "../lib/db";
@@ -95,7 +96,8 @@ async function loadRecord(req: any, id: string) {
   const line = await withOptions(await lineFor(req, bl));
   const r = (await query(
     `SELECT l.*, ${deskSelect(line)}, c.name AS company_name, c.client_code, c.sector AS company_sector, c.hq_city AS company_city, c.website AS company_website,
-            u.name AS owner_name, (SELECT row_to_json(x) FROM (SELECT d.id, d.deal_code, d.stage FROM deals d WHERE d.lead_id=l.id AND d.stage <> 'deleted' ORDER BY d.created_at LIMIT 1) x) AS mandate
+            u.name AS owner_name, (SELECT e.by_name FROM lead_events e WHERE e.lead_id=l.id AND e.by_name IS NOT NULL ORDER BY e.at DESC LIMIT 1) AS updated_by_name,
+            (SELECT row_to_json(x) FROM (SELECT d.id, d.deal_code, d.stage FROM deals d WHERE d.lead_id=l.id AND d.stage <> 'deleted' ORDER BY d.created_at LIMIT 1) x) AS mandate
        FROM leads l LEFT JOIN clients c ON c.id=l.client_id LEFT JOIN users u ON u.id=l.assigned_rm_id WHERE l.id=$1 AND l.stage <> 'deleted'`, [id])).rows[0];
   if (!r) throw Object.assign(new Error("Not found"), { status: 404 });
   const own = ownRecordsUserId();
@@ -128,7 +130,7 @@ function row(line: BusinessLine, r: any) {
     company: r.company_name, client_id: r.client_id, owner_id: r.assigned_rm_id, owner_name: r.owner_name, priority: r.priority,
     next_action: r.next_action, next_action_date: r.next_action_date ? String(r.next_action_date instanceof Date ? r.next_action_date.toISOString() : r.next_action_date).slice(0, 10) : null,
     value_cr: (() => { const vf = line.fields.find(f => f.core === "value"); const v = vf ? deskValues(line, r)[vf.k] : null; return v ?? toCrore(r.value_estimate); })(), expected_fee: r.expected_fee != null ? Number(r.expected_fee) : null,
-    updated_at: r.updated_at, created_at: r.created_at, created_by_name: r.created_by_name, last_activity: r.last_activity, mandate: r.mandate || null,
+    updated_at: r.updated_at, created_at: r.created_at, created_by_name: r.created_by_name, updated_by_name: r.updated_by_name || null, last_activity: r.last_activity, mandate: r.mandate || null,
     fields: toFields(line, r),
   };
 }
@@ -308,6 +310,27 @@ async function resolveCompany(line: BusinessLine, input: any, d: any, user: any)
   }
 }
 /** Split posted desk fields into leads columns + details, validating kinds. */
+/** Dates / amounts / percentages / order / caps, plus disbursement tranches (no future dates, total ≤ the deal). null = fine. */
+function deskErrors(line: BusinessLine, input: Record<string, any>, before: Record<string, any> = {}) {
+  const defs = line.fields.map(f => ({ k: f.k, label: f.label, kind: f.kind }));
+  const vals: Record<string, any> = {};
+  for (const f of line.fields) if (f.k in input && !f.computed && !["company", "lenders", "tranches", "user", "select", "multi"].includes(f.kind)) vals[f.k] = input[f.k];
+  const errs = checkValues(vals, defs, before);
+  const tr = line.fields.find(f => f.kind === "tranches");
+  if (tr && Array.isArray(input[tr.k])) {
+    const t = todayIST(); let total = 0;
+    for (const [i, x] of (input[tr.k] as any[]).entries()) {
+      const amt = Number(x?.amount_cr); const d = String(x?.date || "").slice(0, 10);
+      if (!(amt > 0)) errs.push({ k: tr.k, message: `Disbursement ${i + 1}: enter an amount above 0` }); else total += amt;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) errs.push({ k: tr.k, message: `Disbursement ${i + 1}: enter the date` });
+      else if (d > t) errs.push({ k: tr.k, message: `Disbursement ${i + 1}: date can't be in the future` });
+    }
+    const cap = line.fields.find(f => f.core === "value"); const capV = cap ? Number(cap.k in input ? input[cap.k] : before[cap.k]) : NaN;
+    if (Number.isFinite(capV) && capV > 0 && total > capV + 1e-9) errs.push({ k: tr.k, message: `Total disbursed (₹${total} Cr) can't be more than the ${cap!.label.replace(/\s*\(.*\)/, "")} (₹${capV} Cr)` });
+  }
+  return errs.length ? errs : null;
+}
+
 function splitFields(line: BusinessLine, input: Record<string, any>, prev: Record<string, any> = {}) {
   const cols: Record<string, any> = {}; const details: Record<string, any> = { ...prev };
   for (const f of line.fields) {
@@ -353,6 +376,7 @@ router.post("/:line/records", async (req, res) => {
     const st = stageOf(line, stage);
     if (!st) return res.status(400).json({ error: "Unknown stage" });
     if ((st.hold || st.lost) && !clean(req.body?.reason)) return res.status(400).json({ error: `Pick a reason for "${st.label}"` });
+    const bad = deskErrors(line, input); if (bad) return res.status(400).json({ error: bad[0].message, errors: bad });
     const { cols, details } = splitFields(line, input);
     if (details.mandate_ref) {
       const dup = (await query(`SELECT l.lead_code FROM ${DESK_TABLE[line.id]} x JOIN leads l ON l.id=x.lead_id WHERE lower(x.mandate_ref)=lower($1) AND l.stage <> 'deleted' LIMIT 1`, [details.mandate_ref])).rows[0];
@@ -407,6 +431,7 @@ router.patch("/records/:id", async (req, res) => {
     let changed = 0;
     // fields
     if (b.fields && typeof b.fields === "object") {
+      const bad = deskErrors(line, b.fields, before); if (bad) return res.status(400).json({ error: bad[0].message, errors: bad });
       const { cols, details } = splitFields(line, b.fields, before);
       if (details.mandate_ref && details.mandate_ref !== before.mandate_ref) {
         const dup = (await query(`SELECT l.lead_code FROM ${DESK_TABLE[line.id]} x JOIN leads l ON l.id=x.lead_id WHERE lower(x.mandate_ref)=lower($1) AND x.lead_id<>$2 AND l.stage <> 'deleted' LIMIT 1`, [details.mandate_ref, r.id])).rows[0];

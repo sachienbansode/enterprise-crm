@@ -146,10 +146,11 @@ def main():
     check("B07b", "Lower-case input stored in Title Case (Working Capital, To Approach)", d.get("fields", {}).get("facility_type") == "Working Capital" and d["fields"]["lenders"][1]["status"] == "To Approach", d.get("fields", {}).get("facility_type"))
     s, d = patch(debt, {"stage": "disbursed"})
     check("B08", "Disbursed refused without a first disbursement", s == 400, d)
-    s, d = patch(debt, {"stage": "disbursed", "fields": {"tranches": [{"date": date.today().isoformat(), "amount_cr": 40, "lender": "Lender A"}, {"date": soon, "amount_cr": "20"}]}})
+    earlier = (date.today() - timedelta(days=3)).isoformat()   # disbursement dates can't be in the future
+    s, d = patch(debt, {"stage": "disbursed", "fields": {"tranches": [{"date": date.today().isoformat(), "amount_cr": 40, "lender": "Lender A"}, {"date": earlier, "amount_cr": "20"}]}})
     f = d.get("fields", {})
     check("B09", "Disbursed with two tranches → status Won", s == 200 and d.get("status") == "Won", d)
-    check("B10", "Disbursed total 60, first disbursement = earliest date", f.get("disbursed_cr") == 60 and f.get("first_disbursement") == date.today().isoformat(), f)
+    check("B10", "Disbursed total 60, first disbursement = earliest date", f.get("disbursed_cr") == 60 and f.get("first_disbursement") == earlier, f)
     check("B11", "Success fee = disbursed × fee % (0.75 Cr)", abs((f.get("success_fee_cr") or 0) - 0.75) < 1e-6 and d.get("expected_fee") == 7500000, f)
     s, d = rec(debt)
     ev = [e["action"] for e in d.get("events", [])]

@@ -1,3 +1,4 @@
+import { rejectInvalid } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { Router } from "express";
 import { query } from "../lib/db";
@@ -171,6 +172,8 @@ ibMandatesRouter.post("/investors", async (req, res) => {
   try {
     const b = req.body || {};
     if (!clean(b.name)) return res.status(400).json({ error: "Enter the investor's name" });
+    if (rejectInvalid(res, b, [{ k: "aum_cr", label: "AUM", kind: "money" }, { k: "ticket_min_cr", label: "Ticket min", kind: "money" }, { k: "ticket_max_cr", label: "Ticket max", kind: "money" }])) return;
+    if (num(b.ticket_min_cr) != null && num(b.ticket_max_cr) != null && (num(b.ticket_min_cr) as number) > (num(b.ticket_max_cr) as number)) return res.status(400).json({ error: "Ticket min can't be more than ticket max" });
     const m = await investorMatches(String(b.name).trim());   // typos, Ltd / Limited, spacing
     if (m.exact) return res.status(409).json({ error: `${m.exact.name} is already in the investor list`, id: m.exact.id, code: "DUPLICATE" });
     if (m.similar.length && !b.force) return res.status(409).json({ code: "SIMILAR", error: `Similar names already in the list: ${m.similar.map((x: any) => x.name).join(", ")}`, candidates: m.similar });
@@ -189,6 +192,8 @@ ibMandatesRouter.patch("/investors/:iid", async (req, res) => {
     if (!prev) return res.status(404).json({ error: "Investor not found" });
     const b = { ...prev, ...req.body };
     if (!clean(b.name)) return res.status(400).json({ error: "Enter the investor's name" });
+    if (rejectInvalid(res, req.body || {}, [{ k: "aum_cr", label: "AUM", kind: "money" }, { k: "ticket_min_cr", label: "Ticket min", kind: "money" }, { k: "ticket_max_cr", label: "Ticket max", kind: "money" }], prev)) return;
+    if (num(b.ticket_min_cr) != null && num(b.ticket_max_cr) != null && (num(b.ticket_min_cr) as number) > (num(b.ticket_max_cr) as number)) return res.status(400).json({ error: "Ticket min can't be more than ticket max" });
     if ("notes" in req.body) await recordNoteChange("investor", prev.id, prev.notes, req.body.notes, req.user || {});   // notes are append-only (trail)
     if (String(b.name).trim().toLowerCase() !== String(prev.name).toLowerCase()) { const m = await investorMatches(String(b.name).trim(), prev.id); if (m.exact) return res.status(409).json({ error: `${m.exact.name} is already in the investor list — merge instead of renaming`, code: "DUPLICATE" }); }
     const r = await query(`UPDATE investors SET name=$1, investor_type=$2, city=$3, country=$4, aum_cr=$5, ticket_min_cr=$6, ticket_max_cr=$7, sectors=$8, deal_types=$9,

@@ -1,3 +1,4 @@
+import { rejectInvalid } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { NAME_NORM_SQL } from "./clientMerge";
 import { Router } from "express";
@@ -130,6 +131,7 @@ export async function insertCompany(input: any, user: any, vertical = "ib") {
 }
 router.post("/companies", async (req, res) => {
   try {
+    if (rejectInvalid(res, req.body || {}, [{ k: "date_of_incorporation", label: "Date of incorporation", kind: "date" }, { k: "info_as_of", label: "Info as of", kind: "date" }, { k: "fin_as_of", label: "Financials as of", kind: "date" }, { k: "revenue_cr", label: "Revenue", kind: "money" }, { k: "valuation_cr", label: "Valuation", kind: "money" }])) return;
     res.status(201).json(await insertCompany(req.body, req.user));
   } catch (e: any) {
     if (e.status) return res.status(e.status).json({ error: e.message });
@@ -147,6 +149,7 @@ router.patch("/companies/:id", async (req, res) => {
     if (!prev) return res.status(404).json({ error: "Company not found" });
     const b = req.body || {};
     if ("name" in b && !String(b.name || "").trim()) return res.status(400).json({ error: "Company name is required" });
+    if (rejectInvalid(res, b, [{ k: "date_of_incorporation", label: "Date of incorporation", kind: "date" }, { k: "info_as_of", label: "Info as of", kind: "date" }, { k: "fin_as_of", label: "Financials as of", kind: "date" }, { k: "revenue_cr", label: "Revenue", kind: "money" }, { k: "valuation_cr", label: "Valuation", kind: "money" }], prev)) return;
     if ("notes" in b) await recordNoteChange("client", prev.id, prev.notes, b.notes, req.user || {});   // notes are append-only (trail)
     if ("cin" in b) {
       const cin = cleanCin(b.cin);

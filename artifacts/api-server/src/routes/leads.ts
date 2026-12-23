@@ -1,3 +1,4 @@
+import { rejectInvalid } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { adoptIbLead } from "../lib/ibAdopt";
 import { nextDealCode } from "./deals";
@@ -158,6 +159,7 @@ router.patch("/:id", async (req, res) => {
     const current = await query("SELECT * FROM leads WHERE id=$1", [req.params.id]);
     if (!current.rows.length) return res.status(404).json({ error: "Lead not found" });
     const prev = current.rows[0];
+    if (rejectInvalid(res, req.body || {}, [{ k: "expected_close", label: "Expected close", kind: "date" }, { k: "next_action_date", label: "Next action date", kind: "date" }, { k: "opened_at", label: "Opened on", kind: "date" }, { k: "expected_fee", label: "Expected fee", kind: "number" }, { k: "probability", label: "Probability", kind: "pct" }], prev)) return;
     if (notes !== undefined) await recordNoteChange("lead", prev.id, prev.notes, notes, req.user || {});   // notes are append-only (trail)
     const stageChanged = !!stage && stage !== prev.stage;
     // Stage workflow (Mandatory / Skip allowed) first — then the IB next-action / lost-reason rules
@@ -256,6 +258,7 @@ router.post("/", async (req, res) => {
     const ruleErr = await ibRuleError(vertical, stage, next_action, lost_reason, lost_comment, createdLost);
     if (ruleErr) return res.status(400).json(ruleErr);
     if (isFutureDate(opened_at)) return res.status(400).json({ error: "Lead open date cannot be in the future." });
+    if (rejectInvalid(res, req.body || {}, [{ k: "expected_close", label: "Expected close", kind: "date" }, { k: "next_action_date", label: "Next action date", kind: "date" }, { k: "opened_at", label: "Opened on", kind: "date" }, { k: "expected_fee", label: "Expected fee", kind: "number" }, { k: "probability", label: "Probability", kind: "pct" }])) return;
     if (isFutureDate(closed_at)) return res.status(400).json({ error: "Lead close date cannot be in the future." });
 
     const countResult = await query("SELECT COUNT(*) FROM leads WHERE vertical=$1", [vertical]);

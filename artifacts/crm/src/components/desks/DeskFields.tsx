@@ -1,3 +1,4 @@
+import { dateBounds, todayIST } from "../../lib/fieldRules";
 import { useFullForm, ExpandToggle, formBox, SectionNav, type NavItem } from "../FormLayout";
 import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -100,8 +101,8 @@ export function TranchesEditor({ value, onChange }: { value: any[]; onChange: (v
     <div className="space-y-2">
       {list.map((t, i) => (
         <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center">
-          <input type="date" value={t.date || ""} onChange={e => onChange(list.map((x, j) => j === i ? { ...x, date: e.target.value } : x))} className={inputCls} aria-label="Disbursement date" />
-          <input inputMode="decimal" value={t.amount_cr ?? ""} onChange={e => onChange(list.map((x, j) => j === i ? { ...x, amount_cr: e.target.value } : x))} placeholder="₹ Cr" className={inputCls} aria-label="Amount ₹ Cr" />
+          <input type="date" value={t.date || ""} min="2000-01-01" max={todayIST()} onChange={e => onChange(list.map((x, j) => j === i ? { ...x, date: e.target.value } : x))} className={inputCls} aria-label="Disbursement date" />
+          <input inputMode="decimal" value={t.amount_cr ?? ""} onChange={e => { const v = e.target.value.replace(/[,\s₹]/g, ""); if (v === "" || /^\d{0,7}(\.\d{0,2})?$/.test(v)) onChange(list.map((x, j) => j === i ? { ...x, amount_cr: v } : x)); }} placeholder="₹ Cr" className={inputCls} aria-label="Amount ₹ Cr" />
           <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} aria-label="Remove" className="w-11 h-11 rounded-xl text-red-500 hover:bg-red-500/10 flex items-center justify-center"><Trash2 className="w-4 h-4" /></button>
           <input value={t.lender || ""} onChange={e => onChange(list.map((x, j) => j === i ? { ...x, lender: e.target.value } : x))} placeholder="Lender" className={`${inputCls} col-span-3 h-10`} />
         </div>
@@ -147,7 +148,7 @@ export function FieldInput({ f, value, onChange, team }: { f: DeskField; value: 
   );
   if (f.kind === "date") return (
     <div className="space-y-1.5">
-      <input type="date" value={value || ""} onChange={e => onChange(e.target.value || null)} className={inputCls} />
+      <input type="date" value={value || ""} {...dateBounds(f.k)} onChange={e => onChange(e.target.value || null)} className={inputCls} />
       {f.core === "next_action_date" && <div className="flex gap-1.5 overflow-x-auto no-scrollbar">{[["Tomorrow", 1], ["+3 Days", 3], ["+1 Week", 7], ["+2 Weeks", 14], ["+1 Month", 30]].map(([l, d]) => (
         <button type="button" key={l} onClick={() => onChange(new Date(Date.now() + Number(d) * 864e5).toISOString().slice(0, 10))} className="flex-shrink-0 text-xs px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-gray-800 text-slate-600 dark:text-gray-300">{l}</button>))}</div>}
     </div>
@@ -156,7 +157,7 @@ export function FieldInput({ f, value, onChange, team }: { f: DeskField; value: 
   const mode = ["money", "pct", "number"].includes(f.kind) ? "decimal" : f.kind === "phone" ? "tel" : undefined;
   return (
     <div className="relative">
-      <input type={type} inputMode={mode as any} value={value ?? ""} onChange={e => onChange(e.target.value)} placeholder={f.placeholder || (f.kind === "money" ? "crore" : f.kind === "pct" ? "" : "")}
+      <input type={type} inputMode={mode as any} value={value ?? ""} onChange={e => { const v = e.target.value; if (mode === "decimal") { const c = v.replace(/[,\s₹%]/g, ""); if (c === "" || /^\d{0,7}(\.\d{0,2})?$/.test(c)) onChange(c); } else onChange(v); }} placeholder={f.placeholder || (f.kind === "money" ? "crore" : f.kind === "pct" ? "" : "")}
         className={`${inputCls} ${f.kind === "money" ? "pl-7" : ""} ${f.kind === "pct" ? "pr-8" : ""}`} />
       {f.kind === "money" && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">₹</span>}
       {f.kind === "pct" && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">%</span>}
