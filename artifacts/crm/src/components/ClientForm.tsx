@@ -1,3 +1,4 @@
+import { useFullForm, ExpandToggle, formBox } from "./FormLayout";
 import { useState, useEffect, useCallback } from "react";
 import { appConfirm } from "../lib/dialog";
 import { myVerticalIds } from "../lib/myVerticals";
@@ -218,6 +219,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
 
   // 🎤 Speak to fill — client master fields (the user checks the form and saves)
   const [voice, setVoice] = useState<VoiceResult | null>(null);
+  const [fullForm, toggleFullForm] = useFullForm();
   useEffect(() => { if (!open) setVoice(null); }, [open]);
   const myV = VERTICALS.filter(v => { const m = myVerticalIds(); return !m || m.includes(v.id); });
   useVoiceTarget(open ? {
@@ -254,8 +256,8 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
   ] as const;
 
   return (
-    <div className="fixed inset-0 animate-in fade-in duration-200 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-white dark:bg-gray-950 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+    <div className={`fixed inset-0 animate-in fade-in duration-200 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm ${fullForm ? "" : "sm:p-4"}`}>
+      <div className={`bg-white dark:bg-gray-950 shadow-2xl ${formBox(fullForm)} flex flex-col overflow-hidden`}>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-800">
           <div>
@@ -270,9 +272,10 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
               </button>
             )}
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800">
+          <div className="flex items-center"><ExpandToggle full={fullForm} onToggle={toggleFullForm} />
+          <button onClick={onClose} aria-label="Close" className="p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800">
             <X size={18} />
-          </button>
+          </button></div>
         </div>
 
         {/* Section Tabs */}
@@ -293,11 +296,11 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {voice && <div className="mb-4"><VoiceBanner result={voice} onDismiss={() => setVoice(null)} /></div>}
           {/* ── BASIC INFO ── */}
           {activeSection === "basic" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-5 gap-y-4">
               <div className="sm:col-span-2">
                 <F label="Full Name *">
                   <input value={form.name} onChange={e => set("name", e.target.value)} className={inputCls} placeholder="Client full name" />
@@ -333,12 +336,12 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
               <F label="Primary Email" half>
                 <input type="email" value={form.email} onChange={e => set("email", e.target.value)} className={inputCls} placeholder="client@example.com" />
               </F>
-              <div className="sm:col-span-2">
+              <div className="col-span-full">
                 <F label="Address">
                   <textarea value={form.address} onChange={e => set("address", e.target.value)} rows={2} className={inputCls} placeholder="Registered address" />
                 </F>
               </div>
-              <div className="sm:col-span-2">
+              <div className="col-span-full">
                 <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Verticals</label>
                 <div className="flex flex-wrap gap-2">
                   {VERTICALS.filter(v => { const m = myVerticalIds(); return !m || m.includes(v.id); }).map(v => (
@@ -357,7 +360,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
                   ))}
                 </div>
               </div>
-              <div className="sm:col-span-2">
+              <div className="col-span-full">
                 <F label="Notes / Remarks">
                   <textarea value={form.notes} onChange={e => set("notes", e.target.value)} rows={2} className={inputCls} placeholder="Internal notes about this client..." />
                 </F>
@@ -367,7 +370,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
 
           {/* ── KYC / COMPLIANCE ── */}
           {activeSection === "kyc" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-5 gap-y-4">
               <F label="Status" half>
                 <select value={form.status} onChange={e => set("status", e.target.value)} className={selectCls}>
                   {STATUSES.map(s => <option key={s}>{s}</option>)}
@@ -388,7 +391,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
                   {RISK_PROFILES.map(s => <option key={s}>{s}</option>)}
                 </select>
               </F>
-              <div className="sm:col-span-2 mt-2 p-3 bg-amber-50 dark:bg-amber-900/20 rounded-lg border border-amber-200 dark:border-amber-800">
+              <div className="col-span-full mt-2 p-3 bg-amber-50 dark:bg-amber-900/20 rounded-lg border border-amber-200 dark:border-amber-800">
                 <p className="text-xs text-amber-700 dark:text-amber-400">
                   KYC documents and compliance records can be uploaded in the Client 360 → KYC & Compliance tab after creating the client.
                 </p>
@@ -398,7 +401,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
 
           {/* ── BANKING & DEMAT ── */}
           {activeSection === "banking" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-5 gap-y-4">
               <F label="Demat Account No." half>
                 <input value={form.demat_account} onChange={e => set("demat_account", e.target.value)} className={inputCls} placeholder="1234567890123456" />
               </F>
@@ -475,7 +478,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
 
           {/* ── ASSIGNMENT ── */}
           {activeSection === "settings" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-5 gap-y-4">
               <F label="Assigned RM" half>
                 <select value={form.rm_id} onChange={e => set("rm_id", e.target.value)} className={selectCls}>
                   <option value="">— None —</option>
@@ -494,7 +497,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
                   </select>
                 </F>
               )}
-              <div className="sm:col-span-2 mt-2 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
+              <div className="col-span-full mt-2 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
                 <p className="text-xs text-blue-700 dark:text-blue-400">
                   <strong>Client Owner</strong> has full PII access and can view all documents. RM has standard access based on their vertical permissions.
                 </p>

@@ -1,3 +1,4 @@
+import { useFullForm } from "./FormLayout";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useVoiceTarget, type VoiceResult } from "../lib/voice";
 import { VoiceBanner } from "./VoiceFill";
@@ -22,11 +23,11 @@ const F = ({ label, children, span2, hint, req, bad }: { label: string; children
 
 // ─── Form building blocks ─────────────────────────────────────────────────────
 const Section = ({ title, icon: Icon, children, tone }: { title: string; icon?: any; children: React.ReactNode; tone?: "amber" | "red" }) => (
-  <section className={tone ? `rounded-xl border p-3 sm:p-4 ${tone === "red" ? "border-red-500/40 bg-red-500/5" : "border-amber-500/40 bg-amber-500/5"}` : ""}>
+  <section className={`rounded-xl border p-3 sm:p-4 ${tone === "red" ? "border-red-500/40 bg-red-500/5" : tone === "amber" ? "border-amber-500/40 bg-amber-500/5" : "border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/40"}`}>
     <div className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider mb-2.5 ${tone === "red" ? "text-red-500" : tone === "amber" ? "text-amber-600 dark:text-amber-400" : "text-gray-500 dark:text-gray-400"}`}>
       {Icon && <Icon size={13} />} {title}
     </div>
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{children}</div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-3">{children}</div>
   </section>
 );
 
@@ -78,14 +79,14 @@ function MoneyInput({ value, onChange, placeholder }: { value: string; onChange:
 
 /** Shell shared by both forms: full-screen on phones, wide dialog on desktop, sticky header & footer. */
 function ModalShell({ icon: Icon, title, subtitle, onClose, children, footer, onBack }: { icon: any; title: string; subtitle?: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; onBack?: () => void }) {
-  const [wide, setWide] = useState(false);
+  const [wide, toggleWide] = useFullForm();
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 animate-in fade-in duration-200 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={`bg-white dark:bg-gray-950 sm:rounded-2xl shadow-2xl w-full h-full flex flex-col animate-in slide-in-from-bottom-4 sm:zoom-in-95 fade-in duration-200 transition-[max-width,height] overflow-hidden border border-gray-200 dark:border-gray-800 ${wide ? "sm:max-w-6xl sm:h-[96vh]" : "sm:max-w-3xl sm:h-auto sm:max-h-[92vh]"}`}>
+    <div className={`fixed inset-0 animate-in fade-in duration-200 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm ${wide ? "" : "sm:p-4"}`} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`bg-white dark:bg-gray-950 sm:rounded-2xl shadow-2xl w-full h-full flex flex-col animate-in slide-in-from-bottom-4 sm:zoom-in-95 fade-in duration-200 transition-[max-width,height] overflow-hidden border border-gray-200 dark:border-gray-800 ${wide ? "sm:max-w-none sm:h-screen sm:rounded-none" : "sm:max-w-5xl sm:h-auto sm:max-h-[92vh]"}`}>
         <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-gray-200 dark:border-gray-800">
           <div className="flex items-center gap-3 min-w-0">
             {onBack ? <button onClick={onBack} aria-label="Back" className="w-8 h-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 flex items-center justify-center flex-shrink-0"><ArrowLeft size={18} /></button>
@@ -96,7 +97,7 @@ function ModalShell({ icon: Icon, title, subtitle, onClose, children, footer, on
             </div>
           </div>
           <div className="flex items-center">
-            <button onClick={() => setWide(w => !w)} aria-label={wide ? "Exit full screen" : "Expand"} title={wide ? "Exit full screen" : "Expand"} className="hidden sm:inline-flex p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800">{wide ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
+            <button onClick={toggleWide} aria-label={wide ? "Exit full screen" : "Expand"} title={wide ? "Exit full screen" : "Expand"} className="hidden sm:inline-flex p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800">{wide ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
             <button onClick={onClose} aria-label="Close" className="p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800"><X size={16} /></button>
           </div>
         </div>

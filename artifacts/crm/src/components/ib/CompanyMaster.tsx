@@ -3,7 +3,8 @@ import ExportCsvButton from "../ExportCsvButton";
 import PartyRelationships, { PersonLinks, useParty } from "../PartyRelationships";
 import { fmtINR } from "../../lib/money";
 import { MList, MCard } from "../MobileCard";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFullForm, ExpandToggle, formBox, SectionNav } from "../FormLayout";
 import { appConfirm } from "../../lib/dialog";
 import {
   Building2, Search, Plus, RefreshCw, X, Edit2, Mic, CheckCircle2, AlertTriangle, Users, TrendingUp,
@@ -178,6 +179,7 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
   useEffect(() => { fetch("/api/users").then(r => r.json()).then(d => setUsers(Array.isArray(d) ? d : d?.data || [])).catch(() => {}); }, []);
   // 🎤 Speak to fill: the company and (new company) its first promoter / director
   const [voiceNote, setVoiceNote] = useState("");
+  const [full, toggleFull] = useFullForm(); const scroller = useRef<HTMLDivElement>(null);
   useVoiceTarget({
     id: isEdit ? `company-edit:${edit.id}` : "company:new", label: isEdit ? `Edit company ${edit.name}` : "New company (Companies & Promoters)",
     fields: [
@@ -249,16 +251,20 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
   })();
 
   return (
-    <div className="fixed inset-0 animate-in fade-in duration-200 z-50 flex items-end sm:items-center justify-center bg-black/60 sm:p-4" onClick={onClose}>
-      <div onClick={e => e.stopPropagation()} className="bg-white dark:bg-gray-950 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-3xl max-h-[95vh] flex flex-col overflow-hidden">
+    <div className={`fixed inset-0 animate-in fade-in duration-200 z-50 flex items-end sm:items-center justify-center bg-black/60 ${full ? "" : "sm:p-4"}`} onClick={onClose}>
+      <div onClick={e => e.stopPropagation()} className={`bg-gray-50 dark:bg-gray-950 shadow-2xl ${formBox(full)} flex flex-col overflow-hidden`}>
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-200 dark:border-gray-800">
           <div className="flex items-center gap-2"><Building2 className="w-4 h-4 text-amber-500" /><h2 className="text-base font-semibold text-gray-900 dark:text-white">{isEdit ? `Edit ${edit.name}` : "New Company"}</h2></div>
           <button onClick={() => startVoice()} title="Speak to fill this form" className="ml-auto mr-1 text-xs px-3 py-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white flex items-center gap-1.5"><Mic className="w-3.5 h-3.5" /> Speak to Fill</button>
+          <ExpandToggle full={full} onToggle={toggleFull} />
           <button onClick={onClose} aria-label="Close" className="p-2 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"><X size={16} /></button>
         </div>
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+        <div className="flex-1 flex min-h-0">
+        <SectionNav scroller={scroller} items={[{ id: "company", label: "Company", required: true }, { id: "relationship", label: "Relationship" }, { id: "financials", label: "Financials & Valuation" },
+          ...(isEdit ? [] : [{ id: "people", label: "Promoters / Management", filled: (f.people || []).filter((p: any) => p.name?.trim()).length, total: (f.people || []).length }]), { id: "notes", label: "Notes" }]} />
+        <div ref={scroller} className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
           {voiceNote && <div className="text-xs px-3 py-2 rounded-lg bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-300">🎤 {voiceNote}</div>}
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <section id="sec-company" className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 scroll-mt-3"><div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">Company</div><div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-3">
             <F label="Company name *" span2 hint={check?.similar?.length ? <span className="text-amber-600">Similar names already in the CRM: {check.similar.map((s: any) => s.name).join(", ")}</span> : null}>
               <input value={f.name || ""} onChange={e => set("name", e.target.value)} className={inputCls} placeholder="e.g. ABC Industries Limited" />
             </F>
@@ -278,11 +284,11 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
             <F label="Headquarters City"><input value={f.hq_city || ""} onChange={e => set("hq_city", e.target.value)} className={inputCls} /></F>
             <F label="Website"><input value={f.website || ""} onChange={e => set("website", e.target.value)} className={inputCls} placeholder="https://" /></F>
             <F label="Date of Incorporation"><input type="date" value={f.date_of_incorporation || ""} onChange={e => set("date_of_incorporation", e.target.value)} className={inputCls} /></F>
-          </section>
+          </div></section>
 
-          <section>
-            <div className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">Relationship</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <section id="sec-relationship" className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 scroll-mt-3">
+            <div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">Relationship</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-4 gap-y-3">
               <F label="Relationship Owner">
                 <select value={f.relationship_owner_id || ""} onChange={e => set("relationship_owner_id", e.target.value)} className={inputCls}>
                   <option value="">—</option>{users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -298,9 +304,9 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
             </div>
           </section>
 
-          <section>
-            <div className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">Financials & valuation <span className="normal-case font-normal">(₹ crore)</span></div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <section id="sec-financials" className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 scroll-mt-3">
+            <div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">Financials & Valuation <span className="font-normal text-gray-500 text-xs">(₹ crore)</span></div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-3">
               <F label="Financial Year"><input value={f.fin_year || ""} onChange={e => set("fin_year", e.target.value.toUpperCase())} className={inputCls} placeholder="FY26" /></F>
               {[["revenue_cr", "Revenue"], ["ebitda_cr", "EBITDA"], ["pat_cr", "PAT"], ["net_worth_cr", "Net worth"], ["valuation_cr", "Valuation"]].map(([k, l]) => (
                 <F key={k} label={l}><input type="number" value={f[k] ?? ""} onChange={e => set(k, e.target.value)} className={inputCls} /></F>
@@ -312,9 +318,9 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
           </section>
 
           {!isEdit && (
-            <section>
-              <div className="flex items-center justify-between mb-2">
-                <div className="text-xs font-bold uppercase tracking-wide text-gray-500">Promoters / management</div>
+            <section id="sec-people" className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 scroll-mt-3">
+              <div className="flex items-center justify-between mb-3">
+                <div className="text-[14px] font-semibold text-gray-900 dark:text-white">Promoters / Management</div>
                 <button type="button" onClick={() => set("people", [...(f.people || []), { name: "", designation: "", role_type: "Management", email: "", mobile: "" }])} className="text-xs text-amber-600 flex items-center gap-1"><Plus className="w-3 h-3" /> Add person</button>
               </div>
               <div className="space-y-2">
@@ -331,8 +337,8 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
               </div>
             </section>
           )}
-          <F label="Notes" span2><textarea value={f.notes || ""} onChange={e => set("notes", e.target.value)} rows={2} className={inputCls} /></F>
-        </div>
+          <section id="sec-notes" className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 scroll-mt-3"><div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">Notes</div><textarea value={f.notes || ""} onChange={e => set("notes", e.target.value)} rows={3} className={inputCls} /></section>
+        </div></div>
         <div className="px-5 py-3.5 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3 bg-gray-50 dark:bg-gray-900/50">
           <div className="text-sm text-red-600 min-w-0">{error}</div>
           <div className="flex gap-2 flex-shrink-0">

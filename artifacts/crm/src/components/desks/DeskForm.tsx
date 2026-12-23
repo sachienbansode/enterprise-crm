@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, RefreshCw, AlertTriangle } from "lucide-react";
 import { appToast } from "../../lib/dialog";
 import { FieldInput, Sheet, inputCls, type DeskField } from "./DeskFields";
@@ -35,7 +35,9 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
   }, [record, fields]);
   const [v, setV] = useState<Record<string, any>>(initial);
   const [stage, setStage] = useState<string>(record?.stage || cfg.stages.find((s: any) => !s.hold && !s.lost)?.id);
-  const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(cfg.sections.map((s: string, i: number) => [s, i < 2 || !editing && i < 2])));
+  // computers: every section open (the rail jumps between them); phones: first two open, tap to expand
+  const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(cfg.sections.map((s: string, i: number) => [s, (typeof window !== "undefined" && window.innerWidth >= 1024) || i < 2])));
+  const scroller = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   // 🎤 Speak to fill: this form is the voice target while open; filled fields are highlighted until edited
   // a company's own value is copied into the desk only if the desk accepts it (company sectors use another list than desk sectors)
@@ -100,8 +102,13 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
       appToast(editing ? "Saved" : `${d.code} created`, "success"); onSaved(editing ? record.id : d.id);
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
+  const filledOf = (fs: DeskField[]) => fs.filter(f => { const x = v[f.k]; return x != null && x !== "" && !(Array.isArray(x) && !x.length); }).length;
+  const navItems = [
+    ...((!editing || stage !== record?.stage) ? [{ id: "stage", label: cfg.stageLabel || "Stage" }] : []),
+    ...cfg.sections.map((sec: string) => { const fs = fields.filter(f => f.section === sec); return fs.length ? { id: sec.replace(/\W+/g, "-").toLowerCase(), label: sec, filled: filledOf(fs), total: fs.length, required: fs.some(f => f.kind === "company") } : null; }).filter(Boolean) as any[],
+  ];
   return (
-    <Sheet title={editing ? `Edit ${record.code}` : `New — ${cfg.label}`} sub={editing ? record.company : "Only the company is required — add the rest as you learn it"} onClose={onClose}
+    <Sheet form scroller={scroller} nav={navItems} title={editing ? `Edit ${record.code}` : `New — ${cfg.label}`} sub={editing ? `${record.company} · ${cfg.label}` : "Only the company is required — add the rest as you learn it"} onClose={onClose}
       footer={<div className="space-y-2">
         {err && <div className="text-sm text-red-600 dark:text-red-400 flex items-center gap-1.5"><AlertTriangle className="w-4 h-4 flex-shrink-0" />{err}</div>}
         <div className="flex gap-2">
@@ -110,11 +117,11 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
             {busy && <RefreshCw className="w-4 h-4 animate-spin" />}{editing ? "Save Changes" : "Create"}</button>
         </div>
       </div>}>
-      <div className="p-3 sm:p-4 space-y-3">
+      <div className="p-3 sm:p-5 space-y-3 sm:space-y-4">
         <VoiceBanner result={voice} onDismiss={() => { setVoice(null); setVoiceKeys(new Set()); }} />
         {(!editing || stage !== record.stage) && (
-          <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5">
-            <label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{cfg.stageLabel || "Stage"}</label>
+          <div id="sec-stage" className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5 sm:p-4 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-4 sm:items-start">
+            <label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5 sm:pt-3">{cfg.stageLabel || "Stage"}</label><div>
             <select value={stage} onChange={e => setStage(e.target.value)} className={`${inputCls} ${voiceKeys.has("__stage") ? "ring-2 ring-violet-500" : ""}`}>
               {stageOpts.map((s: any) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
@@ -123,22 +130,22 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
               <select value={reason} onChange={e => setReason(e.target.value)} className={`${inputCls} mt-2`}>
                 <option value="">Pick a reason…</option>{(cfg.stages.find((x: any) => x.id === stage)?.reasons || []).map((r: string) => <option key={r}>{r}</option>)}
               </select>)}
-          </div>
+          </div></div>
         )}
         {cfg.sections.map((sec: string) => {
           const fs = fields.filter(f => f.section === sec);
           if (!fs.length) return null;
           const filled = fs.filter(f => { const x = v[f.k]; return x != null && x !== "" && !(Array.isArray(x) && !x.length); }).length;
           return (
-            <div key={sec} className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 overflow-hidden">
-              <button type="button" onClick={() => setOpen(o => ({ ...o, [sec]: !o[sec] }))} className="w-full flex items-center justify-between px-3.5 h-12 text-left">
+            <div key={sec} id={`sec-${sec.replace(/\W+/g, "-").toLowerCase()}`} className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 overflow-hidden">
+              <button type="button" onClick={() => setOpen(o => ({ ...o, [sec]: !o[sec] }))} className="w-full flex items-center justify-between px-3.5 sm:px-4 h-12 text-left border-b border-transparent">
                 <span className="text-[15px] font-semibold text-slate-900 dark:text-white">{sec}</span>
                 <span className="flex items-center gap-2 text-xs text-slate-400">{filled ? `${filled}/${fs.length}` : ""}<ChevronDown className={`w-4 h-4 transition-transform ${open[sec] ? "rotate-180" : ""}`} /></span>
               </button>
               {open[sec] && (
-                <div className="px-3.5 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-3.5">
+                <div className="px-3.5 sm:px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-3.5">
                   {fs.map(f => (
-                    <div key={f.k} className={`${["textarea", "lenders", "tranches", "multi", "company"].includes(f.kind) || (f.kind === "select" && (f.options || []).length <= 4) || f.kind === "yesno" ? "sm:col-span-2" : ""} ${voiceKeys.has(f.k) ? "rounded-xl ring-2 ring-violet-500 ring-offset-4 ring-offset-white dark:ring-offset-gray-900" : ""}`}>
+                    <div key={f.k} className={`${["textarea", "lenders", "tranches", "multi"].includes(f.kind) ? "col-span-full" : f.kind === "company" || (f.kind === "select" && (f.options || []).length <= 4) || f.kind === "yesno" ? "sm:col-span-2" : ""} ${voiceKeys.has(f.k) ? "rounded-xl ring-2 ring-violet-500 ring-offset-4 ring-offset-white dark:ring-offset-gray-900" : ""}`}>
                       <label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{voiceKeys.has(f.k) && <span className="text-violet-600" title={voice?.fields?.[f.k]?.said ? `From “${voice.fields[f.k].said}”` : "Filled by voice"}>✨ </span>}{f.label}{f.required && <span className="text-red-500"> *</span>}</label>
                       {f.computed
                         ? <div className="h-11 px-3 rounded-xl bg-slate-100 dark:bg-gray-800 text-sm text-slate-700 dark:text-gray-200 flex items-center">{calc[f.k] || record?.fields?.[f.k] != null && `₹${record.fields[f.k]} Cr` || "—"}</div>

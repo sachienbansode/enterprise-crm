@@ -161,7 +161,7 @@ const amountOk = (v: any) => v === "" || v == null || (/^\d{1,7}(\.\d{1,2})?$/.t
 const L = ({ l, children, span }: any) => <label className={`block ${span ? "col-span-2" : ""}`}><span className="text-xs text-gray-500">{l}</span>{children}</label>;
 const Sheet = ({ title, onClose, children }: any) => (
   <div className="fixed inset-0 z-[80] bg-black/40 flex items-end sm:items-center justify-center" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="w-full sm:max-w-lg bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl p-4 space-y-3 max-h-[92vh] overflow-y-auto">
+    <div className="w-full sm:max-w-2xl bg-white dark:bg-gray-900 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 space-y-3 max-h-[92vh] overflow-y-auto">
       <div className="flex items-center"><div className="flex-1 font-semibold text-gray-900 dark:text-white">{title}</div><button onClick={onClose} aria-label="Close" className="p-1.5 text-gray-500"><X className="w-4 h-4" /></button></div>
       {children}
     </div>

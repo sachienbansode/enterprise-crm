@@ -1,3 +1,5 @@
+import { useFullForm, ExpandToggle, formBox, SectionNav, type NavItem } from "../FormLayout";
+import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, Search, Building2, Check, X } from "lucide-react";
@@ -164,25 +166,33 @@ export function FieldInput({ f, value, onChange, team }: { f: DeskField; value: 
 }
 
 let openSheets = 0;
-/** Full-screen on phones, centred card on desktop; sticky header + footer. */
-export function Sheet({ title, sub, onClose, children, footer, wide }: { title: any; sub?: any; onClose: () => void; children: any; footer?: any; wide?: boolean }) {
+/** Full-screen on phones, centred card on desktop; sticky header + footer.
+ *  form: a long form — wide (5xl/6xl, 92vh), full-screen toggle (remembered), optional section rail (nav) and scroller ref for it. */
+export function Sheet({ title, sub, onClose, children, footer, wide, form, nav, scroller }: { title: any; sub?: any; onClose: () => void; children: any; footer?: any; wide?: boolean;
+  form?: boolean; nav?: NavItem[]; scroller?: RefObject<HTMLDivElement | null> }) {
+  const [full, toggle] = useFullForm();
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", h); openSheets++; document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", h); if (--openSheets <= 0) { openSheets = 0; document.body.style.overflow = ""; } };
   }, [onClose]);
+  const box = form ? formBox(full) : `w-full h-full sm:h-auto sm:max-h-[92vh] ${wide ? "sm:max-w-3xl" : "sm:max-w-xl"} sm:rounded-2xl`;
   return createPortal(
-    <div className="fixed inset-0 z-[70] bg-black/50 flex sm:items-center justify-center sm:p-4" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={`w-full h-full sm:h-auto sm:max-h-[92vh] ${wide ? "sm:max-w-3xl" : "sm:max-w-xl"} bg-slate-50 dark:bg-gray-950 sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-4 duration-200`}>
+    <div className={`fixed inset-0 z-[70] bg-black/50 flex sm:items-center justify-center ${form && full ? "" : "sm:p-4"}`} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`${box} bg-slate-50 dark:bg-gray-950 shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-4 duration-200`}>
         <div className="flex items-start gap-2 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3 bg-white dark:bg-gray-900 border-b border-slate-200 dark:border-gray-800">
           <div className="min-w-0 flex-1">
             <div className="text-[17px] sm:text-base font-semibold text-slate-900 dark:text-white leading-snug break-words">{title}</div>
             {sub && <div className="text-xs text-slate-500 mt-0.5">{sub}</div>}
           </div>
+          {form && <ExpandToggle full={full} onToggle={toggle} className="-mr-1" />}
           <button onClick={onClose} aria-label="Close" className="w-10 h-10 -mr-2 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800 flex-shrink-0"><X className="w-5 h-5" /></button>
         </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain">{children}</div>
-        {footer && <div className="px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-white dark:bg-gray-900 border-t border-slate-200 dark:border-gray-800">{footer}</div>}
+        <div className="flex-1 flex min-h-0">
+          {nav && scroller && <SectionNav items={nav} scroller={scroller} />}
+          <div ref={scroller} className="flex-1 overflow-y-auto overscroll-contain">{children}</div>
+        </div>
+        {footer && <div className="px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-white dark:bg-gray-900 border-t border-slate-200 dark:border-gray-800">{form ? <div className="sm:max-w-md sm:ml-auto">{footer}</div> : footer}</div>}
       </div>
     </div>, document.body);
 }

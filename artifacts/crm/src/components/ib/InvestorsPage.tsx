@@ -1,3 +1,4 @@
+import { useFullForm, ExpandToggle } from "../FormLayout";
 import { BulkImportButton } from "../BulkImport";
 import InvestorLinks from "./InvestorLinks";
 import ExportCsvButton from "../ExportCsvButton";
@@ -206,10 +207,11 @@ function InvestorView({ inv, onClose, onEdit }: { inv: any; onClose: () => void;
   );
 }
 
-const F = ({ l, children, span }: any) => <label className={`block ${span ? "sm:col-span-2" : ""}`}><span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{l}</span>{children}</label>;
+const F = ({ l, children, span, full }: any) => <label className={`block ${full ? "col-span-full" : span ? "sm:col-span-2" : ""}`}><span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{l}</span>{children}</label>;
 
 function InvestorForm({ inv, opts, onClose, onSaved }: { inv: any; opts: { types: string[]; deal_types: string[] }; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState<any>({ ...inv, sectors: inv.sectors || [], deal_types: inv.deal_types || [] });
+  const [fullF, toggleF] = useFullForm();
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: any) => setF((x: any) => ({ ...x, [k]: v }));
   const toggle = (k: "sectors" | "deal_types", v: string) => setF((x: any) => ({ ...x, [k]: x[k].includes(v) ? x[k].filter((y: string) => y !== v) : [...x[k], v] }));
@@ -232,31 +234,38 @@ function InvestorForm({ inv, opts, onClose, onSaved }: { inv: any; opts: { types
     <div className="flex flex-wrap gap-1.5">{list.map(v => <button type="button" key={v} onClick={() => toggle(k, v)} className={`text-[11px] px-2 py-1 rounded-full border ${f[k].includes(v) ? "bg-indigo-600 border-indigo-600 text-white" : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"}`}>{v}</button>)}</div>
   );
   return (
-    <div className="fixed inset-0 z-[70] bg-black/50 flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-150" onClick={() => !busy && onClose()}>
-      <div onClick={e => e.stopPropagation()} className="w-full sm:max-w-2xl bg-white dark:bg-gray-950 rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[94vh] flex flex-col animate-in slide-in-from-bottom-4 duration-200">
+    <div className={`fixed inset-0 z-[70] bg-black/50 flex items-end sm:items-center justify-center ${fullF ? "" : "sm:p-4"} animate-in fade-in duration-150`} onClick={() => !busy && onClose()}>
+      <div onClick={e => e.stopPropagation()} className={`${fullF ? "w-full h-full" : "w-full sm:max-w-4xl rounded-t-2xl sm:rounded-2xl max-h-[94vh]"} bg-white dark:bg-gray-950 shadow-2xl flex flex-col animate-in slide-in-from-bottom-4 duration-200`}>
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-800">
-          <div className="font-semibold text-gray-900 dark:text-white">{f.id ? "Edit Investor" : "New Investor"}</div>
+          <div className="font-semibold text-gray-900 dark:text-white flex-1">{f.id ? "Edit Investor" : "New Investor"}</div>
+          <ExpandToggle full={fullF} onToggle={toggleF} />
           <button onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-500/10"><X className="w-4 h-4" /></button>
         </div>
-        <div className="p-4 overflow-y-auto grid sm:grid-cols-2 gap-3">
+        <div className="p-3 sm:p-5 overflow-y-auto space-y-4 bg-gray-50 dark:bg-gray-950 flex-1">
+          <section className="rounded-2xl border border-gray-200 dark:border-gray-800 p-4"><div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">Investor</div><div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-3">
           <F l="Investor Name *" span><input value={f.name || ""} onChange={e => set("name", e.target.value)} className={inputCls} placeholder="e.g. Arcadia Mutual Fund" /></F>
           <F l="Type"><select value={f.investor_type} onChange={e => set("investor_type", e.target.value)} className={inputCls}>{opts.types.map(x => <option key={x}>{x}</option>)}</select></F>
           <F l="Relationship"><select value={f.relationship} onChange={e => set("relationship", e.target.value)} className={inputCls}>{["Hot", "Warm", "Cold"].map(x => <option key={x}>{x}</option>)}</select></F>
           <F l="City"><input value={f.city || ""} onChange={e => set("city", e.target.value)} className={inputCls} /></F>
           <F l="Country"><input value={f.country || ""} onChange={e => set("country", e.target.value)} className={inputCls} /></F>
+          <F l="Website" span><input value={f.website || ""} onChange={e => set("website", e.target.value)} className={inputCls} /></F>
+          </div></section>
+          <section className="rounded-2xl border border-gray-200 dark:border-gray-800 p-4"><div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">Ticket & Focus</div><div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-3">
           <F l="AUM (₹ Cr)"><input inputMode="decimal" value={f.aum_cr ?? ""} onChange={e => set("aum_cr", e.target.value)} className={inputCls} /></F>
-          <div className="grid grid-cols-2 gap-2">
             <F l="Ticket Min (₹ Cr)"><input inputMode="decimal" value={f.ticket_min_cr ?? ""} onChange={e => set("ticket_min_cr", e.target.value)} className={inputCls} /></F>
             <F l="Ticket Max (₹ Cr)"><input inputMode="decimal" value={f.ticket_max_cr ?? ""} onChange={e => set("ticket_max_cr", e.target.value)} className={inputCls} /></F>
-          </div>
-          <F l="Deal Types" span>{pills("deal_types", opts.deal_types)}</F>
-          <F l="Sectors" span>{pills("sectors", SECTORS)}</F>
+          <F l="Deal Types" full>{pills("deal_types", opts.deal_types)}</F>
+          <F l="Sectors" full>{pills("sectors", SECTORS)}</F>
+          </div></section>
+          <section className="rounded-2xl border border-gray-200 dark:border-gray-800 p-4"><div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">Contact</div><div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-4 gap-y-3">
           <F l="Contact Person"><input value={f.contact_name || ""} onChange={e => set("contact_name", e.target.value)} className={inputCls} /></F>
           <F l="Designation"><input value={f.contact_designation || ""} onChange={e => set("contact_designation", e.target.value)} className={inputCls} /></F>
           <F l="Email"><input type="email" value={f.contact_email || ""} onChange={e => set("contact_email", e.target.value)} className={inputCls} /></F>
           <F l="Phone"><input type="tel" value={f.contact_phone || ""} onChange={e => set("contact_phone", e.target.value)} className={inputCls} /></F>
-          <F l="Website" span><input value={f.website || ""} onChange={e => set("website", e.target.value)} className={inputCls} /></F>
-          <F l="Notes" span><textarea rows={2} value={f.notes || ""} onChange={e => set("notes", e.target.value)} className={inputCls} placeholder="Mandate preferences, holding period, past allocations…" /></F>
+          </div></section>
+          <section className="rounded-2xl border border-gray-200 dark:border-gray-800 p-4"><div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">Notes</div><div className="grid grid-cols-1  gap-x-4 gap-y-3">
+          <F l="Notes" full><textarea rows={2} value={f.notes || ""} onChange={e => set("notes", e.target.value)} className={inputCls} placeholder="Mandate preferences, holding period, past allocations…" /></F>
+          </div></section>
         </div>
         <div className="flex gap-2 p-3 border-t border-gray-200 dark:border-gray-800">
           {f.id && <button onClick={remove} className="px-3 py-2.5 rounded-xl text-sm text-red-500 border border-red-500/30">Remove</button>}
