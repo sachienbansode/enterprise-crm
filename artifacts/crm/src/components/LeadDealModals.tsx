@@ -1,3 +1,4 @@
+import NotesTrail from "./NotesTrail";
 import { useFullForm } from "./FormLayout";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useVoiceTarget, type VoiceResult } from "../lib/voice";
@@ -337,7 +338,7 @@ export function LeadModal({ open, onClose, onSaved, vertical, verticalId, editLe
         client_id: editLead.client_id || "",
         client_name: editLead.client_name || "",
         expected_close: editLead.expected_close ? editLead.expected_close.split("T")[0] : "",
-        notes: editLead.notes || "",
+        notes: "",   // notes are append-only: the box adds a new note; earlier ones show in the trail
         opportunity_type: editLead.opportunity_type || "",
         next_action: editLead.next_action || "",
         next_action_date: editLead.next_action_date ? String(editLead.next_action_date).split("T")[0] : "",
@@ -379,7 +380,7 @@ export function LeadModal({ open, onClose, onSaved, vertical, verticalId, editLe
         ...(isEdit ? {} : { source: form.source || null, sub_source: form.sub_source || null }),
         product: form.product || null, deal_type: form.deal_type || null,
         assigned_rm_id: form.assigned_rm_id || null, client_id: form.client_id || null,
-        expected_close: form.expected_close || null, notes: form.notes || null,
+        expected_close: form.expected_close || null, ...(isEdit && !form.notes?.trim() ? {} : { notes: form.notes || null }),
         updated_by: currentUser?.name || "System",
         ...(isIB ? {
           opportunity_type: form.opportunity_type || null, next_action: form.next_action || null, next_action_date: form.next_action_date || null,
@@ -562,6 +563,7 @@ export function LeadModal({ open, onClose, onSaved, vertical, verticalId, editLe
         )}
         <F label="Notes" span2>
           <textarea value={form.notes} onChange={e => set("notes", e.target.value)} rows={3} className={inputCls} placeholder={`Anything the team should know about this ${noun.toLowerCase()}…`} />
+          {isEdit && <div className="mt-2 space-y-2"><div className="text-[11px] text-gray-400">Earlier notes stay as they are — this adds a new note.</div><NotesTrail type="lead" id={editLead.id} compact /></div>}
         </F>
       </Section>
     </ModalShell>
@@ -646,7 +648,7 @@ export function DealModal({ open, onClose, onSaved, vertical, verticalId, editDe
         client_name: editDeal.client_name || "",
         rm_id: editDeal.rm_id || "",
         expected_close: editDeal.expected_close ? editDeal.expected_close.split("T")[0] : "",
-        notes: editDeal.notes || "",
+        notes: "",
       });
     } else {
       setForm({ ...BLANK_DEAL, rm_id: currentUser?.id || "" });
@@ -676,7 +678,7 @@ export function DealModal({ open, onClose, onSaved, vertical, verticalId, editDe
         value: form.value ? Number(form.value) : null,
         details: { ...details, ...(kind ? { kind: kind.id } : {}) },
         client_id: form.client_id || null, rm_id: form.rm_id || null,
-        expected_close: form.expected_close || null, notes: form.notes || null,
+        expected_close: form.expected_close || null, ...(isEdit && !form.notes?.trim() ? {} : { notes: form.notes || null }),
         updated_by: currentUser?.name || "System",
       };
       const url = isEdit ? `${apiBase}/api/deals/${editDeal.id}` : `${apiBase}/api/deals`;
@@ -811,6 +813,7 @@ export function DealModal({ open, onClose, onSaved, vertical, verticalId, editDe
         <div className="hidden sm:block" />
         <F label="Notes" span2>
           <textarea value={form.notes} onChange={e => set("notes", e.target.value)} rows={3} className={inputCls} placeholder={isIB ? "Scope, fee terms, key dates…" : "Notes about this deal…"} />
+          {isEdit && <div className="mt-2 space-y-2"><div className="text-[11px] text-gray-400">Earlier notes stay as they are — this adds a new note.</div><NotesTrail type="deal" id={editDeal.id} compact /></div>}
         </F>
       </Section>
     </ModalShell>

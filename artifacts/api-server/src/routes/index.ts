@@ -1,4 +1,5 @@
 import { exportRouter } from "./export";
+import { notesRouter } from "./notes";
 import { bulkImportRouter } from "./bulkImport";
 import { emailComposeRouter } from "./emailCompose";
 import { partiesRouter } from "./parties";
@@ -130,6 +131,7 @@ router.use("/tasks", tasksRouter);
 router.use("/voice", voiceRouter); // 🎤 Speak to fill: transcribe + map speech onto the open form (nothing saved)
 router.use("/guide", guideRouter);
 router.use("/email", emailComposeRouter); // e-mail a contact from the CRM, logged in history
+router.use("/notes", notesRouter);   // append-only notes / remarks trail
 router.use("/export", exportRouter);
 router.use("/import", bulkImportRouter);  // bulk upload (data migration) — admins only, through the app's own APIs  // CSV downloads — admins only, PII masked
 router.use("/parties", partiesRouter); // group client master: one identity, a relationship per business // in-app User Guide, scoped to the user

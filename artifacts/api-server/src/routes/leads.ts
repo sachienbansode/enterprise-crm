@@ -1,3 +1,4 @@
+import { recordNoteChange } from "./notes";
 import { adoptIbLead } from "../lib/ibAdopt";
 import { nextDealCode } from "./deals";
 import { Router } from "express";
@@ -157,6 +158,7 @@ router.patch("/:id", async (req, res) => {
     const current = await query("SELECT * FROM leads WHERE id=$1", [req.params.id]);
     if (!current.rows.length) return res.status(404).json({ error: "Lead not found" });
     const prev = current.rows[0];
+    if (notes !== undefined) await recordNoteChange("lead", prev.id, prev.notes, notes, req.user || {});   // notes are append-only (trail)
     const stageChanged = !!stage && stage !== prev.stage;
     // Stage workflow (Mandatory / Skip allowed) first — then the IB next-action / lost-reason rules
     let flow: any = { ok: true, path: prev.stage_path || {}, skipped: [] };

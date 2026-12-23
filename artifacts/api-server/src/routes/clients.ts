@@ -1,3 +1,4 @@
+import { recordNoteChange } from "./notes";
 import { linkPeopleToClient } from "../lib/parties";
 import { Router } from "express";
 import { query } from "../lib/db";
@@ -155,6 +156,7 @@ router.post("/", async (req, res) => {
     } = req.body;
     const chk = await clientCheck({ name, pan, mobile, email, kyc_status }, !!req.body.confirm_duplicate);
     if (chk) return res.status(chk.status).json(chk.body);
+    if (notes !== undefined) await recordNoteChange("client", prevClient.id, prevClient.notes, notes, req.user || {});   // notes are append-only (trail)
     const prefix = type === "Individual" ? "NIYT-I" : category === "Trust" ? "NIYT-T" : category?.includes("FPI") || category?.includes("FII") ? "NIYT-F" : category?.includes("Mutual Fund") ? "NIYT-M" : "NIYT-C";
     // next number after the highest existing code (a count could repeat a code)
     const mx = await query("SELECT COALESCE(MAX(substring(client_code FROM '^' || $1 || '-([0-9]+)$')::int), 0) AS n FROM clients", [prefix]);

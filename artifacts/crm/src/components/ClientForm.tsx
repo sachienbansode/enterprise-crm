@@ -1,3 +1,4 @@
+import NotesTrail from "./NotesTrail";
 import { useFullForm, ExpandToggle, formBox } from "./FormLayout";
 import { useState, useEffect, useCallback } from "react";
 import { appConfirm } from "../lib/dialog";
@@ -144,7 +145,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
         rm_id: editClient.rm_id || "",
         owner_id: editClient.owner_id || "",
         verticals: Array.isArray(editClient.verticals) ? editClient.verticals.filter(Boolean) : [],
-        notes: editClient.notes || "",
+        notes: "",   // append-only notes
         contacts: Array.isArray(editClient.contacts) ? editClient.contacts : [],
       });
     } else {
@@ -196,7 +197,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
       const send = (extra: any = {}) => fetch(url, {
         method,
         headers: { "Content-Type": "application/json" }, // session token added by lib/authFetch
-        body: JSON.stringify({ ...body, ...extra }),
+        body: JSON.stringify(isEdit && !String((body as any).notes || "").trim() ? { ...body, notes: undefined, ...extra } : { ...body, ...extra }),
       });
       let res = await send();
       if (res.status === 409) {
@@ -363,6 +364,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
               <div className="col-span-full">
                 <F label="Notes / Remarks">
                   <textarea value={form.notes} onChange={e => set("notes", e.target.value)} rows={2} className={inputCls} placeholder="Internal notes about this client..." />
+                  {isEdit && <div className="mt-2 space-y-2"><div className="text-[11px] text-gray-400">Earlier notes stay as they are — this adds a new note.</div><NotesTrail type="client" id={editClient?.id} compact /></div>}
                 </F>
               </div>
             </div>

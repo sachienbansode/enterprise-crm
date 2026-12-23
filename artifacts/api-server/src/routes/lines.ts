@@ -1,3 +1,4 @@
+import { recordNoteChange } from "./notes";
 import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
@@ -417,6 +418,7 @@ router.patch("/records/:id", async (req, res) => {
         if (comp && comp.id !== r.client_id) { set("client_id", comp.id); await logEvent(r.id, user, "edited", { field: companyField.k, label: companyField.label, from: r.company_name, to: b.fields[companyField.k].name || "" }); changed++; }
       }
       for (const [col, v] of Object.entries(cols)) set(col, v);
+      if ("notes" in cols) await recordNoteChange("lead", r.id, r.notes, cols.notes, user || {});   // remarks are append-only: the trail keeps every note
       set("expected_fee", feeRupees(line, details));
       await writeDesk(line, r.id, details, "lenders" in b.fields ? details.lenders : undefined, "tranches" in b.fields ? details.tranches : undefined);
       // after = core columns as they will be + desk values as they will be (desk table / lenders / tranches)

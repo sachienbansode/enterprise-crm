@@ -1,3 +1,4 @@
+import { recordNoteChange } from "./notes";
 import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
@@ -133,6 +134,7 @@ router.patch("/:id", async (req, res) => {
     const current = await query("SELECT * FROM deals WHERE id=$1", [req.params.id]);
     if (!current.rows.length) return res.status(404).json({ error: "Deal not found" });
     const prev = current.rows[0];
+    if (notes !== undefined) await recordNoteChange("deal", prev.id, prev.notes, notes, req.user || {});   // notes are append-only (trail)
     const stageChanged = !!stage && stage !== prev.stage;
     let flow: any = { ok: true, path: prev.stage_path || {}, skipped: [] };
     if (stageChanged) {

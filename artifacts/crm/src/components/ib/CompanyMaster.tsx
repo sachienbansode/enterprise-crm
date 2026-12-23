@@ -1,3 +1,4 @@
+import NotesTrail from "../NotesTrail";
 import { BulkImportButton } from "../BulkImport";
 import ExportCsvButton from "../ExportCsvButton";
 import PartyRelationships, { PersonLinks, useParty } from "../PartyRelationships";
@@ -166,7 +167,7 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
     name: edit.name || "", cin: edit.cin || "", sector: edit.sector || "", industry: edit.industry || "", group_name: edit.group_name || "",
     website: edit.website || "", listed_status: edit.listed_status || "", exchange_symbol: edit.exchange_symbol || "", hq_city: edit.hq_city || "",
     date_of_incorporation: dt(edit.date_of_incorporation), relationship_owner_id: edit.relationship_owner_id || "", relationship_strength: edit.relationship_strength || "Warm",
-    info_source: edit.info_source || "", info_as_of: dt(edit.info_as_of), notes: edit.notes || "",
+    info_source: edit.info_source || "", info_as_of: dt(edit.info_as_of), notes: "",
     fin_year: edit.fin_year || "", revenue_cr: edit.revenue_cr ?? "", ebitda_cr: edit.ebitda_cr ?? "", pat_cr: edit.pat_cr ?? "", net_worth_cr: edit.net_worth_cr ?? "",
     valuation_cr: edit.valuation_cr ?? "", fin_source: edit.fin_source || "", fin_as_of: dt(edit.fin_as_of),
   } : { relationship_strength: "Warm", relationship_owner_id: loggedUser?.id || "", listed_status: "Unlisted", people: [{ name: "", designation: "", role_type: "Promoter", email: "", mobile: "" }] });
@@ -234,6 +235,7 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
     setSaving(true);
     try {
       const body = { ...f, cin };
+      if (isEdit && !String(body.notes || "").trim()) delete body.notes;   // notes are append-only: blank = no new note
       if (body.people) body.people = body.people.filter((p: any) => p.name?.trim());
       const r = await fetch(isEdit ? `/api/ib/companies/${edit.id}` : "/api/ib/companies", { method: isEdit ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json();
@@ -337,7 +339,8 @@ function CompanyForm({ t, edit, sectors, loggedUser, onClose, onSaved }: { t: an
               </div>
             </section>
           )}
-          <section id="sec-notes" className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 scroll-mt-3"><div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">Notes</div><textarea value={f.notes || ""} onChange={e => set("notes", e.target.value)} rows={3} className={inputCls} /></section>
+          <section id="sec-notes" className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-4 scroll-mt-3"><div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">{isEdit ? "Notes — add a note" : "Notes"}</div><textarea value={f.notes || ""} onChange={e => set("notes", e.target.value)} rows={3} className={inputCls} placeholder={isEdit ? "Add a new note…" : ""} />
+            {isEdit && <div className="mt-3 space-y-2"><div className="text-[11px] text-gray-400">Earlier notes stay as they are — this adds a new note.</div><NotesTrail type="client" id={edit.id} compact /></div>}</section>
         </div></div>
         <div className="px-5 py-3.5 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3 bg-gray-50 dark:bg-gray-900/50">
           <div className="text-sm text-red-600 min-w-0">{error}</div>
@@ -520,7 +523,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
                 ))}
               </div>
               <div className={`text-[10px] mt-2 ${t.textMuted}`}>Source: <b>{c.info_source || "—"}</b> · as of {d(c.info_as_of)} · updated by {c.info_updated_by || "—"} {c.info_updated_at ? `on ${d(c.info_updated_at)}` : ""}</div>
-              {c.notes && <div className={`text-xs mt-2 ${t.textSub} whitespace-pre-wrap`}>{c.notes}</div>}
+              <div className="mt-3"><NotesTrail type="client" id={c.id} canAdd compact /></div>
             </div>
             {data.people.length > 0 && (
               <div>

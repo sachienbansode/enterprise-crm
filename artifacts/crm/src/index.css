@@ -536,3 +536,66 @@ html { touch-action: manipulation; }
 /* horizontal chip rows on phones: scroll without a visible bar */
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* ── Light theme readability ─────────────────────────────────────────────────────────────────────────
+ * Many labels / chips use the light shades (text-*-300/400/500) that read well on dark backgrounds but are faint on white.
+ * In light mode they are shown in the deeper shade (700, amber/yellow/orange 800) — unless they sit on a solid dark or coloured surface. */
+html:not(.dark) .text-blue-300 { color: var(--color-blue-700); }
+html:not(.dark) .text-blue-400 { color: var(--color-blue-700); }
+html:not(.dark) .text-blue-500 { color: var(--color-blue-700); }
+html:not(.dark) .text-sky-300 { color: var(--color-sky-700); }
+html:not(.dark) .text-sky-400 { color: var(--color-sky-700); }
+html:not(.dark) .text-sky-500 { color: var(--color-sky-700); }
+html:not(.dark) .text-violet-300 { color: var(--color-violet-700); }
+html:not(.dark) .text-violet-400 { color: var(--color-violet-700); }
+html:not(.dark) .text-violet-500 { color: var(--color-violet-700); }
+html:not(.dark) .text-purple-300 { color: var(--color-purple-700); }
+html:not(.dark) .text-purple-400 { color: var(--color-purple-700); }
+html:not(.dark) .text-purple-500 { color: var(--color-purple-700); }
+html:not(.dark) .text-indigo-300 { color: var(--color-indigo-700); }
+html:not(.dark) .text-indigo-400 { color: var(--color-indigo-700); }
+html:not(.dark) .text-indigo-500 { color: var(--color-indigo-700); }
+html:not(.dark) .text-amber-300 { color: var(--color-amber-800); }
+html:not(.dark) .text-amber-400 { color: var(--color-amber-800); }
+html:not(.dark) .text-amber-500 { color: var(--color-amber-800); }
+html:not(.dark) .text-orange-300 { color: var(--color-orange-800); }
+html:not(.dark) .text-orange-400 { color: var(--color-orange-800); }
+html:not(.dark) .text-orange-500 { color: var(--color-orange-800); }
+html:not(.dark) .text-emerald-300 { color: var(--color-emerald-700); }
+html:not(.dark) .text-emerald-400 { color: var(--color-emerald-700); }
+html:not(.dark) .text-emerald-500 { color: var(--color-emerald-700); }
+html:not(.dark) .text-green-300 { color: var(--color-green-700); }
+html:not(.dark) .text-green-400 { color: var(--color-green-700); }
+html:not(.dark) .text-green-500 { color: var(--color-green-700); }
+html:not(.dark) .text-teal-300 { color: var(--color-teal-700); }
+html:not(.dark) .text-teal-400 { color: var(--color-teal-700); }
+html:not(.dark) .text-teal-500 { color: var(--color-teal-700); }
+html:not(.dark) .text-red-300 { color: var(--color-red-700); }
+html:not(.dark) .text-red-400 { color: var(--color-red-700); }
+html:not(.dark) .text-red-500 { color: var(--color-red-700); }
+html:not(.dark) .text-rose-300 { color: var(--color-rose-700); }
+html:not(.dark) .text-rose-400 { color: var(--color-rose-700); }
+html:not(.dark) .text-rose-500 { color: var(--color-rose-700); }
+html:not(.dark) .text-pink-300 { color: var(--color-pink-700); }
+html:not(.dark) .text-pink-400 { color: var(--color-pink-700); }
+html:not(.dark) .text-pink-500 { color: var(--color-pink-700); }
+html:not(.dark) .text-yellow-300 { color: var(--color-yellow-800); }
+html:not(.dark) .text-yellow-400 { color: var(--color-yellow-800); }
+html:not(.dark) .text-yellow-500 { color: var(--color-yellow-800); }
+html:not(.dark) .text-cyan-300 { color: var(--color-cyan-700); }
+html:not(.dark) .text-cyan-400 { color: var(--color-cyan-700); }
+html:not(.dark) .text-cyan-500 { color: var(--color-cyan-700); }
+html:not(.dark) .text-fuchsia-300 { color: var(--color-fuchsia-700); }
+html:not(.dark) .text-fuchsia-400 { color: var(--color-fuchsia-700); }
+html:not(.dark) .text-fuchsia-500 { color: var(--color-fuchsia-700); }
+html:not(.dark) .text-lime-300 { color: var(--color-lime-800); }
+html:not(.dark) .text-lime-400 { color: var(--color-lime-800); }
+html:not(.dark) .text-lime-500 { color: var(--color-lime-800); }
+html:not(.dark) :is(.bg-gray-900, .bg-gray-950, .bg-slate-900, .bg-slate-950, .bg-black, [class*='bg-blue-6'], [class*='bg-blue-7'], [class*='bg-violet-6'], [class*='bg-indigo-6'], [class*='bg-emerald-6'], [class*='bg-red-6'], [class*='bg-gradient-to']) :is([class*='text-'][class*='-300'], [class*='text-'][class*='-400']) { color: revert-layer; }
+/* white text on amber / yellow buttons and badges needs the deeper shade in both themes */
+.bg-amber-500.text-white, .bg-amber-600.text-white, .bg-amber-500 > .text-white, .bg-amber-600 .text-white { --tw-amber-fix: 1; }
+:is(.bg-amber-500, .bg-amber-600):is(.text-white, :has(> .text-white)) { background-color: var(--color-amber-700); }
+:is(.bg-amber-500, .bg-amber-600):is(.text-white):hover { background-color: var(--color-amber-800); }
+html:not(.dark) .text-amber-600, html:not(.dark) .text-orange-600, html:not(.dark) .text-yellow-600 { color: var(--color-amber-800); }
+html:not(.dark) :is(.text-gray-400, .text-slate-400):is([class*="bg-gray-500/"], [class*="bg-slate-500/"], td, code) { color: var(--color-slate-600); }
+html:not(.dark) .bg-violet-500\/30.text-violet-300 { color: var(--color-violet-800); background-color: var(--color-violet-100); }

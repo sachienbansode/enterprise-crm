@@ -1,5 +1,6 @@
 import { adoptLooseIbLeads } from "./ibAdopt";
 import { ensureInvestorLinks } from "../routes/investorLinks";
+import { ensureNotes } from "../routes/notes";
 import { ensurePartySchema, syncParties } from "./parties";
 import { ensureAiLearning } from "./aiLearning";
 import { ensureDeskTables } from "./deskStore";
@@ -310,7 +311,8 @@ export async function ensureAppSchema() {
   await seedBusinessLines();
   await ensureDeskTables();
   adoptLooseIbLeads().catch(e => console.error("[ib-adopt]", e.message));   // IB opportunities without a desk → their desk
-  await ensureInvestorLinks();   // investors ↔ companies / opportunities, Final investor tag
+  await ensureInvestorLinks();
+  await ensureNotes();   // append-only notes trail   // investors ↔ companies / opportunities, Final investor tag
   await ensurePartySchema();   // one identity per party: people + links (investors, lenders, company people)
   syncParties().catch(e => console.error("[parties] sync:", e.message));   // backfill in the background
   await ensureAiLearning();   // ai_feedback + ai_lessons (NIYTRI Intelligence learning loop)   // desk tables: ib_equity_opportunities, ib_debt_mandates, ib_re_deals, ib_ecm_opportunities, ib_deal_lenders, ib_disbursements

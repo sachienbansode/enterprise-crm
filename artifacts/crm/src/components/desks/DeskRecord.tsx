@@ -1,4 +1,5 @@
 import { composeEmail } from "../EmailComposer";
+import NotesTrail from "../NotesTrail";
 import InvestorLinks from "../ib/InvestorLinks";
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, ArrowRightLeft, MessageSquarePlus, ListTodo, Briefcase, Phone, Mail, ChevronRight, RefreshCw, History, PauseCircle, XCircle, CheckCircle2, Circle, Globe, CalendarClock, UserCheck, PlusCircle, MessageSquare, FileText, Activity, Info } from "lucide-react";
@@ -190,12 +191,14 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
         </div>
         {tab === "details" && <>
           {cfg.sections.map((sec: string) => {
-            const fs = fields.filter(x => x.section === sec && (showEmpty || showValue(x, f[x.k], cfg.team) !== "—" || x.kind === "lenders" && (f.lenders || []).length));
+            const fs = fields.filter(x => x.section === sec && (x.core === "notes" || showEmpty || showValue(x, f[x.k], cfg.team) !== "—" || x.kind === "lenders" && (f.lenders || []).length));
             if (!fs.length) return null;
             return (
               <div key={sec} className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5">
                 <div className="text-[13px] font-semibold text-slate-500 uppercase tracking-wide mb-2">{sec}</div>
-                <div className="space-y-2.5">{fs.map(x => x.kind === "lenders" ? (
+                <div className="space-y-2.5">{fs.map(x => x.core === "notes" ? (
+                  <div key={x.k}><div className="text-[13px] text-slate-500 mb-1.5">{x.label}</div><NotesTrail type="lead" id={rec.id} canAdd refreshKey={rk} /></div>
+                ) : x.kind === "lenders" ? (
                   <div key={x.k} className="space-y-1.5">{(f.lenders || []).map((l: any, i: number) => (
                     <div key={i} className="flex items-center gap-2 text-[14px]"><span className="flex-1 text-slate-900 dark:text-gray-100">{l.name}{l.note && <span className="block text-[12px] text-slate-500">{l.note}</span>}</span>
                       <span className={`text-[11px] px-2 py-0.5 rounded-full ${l.status === "Declined" ? "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300" : l.status === "Sanctioned" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" : "bg-slate-100 text-slate-600 dark:bg-gray-800 dark:text-gray-300"}`}>{l.status}</span></div>))}

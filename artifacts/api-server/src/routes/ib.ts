@@ -1,3 +1,4 @@
+import { recordNoteChange } from "./notes";
 import { NAME_NORM_SQL } from "./clientMerge";
 import { Router } from "express";
 import { query } from "../lib/db";
@@ -146,6 +147,7 @@ router.patch("/companies/:id", async (req, res) => {
     if (!prev) return res.status(404).json({ error: "Company not found" });
     const b = req.body || {};
     if ("name" in b && !String(b.name || "").trim()) return res.status(400).json({ error: "Company name is required" });
+    if ("notes" in b) await recordNoteChange("client", prev.id, prev.notes, b.notes, req.user || {});   // notes are append-only (trail)
     if ("cin" in b) {
       const cin = cleanCin(b.cin);
       if (cin && !CIN_RE.test(cin)) return res.status(400).json({ error: "CIN looks invalid (21 characters, e.g. L17110MH1973PLC019786)" });

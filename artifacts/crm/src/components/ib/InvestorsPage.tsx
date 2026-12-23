@@ -1,3 +1,4 @@
+import NotesTrail from "../NotesTrail";
 import { useFullForm, ExpandToggle } from "../FormLayout";
 import { BulkImportButton } from "../BulkImport";
 import InvestorLinks from "./InvestorLinks";
@@ -185,7 +186,7 @@ function InvestorView({ inv, onClose, onEdit }: { inv: any; onClose: () => void;
             <PartyRelationships clientId={inv.client_id} dark={document.documentElement.classList.contains("dark")} compact />
             <button onClick={() => window.dispatchEvent(new CustomEvent("company:open", { detail: { id: inv.client_id } }))} className="w-full text-xs py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200">Open in the Group Client Master (Company 360)</button>
           </>}
-          {inv.notes && <div className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap">{inv.notes}</div>}
+          <div><div className="text-xs font-semibold text-gray-700 dark:text-gray-200 mb-1.5">Notes</div><NotesTrail type="investor" id={inv.id} canAdd compact /></div>
           <InvestorLinks mode="investor" investorId={inv.id} />
           <InvestorActivity inv={inv} />
           <div>
@@ -210,7 +211,7 @@ function InvestorView({ inv, onClose, onEdit }: { inv: any; onClose: () => void;
 const F = ({ l, children, span, full }: any) => <label className={`block ${full ? "col-span-full" : span ? "sm:col-span-2" : ""}`}><span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{l}</span>{children}</label>;
 
 function InvestorForm({ inv, opts, onClose, onSaved }: { inv: any; opts: { types: string[]; deal_types: string[] }; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState<any>({ ...inv, sectors: inv.sectors || [], deal_types: inv.deal_types || [] });
+  const [f, setF] = useState<any>({ ...inv, notes: inv.id ? "" : inv.notes, sectors: inv.sectors || [], deal_types: inv.deal_types || [] });
   const [fullF, toggleF] = useFullForm();
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: any) => setF((x: any) => ({ ...x, [k]: v }));
@@ -218,7 +219,7 @@ function InvestorForm({ inv, opts, onClose, onSaved }: { inv: any; opts: { types
   const save = async () => {
     if (!String(f.name || "").trim()) return appToast("Enter the investor's name", "error");
     setBusy(true);
-    try { if (f.id) await api(`/investors/${f.id}`, "PATCH", f); else await api("/investors", "POST", f); appToast(f.id ? "Investor updated" : "Investor added", "success"); onSaved(); }
+    try { if (f.id) await api(`/investors/${f.id}`, "PATCH", String(f.notes || "").trim() ? f : { ...f, notes: undefined }); else await api("/investors", "POST", f); appToast(f.id ? "Investor updated" : "Investor added", "success"); onSaved(); }
     catch (e: any) {
       if (e.code === "SIMILAR" && !f.id) {   // a close name exists — probably a typo of the same firm
         const ok = await appConfirm({ title: "Similar investor already in the list", message: `${(e.candidates || []).map((c: any) => `${c.name} (${c.investor_type || "—"}, ${c.score}% match)`).join("\n")}\n\nAdd "${f.name}" as a different investor anyway?`, confirmLabel: "Add anyway" });
@@ -265,6 +266,7 @@ function InvestorForm({ inv, opts, onClose, onSaved }: { inv: any; opts: { types
           </div></section>
           <section className="rounded-2xl border border-gray-200 dark:border-gray-800 p-4"><div className="text-[14px] font-semibold text-gray-900 dark:text-white mb-3">Notes</div><div className="grid grid-cols-1  gap-x-4 gap-y-3">
           <F l="Notes" full><textarea rows={2} value={f.notes || ""} onChange={e => set("notes", e.target.value)} className={inputCls} placeholder="Mandate preferences, holding period, past allocations…" /></F>
+          {f.id && <div className="col-span-full space-y-2"><div className="text-[11px] text-gray-400">Earlier notes stay as they are — this adds a new note.</div><NotesTrail type="investor" id={f.id} compact /></div>}
           </div></section>
         </div>
         <div className="flex gap-2 p-3 border-t border-gray-200 dark:border-gray-800">

@@ -1,3 +1,4 @@
+import NotesTrail from "../NotesTrail";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, RefreshCw, AlertTriangle } from "lucide-react";
 import { appToast } from "../../lib/dialog";
@@ -25,7 +26,7 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
   const fields: DeskField[] = cfg.fields;
   const initial = useMemo(() => {
     const v: Record<string, any> = {};
-    for (const f of fields) v[f.k] = record?.fields?.[f.k] ?? (f.kind === "lenders" || f.kind === "tranches" || f.kind === "multi" ? [] : f.core === "priority" ? "Medium" : null);
+    for (const f of fields) v[f.k] = record && f.core === "notes" ? null : record?.fields?.[f.k] ?? (f.kind === "lenders" || f.kind === "tranches" || f.kind === "multi" ? [] : f.core === "priority" ? "Medium" : null);
     if (!record && preset) {   // e.g. opened from Company 360: the company (and its sector / city / website when the desk accepts them)
       const c = fields.find(f => f.kind === "company");
       if (c && preset.company) v[c.k] = preset.company;
@@ -146,10 +147,16 @@ export function DeskForm({ cfg, record, onClose, onSaved, voiceInit, preset }: {
                 <div className="px-3.5 sm:px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-3.5">
                   {fs.map(f => (
                     <div key={f.k} className={`${["textarea", "lenders", "tranches", "multi"].includes(f.kind) ? "col-span-full" : f.kind === "company" || (f.kind === "select" && (f.options || []).length <= 4) || f.kind === "yesno" ? "sm:col-span-2" : ""} ${voiceKeys.has(f.k) ? "rounded-xl ring-2 ring-violet-500 ring-offset-4 ring-offset-white dark:ring-offset-gray-900" : ""}`}>
-                      <label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{voiceKeys.has(f.k) && <span className="text-violet-600" title={voice?.fields?.[f.k]?.said ? `From “${voice.fields[f.k].said}”` : "Filled by voice"}>✨ </span>}{f.label}{f.required && <span className="text-red-500"> *</span>}</label>
+                      <label className="block text-[13px] font-medium text-slate-600 dark:text-gray-300 mb-1.5">{voiceKeys.has(f.k) && <span className="text-violet-600" title={voice?.fields?.[f.k]?.said ? `From “${voice.fields[f.k].said}”` : "Filled by voice"}>✨ </span>}{f.core === "notes" && editing ? `${f.label} — add a note` : f.label}{f.required && <span className="text-red-500"> *</span>}</label>
                       {f.computed
                         ? <div className="h-11 px-3 rounded-xl bg-slate-100 dark:bg-gray-800 text-sm text-slate-700 dark:text-gray-200 flex items-center">{calc[f.k] || record?.fields?.[f.k] != null && `₹${record.fields[f.k]} Cr` || "—"}</div>
-                        : <FieldInput f={f} value={v[f.k]} onChange={x => set(f.k, x)} team={cfg.team || []} />}
+                        : f.core === "notes" && editing
+                          ? <div className="space-y-3">
+                              <FieldInput f={{ ...f, help: undefined }} value={v[f.k]} onChange={x => set(f.k, x)} team={cfg.team || []} />
+                              <div className="text-[11.5px] text-slate-400">Adds a new note — earlier notes stay as they are.</div>
+                              <NotesTrail type="lead" id={record.id} compact />
+                            </div>
+                          : <FieldInput f={f} value={v[f.k]} onChange={x => set(f.k, x)} team={cfg.team || []} />}
                       {f.help && <div className="text-[11.5px] text-slate-400 mt-1">{f.help}</div>}
                     </div>
                   ))}

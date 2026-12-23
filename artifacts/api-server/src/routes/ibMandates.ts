@@ -1,3 +1,4 @@
+import { recordNoteChange } from "./notes";
 import { Router } from "express";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
@@ -188,6 +189,7 @@ ibMandatesRouter.patch("/investors/:iid", async (req, res) => {
     if (!prev) return res.status(404).json({ error: "Investor not found" });
     const b = { ...prev, ...req.body };
     if (!clean(b.name)) return res.status(400).json({ error: "Enter the investor's name" });
+    if ("notes" in req.body) await recordNoteChange("investor", prev.id, prev.notes, req.body.notes, req.user || {});   // notes are append-only (trail)
     if (String(b.name).trim().toLowerCase() !== String(prev.name).toLowerCase()) { const m = await investorMatches(String(b.name).trim(), prev.id); if (m.exact) return res.status(409).json({ error: `${m.exact.name} is already in the investor list — merge instead of renaming`, code: "DUPLICATE" }); }
     const r = await query(`UPDATE investors SET name=$1, investor_type=$2, city=$3, country=$4, aum_cr=$5, ticket_min_cr=$6, ticket_max_cr=$7, sectors=$8, deal_types=$9,
         contact_name=$10, contact_designation=$11, contact_email=$12, contact_phone=$13, website=$14, relationship=$15, notes=$16, updated_at=NOW() WHERE id=$17 RETURNING *`,
