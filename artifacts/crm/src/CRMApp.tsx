@@ -32,6 +32,7 @@ import { openDocument } from "./lib/openDoc";
 import CardScanner from "./components/CardScanner";
 import AdminPipelineStagesV2 from "./components/AdminPipelineStages";
 import AdminRecordings from "./components/AdminRecordings";
+import AuditLogPage from "./components/AuditLogPage";
 import AIAssistant from "./components/AIAssistant";
 import GlobalSearch from "./components/GlobalSearch";
 import PartyRelationships from "./components/PartyRelationships";
@@ -2434,6 +2435,9 @@ function OTPScreen({ onVerify, email, isDark }: { onVerify: (user?: any) => void
 
 // ─── SIDEBAR ──────────────────────────────────────────────────────────────────
 const ADMIN_MENU = [
+  { section: "Audit", items: [
+    { id: "admin-audit",    label: "Audit Log", icon: Shield },
+  ]},
   { section: "User Management", items: [
     { id: "admin-users",    label: "Users",            icon: Users },
     { id: "admin-roles",    label: "User Roles",        icon: Shield },
@@ -2458,7 +2462,6 @@ const ADMIN_MENU = [
     { id: "admin-fireflies", label: "Fireflies (add-on)", icon: Mic },
   ]},
   { section: "Logs & Audit", items: [
-    { id: "admin-audit",    label: "Audit Log",           icon: ClipboardList },
     { id: "admin-ai-logs",  label: "NI Logs",          icon: Bot },
   ]},
   { section: "System", items: [
@@ -2604,7 +2607,7 @@ function Sidebar({ open, onClose, activeV, setActiveV, activePage, setPage, isDa
                     <ChevronDown className={`w-3 h-3 transition-transform ${adminExpanded === section.section ? "rotate-180" : ""}`} />
                   </button>
                 )}
-                {(adminExpanded === section.section || !open) && section.items.filter((a: any) => !a.superOnly || /super admin/i.test(loggedUser?.role || "")).map(a => (
+                {(adminExpanded === section.section || !open || section.section === "Audit") && section.items.filter((a: any) => !a.superOnly || /super admin/i.test(loggedUser?.role || "")).map(a => (
                   <button key={a.id} title={a.label} onClick={() => navAdmin(a.id as Page)}
                     className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${isAdmin && activePage === a.id ? (isDark ? "bg-blue-600/20 text-blue-400 border border-blue-500/30" : "bg-blue-100 text-blue-700 border border-blue-300") : sItem}`}>
                     <a.icon className="w-3.5 h-3.5 flex-shrink-0" />{open && <span>{a.label}</span>}
@@ -8789,7 +8792,7 @@ export function CRMApp() {
       if (activePage === "admin-fireflies") return <AdminFireflies t={t} />;
       if (activePage === "admin-meetings")  return <AdminMeetingRecording t={t} />;
       if (activePage === "admin-recordings") return <AdminRecordings t={t} />;
-      if (activePage === "admin-audit")    return <AdminAuditLog t={t} />;
+      if (activePage === "admin-audit")    return <AuditLogPage />;
       if (activePage === "admin-ai-logs")  return <AdminAILogs t={t} />;
       if (activePage === "admin-ai-learning") return <AdminAILearning />;
       if (activePage === "admin-theme")    return <AdminTheme t={t} isDark={darkMode} setIsDark={setDarkMode} />;

@@ -4,10 +4,24 @@ import { requireExport, sendCsv } from "../lib/csvExport";
 
 const router = Router();
 
+/** Groups for the Audit Log tabs (entity types). */
+export const CATEGORIES: Record<string, string[]> = {
+  records: ["client", "lead", "deal", "service_request", "interaction", "document", "company_person", "meeting", "calendar_event", "note"],
+  ib: ["investor", "investor_link", "milestone", "roadshow_meeting"],
+  compliance: ["call_audit", "pii_masking", "Export", "Import", "client_merge", "user_signout"],
+  access: ["User", "user_admin", "user_role", "role_mapping", "user_signout"],
+  settings: ["dropdown_value", "pipeline_stage", "app_settings", "sla_config", "workflow_stage", "vertical_config", "integration", "ai_config", "desk_options"],
+  ni: ["ai_chat", "ai_config", "ai_lesson"],
+};
+
 function buildWhereClause(q: Record<string, string>) {
-  const { entity_type, entity_id, entity_code, user_id, action, search, from_date, to_date } = q;
+  const { entity_type, entity_id, entity_code, user_id, action, search, from_date, to_date, category, user_name, change } = q;
   const params: any[] = [];
   const conditions: string[] = [];
+  if (category && CATEGORIES[category]) { params.push(CATEGORIES[category]); conditions.push(`entity_type = ANY($${params.length})`); }
+  if (q.hide_logins === "1" && category !== "access") conditions.push(`NOT (entity_type = 'User' AND details ILIKE '%session%')`);
+  if (user_name) { params.push(user_name); conditions.push(`user_name = $${params.length}`); }
+  if (change && ["CREATE", "UPDATE", "DELETE"].includes(change)) { params.push(change); conditions.push(`details = $${params.length}`); }
 
   if (entity_type) {
     params.push(entity_type);
@@ -74,7 +88,22 @@ router.get("/", async (req, res) => {
       dataParams,
     );
 
+    // readable names for ids in the before / after values (owner, client, opportunity, user…)
+    const ids = new Set<string>(); const U = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const walk = (o: any) => { if (!o || typeof o !== "object") return; for (const [k, v] of Object.entries(o)) { if (typeof v === "string" && U.test(v) && /(_id|^id|_by)$/.test(k)) ids.add(v); else if (v && typeof v === "object") walk(v); } };
+    for (const r of result.rows) { walk(r.old_value); walk(r.new_value); }
+    const names: Record<string, string> = {};
+    if (ids.size) {
+      const list = [...ids];
+      const q2 = await query(`SELECT id::text, name FROM users WHERE id::text = ANY($1)
+                             UNION ALL SELECT id::text, name || COALESCE(' (' || client_code || ')', '') FROM clients WHERE id::text = ANY($1)
+                             UNION ALL SELECT id::text, COALESCE(lead_code || ' ', '') || COALESCE(name, '') FROM leads WHERE id::text = ANY($1)
+                             UNION ALL SELECT id::text, COALESCE(deal_code || ' ', '') || COALESCE(name, '') FROM deals WHERE id::text = ANY($1)
+                             UNION ALL SELECT id::text, name FROM investors WHERE id::text = ANY($1)`, [list]).catch(() => ({ rows: [] as any[] }));
+      for (const r of q2.rows) names[r.id] = r.name;
+    }
     res.json({
+      names,
       data: result.rows,
       total,
       page,
@@ -84,6 +113,12 @@ router.get("/", async (req, res) => {
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// GET /api/audit-logs/people — names for the "who" filter
+router.get("/people", async (_req, res) => {
+  try { res.json((await query("SELECT DISTINCT user_name FROM audit_logs WHERE user_name IS NOT NULL AND user_name <> '' ORDER BY 1 LIMIT 500")).rows.map(r => r.user_name)); }
+  catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
 // GET /api/audit-logs/export — full CSV (no pagination, max 10000 rows)
