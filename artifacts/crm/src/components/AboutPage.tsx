@@ -6,6 +6,15 @@ import { APP_VERSION, APP_COMMIT, APP_BUILT, useServerVersion } from "../lib/ver
 const BUILD = (() => { try { return APP_BUILT ? new Date(APP_BUILT) : null; } catch { return null; } })();
 
 const RELEASES: { date: string; title: string; items: string[] }[] = [
+  { date: "24 Dec 2026", title: "Checks, Last Updated Everywhere, Cleaner Lists", items: [
+    "Every list shows when each record was last updated and by whom, newest first — desks, opportunities, deals, clients, companies, investors, service requests, documents, call audits, recordings, users and task history. Record pages show \"Created … · last updated … by …\".",
+    "Checks on every form: no future pitch / received dates, follow-ups not in the past, approvals within the amount pitched and the deal size, fees within limits, valid e-mail, 10-digit mobile, PAN, CIN and website.",
+    "Names are saved in Title Case (company, person, investor, city, designation, project) — \"prithviraj pvt ltd\" becomes \"Prithviraj Pvt Ltd\"; your own capitals (eBay, HDFC) are kept.",
+    "Speak to Fill: when the spoken company is like ones already in the CRM, you choose an existing company or confirm a new one.",
+    "Desk lists: an Investors column (approved / rejected, amount and %), compact columns and no sideways scrolling; stage buttons, tabs and tiles wrap onto more rows on phones and laptops.",
+    "Investor mapping shows when a raise is oversubscribed (e.g. 1.2×); commitments stay capped at the deal size.",
+    "Access: Investment Banking investor data only for IB users; staff contact details and NI set-up visible to admins only.",
+  ] },
   { date: "23 Dec 2026", title: "Investor / Lender Mapping for Every IB Transaction", items: [
     "On every desk record (Equity, Debt, Real Estate, ECM) and in Company 360 → Investors: pitch the transaction to several investors or lenders at once. If one isn't in the list, add it by name.",
     "Record each investor's journey: pitched, meeting, evaluation, due diligence, term sheet, then the decision.",

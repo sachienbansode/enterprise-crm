@@ -1,5 +1,5 @@
 import { lastEditorSql } from "../lib/updatedBy";
-import { rejectInvalid } from "../lib/fieldRules";
+import { rejectInvalid, rejectContact } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { NAME_NORM_SQL } from "./clientMerge";
 import { Router } from "express";
@@ -132,6 +132,7 @@ export async function insertCompany(input: any, user: any, vertical = "ib") {
 }
 router.post("/companies", async (req, res) => {
   try {
+    if (rejectContact(res, req.body || {})) return;
     if (rejectInvalid(res, req.body || {}, [{ k: "date_of_incorporation", label: "Date of incorporation", kind: "date" }, { k: "info_as_of", label: "Info as of", kind: "date" }, { k: "fin_as_of", label: "Financials as of", kind: "date" }, { k: "revenue_cr", label: "Revenue", kind: "money" }, { k: "valuation_cr", label: "Valuation", kind: "money" }])) return;
     res.status(201).json(await insertCompany(req.body, req.user));
   } catch (e: any) {
@@ -150,6 +151,7 @@ router.patch("/companies/:id", async (req, res) => {
     if (!prev) return res.status(404).json({ error: "Company not found" });
     const b = req.body || {};
     if ("name" in b && !String(b.name || "").trim()) return res.status(400).json({ error: "Company name is required" });
+    if (rejectContact(res, b)) return;
     if (rejectInvalid(res, b, [{ k: "date_of_incorporation", label: "Date of incorporation", kind: "date" }, { k: "info_as_of", label: "Info as of", kind: "date" }, { k: "fin_as_of", label: "Financials as of", kind: "date" }, { k: "revenue_cr", label: "Revenue", kind: "money" }, { k: "valuation_cr", label: "Valuation", kind: "money" }], prev)) return;
     if ("notes" in b) await recordNoteChange("client", prev.id, prev.notes, b.notes, req.user || {});   // notes are append-only (trail)
     if ("cin" in b) {
@@ -191,7 +193,7 @@ router.get("/companies/:id", async (req, res) => {
   if (!UUID.test(id)) return res.status(400).json({ error: "Invalid id" });
   try {
     const c = (await query(
-      `SELECT c.*, ro.name AS relationship_owner,
+      `SELECT c.*, ro.name AS relationship_owner, ${lastEditorSql("c", { createdBy: "c.info_updated_by" })} AS updated_by_name,
               array_agg(DISTINCT cv.vertical) FILTER (WHERE cv.vertical IS NOT NULL) AS verticals
          FROM clients c LEFT JOIN users ro ON ro.id=c.relationship_owner_id LEFT JOIN client_verticals cv ON cv.client_id=c.id
         WHERE c.id=$1 GROUP BY c.id, ro.name`, [id])).rows[0];
@@ -226,6 +228,7 @@ router.post("/companies/:id/people", async (req, res) => {
   const b = req.body || {};
   if (!String(b.name || "").trim()) return res.status(400).json({ error: "Name is required" });
   if (!UUID.test(req.params.id)) return res.status(400).json({ error: "Invalid id" });
+  if (rejectContact(res, b)) return;
   try { res.status(201).json(await insertPerson(req.params.id, b, req.user, "manual")); }
   catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -245,6 +248,7 @@ router.patch("/people/:pid", async (req, res) => {
   const b = req.body || {};
   if (!UUID.test(req.params.pid)) return res.status(400).json({ error: "Invalid id" });
   if ("name" in b && !String(b.name || "").trim()) return res.status(400).json({ error: "Name is required" });
+  if (rejectContact(res, b)) return;
   try {
     const sets: string[] = [], vals: any[] = [];
     for (const f of PERSON_FIELDS) {

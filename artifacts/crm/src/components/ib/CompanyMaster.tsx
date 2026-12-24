@@ -1,4 +1,5 @@
 import UpdatedCell from "../UpdatedCell";
+import { RecordStamp } from "../UpdatedCell";
 import NotesTrail from "../NotesTrail";
 import { BulkImportButton } from "../BulkImport";
 import ExportCsvButton from "../ExportCsvButton";
@@ -468,7 +469,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
             <button onClick={() => { setEditMode(true); setPerson({ name: "", designation: "", role_type: "Promoter", email: "", mobile: "" }); }} className={`text-xs py-2 rounded-lg border ${t.border} ${t.textSub} flex items-center justify-center gap-1.5`}><Users className="w-3.5 h-3.5" /> Person</button>
           </div>
         </div>
-        <div className={`flex gap-1 px-3 border-b ${t.border} overflow-x-auto flex-shrink-0`}>
+        <div className={`flex flex-wrap gap-x-1 px-3 border-b ${t.border} flex-shrink-0`}>
           {tabs.map(x => (
             <button key={x.id} onClick={() => setTab(x.id)} className={`text-xs px-2.5 py-2 -mb-px border-b-2 whitespace-nowrap ${tab === x.id ? "border-amber-500 text-amber-600 dark:text-amber-400 font-semibold" : `border-transparent ${t.textMuted}`}`}>
               {x.label}{x.n ? <span className="ml-1 opacity-70">{x.n}</span> : null}
@@ -526,6 +527,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
               </div>
               <div className={`text-[10px] mt-2 ${t.textMuted}`}>Source: <b>{c.info_source || "—"}</b> · as of {d(c.info_as_of)} · updated by {c.info_updated_by || "—"} {c.info_updated_at ? `on ${d(c.info_updated_at)}` : ""}</div>
               <div className="mt-3"><NotesTrail type="client" id={c.id} canAdd compact /></div>
+              <RecordStamp className="mt-3 text-center" createdAt={c.created_at} createdBy={c.created_by_name || c.info_updated_by} updatedAt={c.updated_at} updatedBy={c.updated_by_name} />
             </div>
             {data.people.length > 0 && (
               <div>
@@ -669,7 +671,7 @@ function Company360({ id, t, isDark, loggedUser, onClose, onEdit, onChanged }: {
               <F label="Designation"><input value={person.designation || ""} onChange={e => setPerson({ ...person, designation: e.target.value })} className={inputCls} /></F>
               <F label="Role"><select value={person.role_type || "Promoter"} onChange={e => setPerson({ ...person, role_type: e.target.value })} className={inputCls}>{ROLES.map(r => <option key={r}>{r}</option>)}</select></F>
               <F label="Email"><input type="email" value={person.email || ""} onChange={e => setPerson({ ...person, email: e.target.value })} className={inputCls} /></F>
-              <F label="Mobile"><input value={person.mobile || ""} onChange={e => setPerson({ ...person, mobile: e.target.value })} className={inputCls} /></F>
+              <F label="Mobile"><input type="tel" inputMode="tel" autoComplete="tel" value={person.mobile || ""} onChange={e => setPerson({ ...person, mobile: e.target.value })} className={inputCls} /></F>
               <F label="LinkedIn" span2><input value={person.linkedin || ""} onChange={e => setPerson({ ...person, linkedin: e.target.value })} className={inputCls} /></F>
               <label className="sm:col-span-2 flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300"><input type="checkbox" checked={!!person.is_key} onChange={e => setPerson({ ...person, is_key: e.target.checked })} /> Key decision-maker</label>
             </div>

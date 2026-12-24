@@ -81,7 +81,7 @@ export default function UserGuide({ onAskNI }: { onAskNI: (q: string) => void })
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search the guide" className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-base sm:text-sm text-slate-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
-        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0">
+        <div className="flex flex-wrap gap-2">
           {["", ...sections].map(s => <button key={s || "all"} onClick={() => setSec(s)} className={`flex-shrink-0 h-9 px-3.5 rounded-full text-[13px] font-medium border ${sec === s ? "bg-slate-900 border-slate-900 text-white dark:bg-white dark:text-slate-900" : "bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300"}`}>{s || "All Topics"}</button>)}
         </div>
 

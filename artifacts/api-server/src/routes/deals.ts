@@ -103,7 +103,7 @@ router.get("/stats", async (req, res) => {
 router.get("/:id", async (req, res) => {
   try {
     const result = await query(
-      `SELECT d.*, u.name as rm_name, c.name as client_name, c.client_code,
+      `SELECT d.*, u.name as rm_name, c.name as client_name, c.client_code, ${lastEditorSql("d", { createdBy: "d.created_by_name" })} AS updated_by_name,
               (SELECT l.lead_code FROM leads l WHERE l.id = d.lead_id) AS lead_code,
               (SELECT l.value_estimate FROM leads l WHERE l.id = d.lead_id) AS lead_value, (SELECT l.id FROM leads l WHERE l.id = d.lead_id) AS lead_ref_id
         FROM deals d

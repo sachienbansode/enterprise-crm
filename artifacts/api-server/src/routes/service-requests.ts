@@ -187,7 +187,7 @@ router.get("/:id", async (req, res) => {
   try {
     const srResult = await query(
       `SELECT sr.*, c.name as client_name, c.client_code, c.email as client_email, c.mobile as client_mobile,
-        creator.name as created_by_name, assignee.name as assigned_to_name, assignee.email as assigned_to_email
+        creator.name as created_by_name, assignee.name as assigned_to_name, assignee.email as assigned_to_email, ${lastEditorSql("sr", { createdBy: "creator.name" })} AS updated_by_name
         FROM service_requests sr
         LEFT JOIN clients c ON sr.client_id = c.id
         LEFT JOIN users creator ON sr.created_by = creator.id

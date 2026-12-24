@@ -19,3 +19,14 @@ export default function UpdatedCell({ at, by, inline }: { at?: string | null; by
     </div>
   );
 }
+
+/** Record footer: "Created … by A · last updated … by B" — one name when the same person did both. */
+export function RecordStamp({ createdAt, createdBy, updatedAt, updatedBy, className = "" }: { createdAt?: string | null; createdBy?: string | null; updatedAt?: string | null; updatedBy?: string | null; className?: string }) {
+  const f = (s?: string | null) => (s ? new Date(s).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+  const by = updatedBy || createdBy; const same = !!by && by === createdBy;
+  if (!createdAt && !updatedAt) return null;
+  return <div className={`text-[11.5px] text-slate-400 ${className}`} data-record-stamp>
+    {createdAt && <>Created {f(createdAt)}{!same && createdBy ? ` by ${createdBy}` : ""}</>}
+    {updatedAt && <>{createdAt ? " · " : ""}last updated {f(updatedAt)}{by ? ` by ${by}` : ""}</>}
+  </div>;
+}

@@ -157,7 +157,7 @@ export default function AdminAILearning() {
           {[["Good Answers (30 d)", d.feedback_30d.up, "text-emerald-600"], ["Wrong Answers (30 d)", d.feedback_30d.down, "text-red-600"], ["To Review", d.counts?.pending || 0, "text-amber-600"], ["Lessons In Use", d.counts?.approved || 0, "text-violet-600"]].map(([l, v, c]) => (
             <div key={l as string} className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 px-3 py-2.5"><div className="text-[11px] text-slate-500">{l}</div><div className={`text-xl font-bold ${c}`}>{v as any}</div></div>))}
         </div>}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
+        <div className="flex flex-wrap gap-2">
           {STATUSES.map(([k, l]) => <button key={k} onClick={() => setStatus(k)} className={`flex-shrink-0 h-9 px-3.5 rounded-full text-[13px] font-medium border ${status === k ? "bg-slate-900 border-slate-900 text-white dark:bg-white dark:text-slate-900" : "bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300"}`}>{k === "log" ? <History className="w-3.5 h-3.5 inline -mt-0.5 mr-1" /> : null}{l}{k !== "log" && <span className="opacity-60"> {d?.counts?.[k] || 0}</span>}</button>)}
         </div>
         {status === "log" ? (!log ? <div className="py-12 text-center text-sm text-slate-400">Loading…</div> : !log.length ? <div className="py-12 text-center text-sm text-slate-500">Nothing learned yet.</div> :

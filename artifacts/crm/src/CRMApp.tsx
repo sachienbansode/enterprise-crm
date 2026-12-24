@@ -27,7 +27,7 @@ import { MeetingView } from "./components/MeetingView";
 import PersonView from "./components/PersonView";
 import EmailComposer from "./components/EmailComposer";
 import ExportCsvButton from "./components/ExportCsvButton";
-import UpdatedCell from "./components/UpdatedCell";
+import UpdatedCell, { RecordStamp } from "./components/UpdatedCell";
 import { openDocument } from "./lib/openDoc";
 import CardScanner from "./components/CardScanner";
 import AdminPipelineStagesV2 from "./components/AdminPipelineStages";
@@ -1111,7 +1111,7 @@ function ClientExpandModal({ client, loggedUser, canViewPII, t, isDark, onClose,
         </div>
 
         {/* Tab Bar */}
-        <div className={`flex border-b ${t.border} flex-shrink-0 overflow-x-auto`}>
+        <div className={`flex flex-wrap border-b ${t.border} flex-shrink-0`}>
           {tabs.map(tb => {
             const Icon = tb.icon;
             return (
@@ -1749,7 +1749,7 @@ function Client360Panel({ client, t, onClose, loggedUser }: { client: any; t: Re
         )}
       </div>
       {/* Tabs */}
-      <div className={`flex border-b ${t.border} flex-shrink-0 overflow-x-auto`}>
+      <div className={`flex flex-wrap border-b ${t.border} flex-shrink-0`}>
         {tabs.map(tab2 => (
           <button key={tab2.id} onClick={() => setTab(tab2.id)}
             className={`px-3 py-2 text-[10px] font-medium whitespace-nowrap transition-colors flex-shrink-0 ${tab === tab2.id ? `border-b-2 ${t.activeTab}` : t.textMuted}`}>
@@ -2430,10 +2430,10 @@ const ADMIN_MENU = [
     { id: "admin-llm",         label: "LLM Settings",         icon: Cpu },
     { id: "admin-prompts",     label: "NI Prompts & Access",   icon: Bot },
     { id: "admin-pii-masking", label: "PII Data Masking",      icon: Shield },
-    { id: "admin-ai-learning", label: "NI Learning",           icon: Sparkles },
+    { id: "admin-ai-learning", label: "NI Learning",           icon: Sparkles, superOnly: true },
   ]},
   { section: "Integrations", items: [
-    { id: "admin-m365",    label: "M365 Integration",   icon: Globe },
+    { id: "admin-m365",    label: "M365 Integration",   icon: Globe, superOnly: true },
     { id: "admin-meetings", label: "Meeting Recording", icon: Mic },
     { id: "admin-recordings", label: "All Recordings", icon: Video },
     { id: "admin-fireflies", label: "Fireflies (add-on)", icon: Mic },
@@ -2585,7 +2585,7 @@ function Sidebar({ open, onClose, activeV, setActiveV, activePage, setPage, isDa
                     <ChevronDown className={`w-3 h-3 transition-transform ${adminExpanded === section.section ? "rotate-180" : ""}`} />
                   </button>
                 )}
-                {(adminExpanded === section.section || !open) && section.items.map(a => (
+                {(adminExpanded === section.section || !open) && section.items.filter((a: any) => !a.superOnly || /super admin/i.test(loggedUser?.role || "")).map(a => (
                   <button key={a.id} title={a.label} onClick={() => navAdmin(a.id as Page)}
                     className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${isAdmin && activePage === a.id ? (isDark ? "bg-blue-600/20 text-blue-400 border border-blue-500/30" : "bg-blue-100 text-blue-700 border border-blue-300") : sItem}`}>
                     <a.icon className="w-3.5 h-3.5 flex-shrink-0" />{open && <span>{a.label}</span>}
@@ -2857,7 +2857,7 @@ function ClientsModule({ t, loggedUser }: { t: ReturnType<typeof useTheme>; logg
             <option value="Pending">Pending</option>
             <option value="Expired">Expired</option>
           </select>
-          <div className="ml-auto flex gap-2">
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
             <button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted} flex items-center gap-1`}><RefreshCw className="w-3.5 h-3.5" /></button>
             <ExportCsvButton screen="clients" params={{ search, searchField, type: filterType, status: filterStatus, kyc_status: filterKyc }} label="CSV" />
             <BulkImportButton type="clients" />
@@ -2897,7 +2897,7 @@ function ClientsModule({ t, loggedUser }: { t: ReturnType<typeof useTheme>; logg
             <table className="w-full max-md:hidden">
               <thead className={`sticky top-0 z-10 ${t.tableHead}`}>
                 <tr className={`border-b ${t.border}`}>
-                  {["Client Code", "Name", "Type / Category", "PAN", "Mobile", "RM", "Verticals", "KYC", "Status", "Last Updated", ""].map(h => (
+                  {["Client Code", "Name", "Type / Category", "PAN", "Mobile", "RM", "Verticals", "KYC", "Status", "Last Updated", ""].filter(h => !selected || !["PAN", "Mobile", "Verticals", "Type / Category"].includes(h)).map(h => (
                     <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-3 py-2.5`}>{h}</th>
                   ))}
                 </tr>
@@ -2912,16 +2912,16 @@ function ClientsModule({ t, loggedUser }: { t: ReturnType<typeof useTheme>; logg
                       </div>
                     </td>
                     <td className={`px-3 py-2.5 font-medium ${t.text}`}>{c.name}</td>
-                    <td className="px-3 py-2.5">
+{!selected && <td className="px-3 py-2.5">
                       <div className={`text-[10px] ${t.textMuted}`}>{c.type}</div>
                       <Badge text={c.category} color={t.tagGray} />
-                    </td>
-                    <td className={`px-3 py-2.5 font-mono ${t.textMuted}`}>{maskValue(c.pan)}</td>
-                    <td className={`px-3 py-2.5 ${t.textMuted}`}>{maskValue(c.mobile)}</td>
+                    </td>}
+                    {!selected && <td className={`px-3 py-2.5 font-mono ${t.textMuted}`}>{maskValue(c.pan)}</td>}
+                    {!selected && <td className={`px-3 py-2.5 ${t.textMuted}`}>{maskValue(c.mobile)}</td>}
                     <td className={`px-3 py-2.5 ${t.textMuted}`}>{c.rm_name || "—"}</td>
-                    <td className="px-3 py-2.5">
+{!selected && <td className="px-3 py-2.5">
                       <div className="flex flex-wrap gap-1">{(c.verticals || []).map((v: string) => <Badge key={v} text={v} color={t.tagGray} />)}</div>
-                    </td>
+                    </td>}
                     <td className="px-3 py-2.5"><StatusBadge s={c.kyc_status} /></td>
                     <td className="px-3 py-2.5">
                       <span className={`flex items-center gap-1 text-xs ${c.status === "Active" ? t.successText : t.warningText}`}>
@@ -3532,7 +3532,7 @@ function LeadsPipeline({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
             <button onClick={() => setViewMode("list")} title="List View" className={`p-1.5 transition-colors ${viewMode === "list" ? `${isDark ? "bg-blue-600" : "bg-blue-600"} text-white` : `${t.textMuted}`}`}><List className="w-3.5 h-3.5" /></button>
           </div>
 
-          <div className="ml-auto flex gap-2">
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
             <button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button>
             <ExportCsvButton screen="leads" params={{ vertical: vName, priority: filterPriority, sort_by: sortBy }} label="CSV" />
             <button onClick={() => setShowCreate(true)} className={`text-xs px-3 py-1.5 rounded-lg ${v.color} text-white flex items-center gap-1.5`}><Plus className="w-3.5 h-3.5" /> New Lead</button>
@@ -3544,23 +3544,23 @@ function LeadsPipeline({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
           <div className={`flex items-center justify-center flex-1 text-xs ${t.textMuted}`}><RefreshCw className="w-4 h-4 animate-spin mr-2" />Loading leads…</div>
         ) : viewMode === "board" ? (
           /* ── Board View ── */
-          <div className="flex-1 overflow-y-auto overflow-x-auto p-3 sm:p-4">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4">
             {/* One row: empty stages collapse to a slim strip (click to open), stages with leads share the width
-                (never narrower than 170 px — a narrow window scrolls sideways instead of squashing cards). Phones: stacked. */}
-            <div className="grid gap-2.5 grid-cols-1 sm:[grid-template-columns:var(--cols)] items-start"
-              style={{ ["--cols" as any]: boardStages.map((st: any) => (stageLeads(st.id).length || openEmpty.has(st.id) ? "minmax(170px,1fr)" : "40px")).join(" ") }}>
+                (never narrower than 200 px — extra stages wrap onto the next row). Phones: stacked. */}
+            {/* stages wrap onto more rows instead of scrolling sideways; empty stages stay a slim strip */}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5 items-stretch sm:items-start">
               {boardStages.map((stage: any) => {
                 const sl = stageLeads(stage.id);
                 if (!sl.length && !openEmpty.has(stage.id)) return (
                   <button key={stage.id} data-drop-stage={stage.id} onClick={() => setOpenEmpty(prev => new Set(prev).add(stage.id))} title={`${stage.label} — no leads. Click to expand`}
-                    className={`group rounded-xl border border-dashed ${leadDrag.overStage === stage.id ? "border-blue-500 bg-blue-500/10 text-blue-500 scale-[1.02]" : `${t.border} ${t.textMuted}`} hover:border-blue-500/60 transition-all duration-200 flex sm:flex-col items-center gap-2 px-3 py-2 sm:px-0 sm:py-3 sm:min-h-[320px]`}>
+                    className={`sm:basis-10 sm:grow-0 sm:shrink-0 sm:self-stretch group rounded-xl border border-dashed ${leadDrag.overStage === stage.id ? "border-blue-500 bg-blue-500/10 text-blue-500 scale-[1.02]" : `${t.border} ${t.textMuted}`} hover:border-blue-500/60 transition-all duration-200 flex sm:flex-col items-center gap-2 px-3 py-2 sm:px-0 sm:py-3 sm:min-h-[320px]`}>
                     <div className={`w-2 h-2 rounded-full ${v.color} flex-shrink-0`} />
                     <span className="text-xs font-semibold sm:[writing-mode:vertical-rl] sm:rotate-180 whitespace-nowrap">{stage.label}</span>
                     <span className={`text-[10px] ${t.tagGray} px-1.5 py-0.5 rounded-full ml-auto sm:ml-0 sm:mt-auto`}>0</span>
                   </button>
                 );
                 return (
-                  <div key={stage.id} data-drop-stage={stage.id} className={`min-w-0 flex flex-col rounded-xl transition-all duration-200 ${leadDrag.overStage === stage.id ? "bg-blue-500/10 ring-2 ring-blue-500 ring-offset-2 ring-offset-transparent" : leadDrag.dragging ? "ring-1 ring-dashed ring-gray-400/40" : ""}`}>
+                  <div key={stage.id} data-drop-stage={stage.id} className={`min-w-0 sm:basis-[200px] sm:grow sm:shrink-0 flex flex-col rounded-xl transition-all duration-200 ${leadDrag.overStage === stage.id ? "bg-blue-500/10 ring-2 ring-blue-500 ring-offset-2 ring-offset-transparent" : leadDrag.dragging ? "ring-1 ring-dashed ring-gray-400/40" : ""}`}>
                     <div className="flex items-center justify-between mb-2.5">
                       <div className="flex items-center gap-1.5">
                         <div className={`w-2 h-2 rounded-full ${v.color}`} />
@@ -4088,7 +4088,7 @@ function DealsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<typeof u
             <button onClick={() => setViewMode("list")} title="List View" className={`p-1.5 transition-colors ${viewMode === "list" ? "bg-blue-600 text-white" : t.textMuted}`}><List className="w-3.5 h-3.5" /></button>
             <button onClick={() => setViewMode("board")} title="Board View" className={`p-1.5 transition-colors ${viewMode === "board" ? "bg-blue-600 text-white" : t.textMuted}`}><LayoutGrid className="w-3.5 h-3.5" /></button>
           </div>
-          <div className="ml-auto flex gap-2">
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
             <button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button>
             <ExportCsvButton screen="deals" params={{ vertical: vName, stage: filterStage, search, sort_by: sortBy }} label="CSV" />
             <button onClick={() => setShowCreate(true)} className={`text-xs px-3 py-1.5 rounded-lg ${v.color} text-white flex items-center gap-1.5`}><Plus className="w-3.5 h-3.5" /> New Deal</button>
@@ -4113,20 +4113,18 @@ function DealsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<typeof u
               <table className="w-full max-md:hidden">
                 <thead className={`sticky top-0 ${t.tableHead}`}>
                   <tr className={`border-b ${t.border}`}>
-                    {["Deal ID", "Name", "Type", "Value", "Stage", "RM", "Date", "Last Updated", ""].map(h => <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-4 py-2.5 whitespace-nowrap`}>{h}</th>)}
+                    {["Deal", "Value", "Stage", "RM · Date", "Last Updated", ""].map(h => <th key={h} className={`text-left text-[10px] font-semibold uppercase tracking-wide ${t.textMuted} px-4 py-2.5 whitespace-nowrap`}>{h}</th>)}
                   </tr>
                 </thead>
                 <tbody>
                   {paginated.map((d: any, i) => (
                     <tr key={d.id} onClick={() => setSelected(selected?.id === d.id ? null : d)}
                       className={`border-b ${t.border} last:border-0 ${t.rowHover} cursor-pointer text-xs ${selected?.id === d.id ? (isDark ? "bg-gray-800/60" : "bg-blue-50") : i % 2 === 1 ? t.bgCard2 : ""}`}>
-                      <td className={`px-4 py-3 font-mono text-[10px] ${verticalAccent(v.id)}`}>{d.deal_code}</td>
-                      <td className={`px-4 py-3 font-medium ${t.text}`}>{d.name}</td>
-                      <td className={`px-4 py-3 ${t.textMuted}`}>{d.type}</td>
-                      <td className={`px-4 py-3 font-bold ${t.text}`}>{d.value ? fmtMoneyStr(d.value) : "—"}</td>
+                      <td className="px-4 py-3 min-w-[160px]"><div className={`font-medium ${t.text}`}>{d.name}</div>
+                        <div className={`text-[10px] ${t.textMuted}`}><span className={`font-mono ${verticalAccent(v.id)}`}>{d.deal_code}</span>{d.type ? ` · ${d.type}` : ""}</div></td>
+                      <td className={`px-4 py-3 font-bold whitespace-nowrap ${t.text}`}>{d.value ? fmtMoneyStr(d.value) : "—"}</td>
                       <td className="px-4 py-3"><StatusBadge s={d.stage} /></td>
-                      <td className={`px-4 py-3 ${t.textMuted}`}>{d.rm_name || "—"}</td>
-                      <td className={`px-4 py-3 ${t.textMuted}`}>{fmtDateShort(d.deal_date)}</td>
+                      <td className={`px-4 py-3 ${t.textMuted}`}><div>{d.rm_name || "—"}</div><div className="text-[10px]">{fmtDateShort(d.deal_date)}</div></td>
                       <td className="px-4 py-3"><UpdatedCell at={d.updated_at} by={d.updated_by_name} /></td>
                     <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                         <div className="flex items-center gap-1">
@@ -4265,6 +4263,7 @@ function DealsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<typeof u
           {dealTab === "activity"
             ? <RecordActivity type="deal" id={selected.id} t={t} refreshKey={dealActivityKey} />
             : <RecordDocuments type="deal" id={selected.id} vertical={vName} clientId={selected.client_id} t={t} onChange={() => setDealActivityKey(k => k + 1)} />}
+          <RecordStamp className="mt-3 text-center" createdAt={selected.created_at} createdBy={selected.created_by_name} updatedAt={selected.updated_at} updatedBy={selected.updated_by_name} />
           </div>
           </div>
           </div>
@@ -4307,7 +4306,7 @@ function CustomersView({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
           <div className={`m-title w-6 h-6 rounded-lg ${v.color} flex items-center justify-center`}><Users className="w-3.5 h-3.5 text-white" /></div>
           <div className="m-title"><div className={`text-sm font-bold ${t.text} uppercase`}>{v.label} — Clients</div><div className={`text-[10px] ${t.textMuted}`}>{loading ? "Loading…" : `${total} clients`}</div></div>
           <div className={`flex items-center gap-2 ${isDark ? "bg-gray-800" : "bg-gray-100"} rounded-lg px-3 py-1.5 ml-3`}><Search className={`w-3.5 h-3.5 ${t.textMuted}`} /><input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} className={`bg-transparent text-xs ${t.text} outline-none w-32`} placeholder="Search…" /></div>
-          <div className="ml-auto flex gap-2"><button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button><ExportCsvButton screen="clients" params={{ vertical: vId, search }} label="CSV" /><button onClick={() => window.dispatchEvent(new CustomEvent("cardscan:open", { detail: { vertical: vId } }))} title="Create a client from a business card, QR code or website link" className="text-xs px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5"><ScanIcon className="w-3.5 h-3.5" /> Scan / Link</button><button onClick={() => { setEditingClient(null); setCreateClientOpen(true); }} className={`text-xs px-3 py-1.5 rounded-lg ${v.color} text-white flex items-center gap-1.5`}><Plus className="w-3.5 h-3.5" /> New Client</button></div>
+          <div className="ml-auto flex flex-wrap justify-end gap-2"><button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button><ExportCsvButton screen="clients" params={{ vertical: vId, search }} label="CSV" /><button onClick={() => window.dispatchEvent(new CustomEvent("cardscan:open", { detail: { vertical: vId } }))} title="Create a client from a business card, QR code or website link" className="text-xs px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5"><ScanIcon className="w-3.5 h-3.5" /> Scan / Link</button><button onClick={() => { setEditingClient(null); setCreateClientOpen(true); }} className={`text-xs px-3 py-1.5 rounded-lg ${v.color} text-white flex items-center gap-1.5`}><Plus className="w-3.5 h-3.5" /> New Client</button></div>
         </div>
         <div className="flex-1 overflow-y-auto">
           {loading ? (
@@ -4497,7 +4496,7 @@ function DocumentsView({ vId, t, loggedUser }: { vId: string; t: ReturnType<type
           <option value="all">All Status</option>
           {Array.from(new Set([...facets.statuses, ...(facets.statuses.length ? [] : ["Active", "Pending"])])).sort().map(s => <option key={s}>{s}</option>)}
         </select>
-        <div className="ml-auto flex gap-2"><button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button><button onClick={() => setShowUpload(true)} className={`text-xs px-3 py-1.5 rounded-lg ${v.color} text-white flex items-center gap-1.5`}><Upload className="w-3.5 h-3.5" /> Upload</button></div>
+        <div className="ml-auto flex flex-wrap justify-end gap-2"><button onClick={load} className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button><button onClick={() => setShowUpload(true)} className={`text-xs px-3 py-1.5 rounded-lg ${v.color} text-white flex items-center gap-1.5`}><Upload className="w-3.5 h-3.5" /> Upload</button></div>
       </div>
       {loading ? (
         <div className={`flex items-center justify-center h-24 text-xs ${t.textMuted}`}><RefreshCw className="w-4 h-4 animate-spin mr-2" />Loading…</div>
@@ -4650,13 +4649,13 @@ function UserFormModal({
             </div>
             <div>
               <label className={`text-[11px] font-medium ${t.textMuted} block mb-1`}>Email *</label>
-              <input value={form.email} onChange={e => set("email", e.target.value)} placeholder="user@niytri.com" disabled={isEdit} className={`${inp} ${isEdit ? "opacity-50 cursor-not-allowed" : ""}`} />
+              <input type="email" inputMode="email" autoCapitalize="none" value={form.email} onChange={e => set("email", e.target.value)} placeholder="user@niytri.com" disabled={isEdit} className={`${inp} ${isEdit ? "opacity-50 cursor-not-allowed" : ""}`} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={`text-[11px] font-medium ${t.textMuted} block mb-1`}>Mobile Number</label>
-              <input value={form.mobile} onChange={e => set("mobile", e.target.value)} placeholder="+91 98765 43210" className={inp} />
+              <input type="tel" inputMode="tel" autoComplete="tel" value={form.mobile} onChange={e => set("mobile", e.target.value)} placeholder="+91 98765 43210" className={inp} />
             </div>
             <div>
               <label className={`text-[11px] font-medium ${t.textMuted} block mb-1`}>Location / City</label>
@@ -4731,6 +4730,10 @@ function AdminUsers({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: boo
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  // roles that exist in User Roles — a user on a role that isn't set up there gets flagged (no page rules for it)
+  const [roleNames, setRoleNames] = useState<Set<string> | null>(null);
+  useEffect(() => { fetch(`${API_BASE}/api/admin/user-roles`).then(r => r.json()).then(d => { if (Array.isArray(d)) setRoleNames(new Set(d.map((x: any) => x.role_name))); }).catch(() => {}); }, []);
+  const roleMissing = (r: string) => !!roleNames && !!r && !roleNames.has(r);
   const [editUser, setEditUser] = useState<any>(null);
   const PAGE_SIZE = 12;
 
@@ -4838,7 +4841,7 @@ function AdminUsers({ t, isDark }: { t: ReturnType<typeof useTheme>; isDark: boo
                   <td className={`px-3 py-2.5 ${t.textMuted}`}>{u.location || <span className="opacity-30">—</span>}</td>
                   <td className={`px-3 py-2.5 ${t.textMuted} whitespace-nowrap`}>{u.vertical || "—"}</td>
                   <td className="px-3 py-2.5">
-                    <Badge text={u.role} color={ROLE_COLOR[u.role] || badgeColors("blue")} />
+                    <Badge text={u.role} color={ROLE_COLOR[u.role] || badgeColors("blue")} />{roleMissing(u.role) && <div className="text-[10px] text-red-600 dark:text-red-400 mt-0.5" title="This role isn't in Admin → User Roles, so its page and data rules aren't defined. Pick a set-up role.">Role not set up</div>}
                   </td>
                   <td className="px-3 py-2.5"><AuthBadge method={u.auth_type as AuthMethod} /></td>
                   <td className="px-3 py-2.5">
@@ -5704,7 +5707,7 @@ function AdminAuditLog({ t }: { t: ReturnType<typeof useTheme> }) {
           <h2 className={`text-lg font-bold ${t.text}`}>Audit Log</h2>
           <p className={`text-xs ${t.textMuted}`}>All data changes across every module — {total.toLocaleString()} records</p>
         </div>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
           <button onClick={downloadCSV} disabled={downloading}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-600/30 text-emerald-400 text-xs font-semibold hover:bg-emerald-600/30 disabled:opacity-50 transition-colors">
             {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
@@ -8749,6 +8752,8 @@ export function CRMApp() {
       );
     }
     if (isAdmin) {
+      if ((activePage === "admin-m365" || activePage === "admin-ai-learning") && !/super admin/i.test(loggedUser?.role || ""))
+        return <div className={`p-8 text-sm ${t.textMuted}`}>This setting is for the Super Admin only.</div>;
       if (activePage === "admin-users")    return <AdminUsers t={t} isDark={darkMode} />;
       if (activePage === "admin-roles")    return <AdminUserRoles t={t} />;
       if (activePage === "admin-role-map") return <AdminRoleMapping t={t} />;

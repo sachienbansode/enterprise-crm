@@ -1,5 +1,5 @@
 import { lastEditorSql } from "../lib/updatedBy";
-import { rejectInvalid } from "../lib/fieldRules";
+import { rejectInvalid, rejectContact } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { linkPeopleToClient } from "../lib/parties";
 import { Router } from "express";
@@ -150,6 +150,7 @@ async function clientCheck(c: { id?: string; name?: string; pan?: string | null;
 
 router.post("/", async (req, res) => {
   try {
+    if (rejectContact(res, req.body || {})) return;
     if (rejectInvalid(res, req.body || {}, [{ k: "date_of_birth", label: "Date of birth", kind: "date" }, { k: "date_of_incorporation", label: "Date of incorporation", kind: "date" }])) return;
     const {
       name, type, category, pan, mobile, email, address, rm_id, risk_profile,
@@ -232,6 +233,7 @@ router.patch("/:id", async (req, res) => {
       mobile: mobile ?? prevClient.mobile, email: email ?? prevClient.email, kyc_status: kyc_status ?? prevClient.kyc_status },
       !!req.body.confirm_duplicate || !name || normName(name) === normName(prevClient.name));
     if (chk) return res.status(chk.status).json(chk.body);
+    if (rejectContact(res, req.body || {})) return;
     if (rejectInvalid(res, req.body || {}, [{ k: "date_of_birth", label: "Date of birth", kind: "date" }, { k: "date_of_incorporation", label: "Date of incorporation", kind: "date" }], prevClient)) return;
     if (notes !== undefined) await recordNoteChange("client", prevClient.id, prevClient.notes, notes, req.user || {});   // notes are append-only (trail)
 

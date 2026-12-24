@@ -1,5 +1,5 @@
 import { lastEditorSql } from "../lib/updatedBy";
-import { rejectInvalid } from "../lib/fieldRules";
+import { rejectInvalid, rejectContact } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { Router } from "express";
 import { query } from "../lib/db";
@@ -160,7 +160,7 @@ ibMandatesRouter.get("/investors", async (req, res) => {
 ibMandatesRouter.get("/investors/:iid", async (req, res) => {
   try {
     if (!UUID.test(req.params.iid)) return res.status(400).json({ error: "Invalid investor" });
-    const i = (await query("SELECT * FROM investors WHERE id=$1", [req.params.iid])).rows[0];
+    const i = (await query(`SELECT i.*, ${lastEditorSql("i", { createdBy: "i.created_by_name" })} AS updated_by_name FROM investors i WHERE i.id=$1`, [req.params.iid])).rows[0];
     if (!i) return res.status(404).json({ error: "Investor not found" });
     const meetings = (await query(`SELECT m.*, d.deal_code, d.name AS deal_name FROM roadshow_meetings m JOIN deals d ON d.id=m.deal_id WHERE m.investor_id=$1 ORDER BY m.meeting_date DESC NULLS LAST`, [i.id])).rows;
     res.json({ ...i, meetings });
@@ -174,6 +174,7 @@ ibMandatesRouter.post("/investors", async (req, res) => {
   try {
     const b = req.body || {};
     if (!clean(b.name)) return res.status(400).json({ error: "Enter the investor's name" });
+    if (rejectContact(res, b)) return;
     if (rejectInvalid(res, b, [{ k: "aum_cr", label: "AUM", kind: "money" }, { k: "ticket_min_cr", label: "Ticket min", kind: "money" }, { k: "ticket_max_cr", label: "Ticket max", kind: "money" }])) return;
     if (num(b.ticket_min_cr) != null && num(b.ticket_max_cr) != null && (num(b.ticket_min_cr) as number) > (num(b.ticket_max_cr) as number)) return res.status(400).json({ error: "Ticket min can't be more than ticket max" });
     const m = await investorMatches(String(b.name).trim());   // typos, Ltd / Limited, spacing
@@ -194,6 +195,7 @@ ibMandatesRouter.patch("/investors/:iid", async (req, res) => {
     if (!prev) return res.status(404).json({ error: "Investor not found" });
     const b = { ...prev, ...req.body };
     if (!clean(b.name)) return res.status(400).json({ error: "Enter the investor's name" });
+    if (rejectContact(res, req.body || {})) return;
     if (rejectInvalid(res, req.body || {}, [{ k: "aum_cr", label: "AUM", kind: "money" }, { k: "ticket_min_cr", label: "Ticket min", kind: "money" }, { k: "ticket_max_cr", label: "Ticket max", kind: "money" }], prev)) return;
     if (num(b.ticket_min_cr) != null && num(b.ticket_max_cr) != null && (num(b.ticket_min_cr) as number) > (num(b.ticket_max_cr) as number)) return res.status(400).json({ error: "Ticket min can't be more than ticket max" });
     if ("notes" in req.body) await recordNoteChange("investor", prev.id, prev.notes, req.body.notes, req.user || {});   // notes are append-only (trail)

@@ -8,7 +8,7 @@ import guideRouter from "./guide";
 import voiceRouter from "./voice";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import { requireAdmin, requireSuperAdmin } from "../lib/session";
-import { isReadOnlyRole } from "../lib/visibility";
+import { isReadOnlyRole, visibleNames } from "../lib/visibility";
 import { pageAllowed } from "../lib/rolePages";
 import healthRouter from "./health";
 import authRouter from "./auth";
@@ -123,6 +123,13 @@ router.use("/pii-masking", adminForWrites, piiMaskingRouter);
 router.use("/audit-logs", requireAdmin, auditRouter);
 router.use("/system-status", requireAdmin, systemStatusRouter);
 router.use("/activity", activityRouter);
+// IB-only areas (investors, mappings, IB deals / milestones / roadshows, IB dashboard): users without Investment Banking get 403.
+// Companies / people stay shared — other businesses create and open client companies through them.
+router.use("/ib", async (req: Request, res: Response, next: NextFunction) => {
+  if (!/^\/(investors|investor-|deals|leads|milestone|roadshow|dashboard)/.test(req.path)) return next();
+  try { if ((await visibleNames()).includes("Investment Banking")) return next(); } catch { /* fall through */ }
+  return res.status(403).json({ error: "Investment Banking isn't part of your access", code: "NO_IB_ACCESS" });
+});
 router.use("/ib", investorLinksRouter); // investors ↔ companies / opportunities, Final investor tag, investor activity
 router.use("/ib", ibMandatesRouter); // IB Phase 2: milestones, investors, matching, roadshows
 router.use("/ib", ibRouter);

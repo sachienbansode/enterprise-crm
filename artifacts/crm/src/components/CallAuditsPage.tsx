@@ -578,7 +578,7 @@ function AuditPanel({ t, meta, row, onClose, onSaved, onDeleted }: { t: any; met
                 <L label="Call date"><input type="date" value={String(dv("call_date")).slice(0, 10)} onChange={e => sd("call_date", e.target.value)} className={inputCls} /></L>
                 <L label="Time"><input type="time" value={dv("call_time")} onChange={e => sd("call_time", e.target.value)} className={inputCls} /></L>
                 <L label="Direction"><select value={dv("direction")} onChange={e => sd("direction", e.target.value)} className={inputCls}><option value="">—</option><option>Outbound</option><option>Inbound</option></select></L>
-                <L label="Phone number"><input value={dv("phone")} onChange={e => sd("phone", e.target.value)} className={inputCls} /></L>
+                <L label="Phone number"><input type="tel" inputMode="tel" autoComplete="tel" value={dv("phone")} onChange={e => sd("phone", e.target.value)} className={inputCls} /></L>
                 <L label="Caller name"><input value={dv("caller_name")} onChange={e => sd("caller_name", e.target.value)} className={inputCls} /></L>
                 <L label="Caller type"><select value={dv("caller_type")} onChange={e => sd("caller_type", e.target.value)} className={inputCls}><option value="">—</option>{meta.caller_types.map((x: string) => <option key={x}>{x}</option>)}</select></L>
                 <L label="Employee on the call"><EmployeePicker meta={meta} id={dv("employee_id")} name={dv("employee_name")} onChange={(id, n) => setDet((x: any) => ({ ...x, employee_id: id, employee_name: n }))} /></L>

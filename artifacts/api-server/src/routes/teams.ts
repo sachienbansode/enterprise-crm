@@ -256,7 +256,8 @@ router.get("/calendar", async (req, res) => {
     if (!email) return res.status(400).json({ error: "email is required" });
 
     const token = await getGraphToken();
-    if (!token) return res.status(503).json({ error: "M365 not configured" });
+    // no Microsoft 365 connection: an empty calendar with a notice (not an error — the page and reminders poll this)
+    if (!token) return res.json({ events: [], configured: false, notice: "Outlook / Teams calendar isn't connected yet (Admin → M365 settings). CRM meetings still show." });
 
     const startDt = from ? new Date(from) : (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d; })();
     const endDt   = to   ? new Date(to)   : (() => { const d = new Date(); d.setDate(d.getDate() + 30); return d; })();

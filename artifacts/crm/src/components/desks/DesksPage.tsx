@@ -59,7 +59,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
   const [admin, setAdmin] = useState(false); const [rev, setRev] = useState(0);
   // desk dashboard tiles: tap one to list its records
   const [tile, setTile] = useState(""); const [dash, setDash] = useState<any>(null);
-  const [dashOpen, setDashOpenRaw] = useState(read(`${LS}_dash`, "1") === "1");
+  const [dashOpen, setDashOpenRaw] = useState(read(`${LS}_dash`, typeof window !== "undefined" && window.innerWidth < 640 ? "0" : "1") === "1");   // phones: tiles folded until opened (remembered)
   const setDashOpen = (v: boolean) => { setDashOpenRaw(v); write(`${LS}_dash`, v ? "1" : "0"); };
   const setDesk = (id: string) => { setDeskState(id); write(LS, id); setView(""); setStage(""); setTile(""); setPage(1); };
 
@@ -96,9 +96,9 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
     <div className="h-full overflow-y-auto bg-slate-50 dark:bg-gray-950">
       <div className="max-w-7xl mx-auto px-3 sm:px-5 pt-3 pb-28 space-y-3">
         {/* desk switcher */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {(desks || []).map(x => (
-            <button key={x.id} onClick={() => setDesk(x.id)} className={`flex-shrink-0 w-[46%] sm:w-auto text-left rounded-2xl border p-3 transition ${x.id === desk ? "bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-600/20" : "bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800"}`}>
+            <button key={x.id} onClick={() => setDesk(x.id)} className={`min-w-0 text-left rounded-2xl border p-3 transition ${x.id === desk ? "bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-600/20" : "bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800"}`}>
               <div className={`text-[14px] font-semibold leading-tight ${x.id === desk ? "" : "text-slate-900 dark:text-white"}`}>{x.label}</div>
               <div className={`text-[12px] mt-1 ${x.id === desk ? "text-blue-100" : "text-slate-500"}`}>{x.open} Open{x.hold ? ` · ${x.hold} On Hold` : ""}</div>
             </button>
@@ -116,10 +116,10 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
           <button onClick={() => setDashOpen(!dashOpen)} className="w-full flex items-center gap-2 px-3.5 py-2.5 text-left">
             <LayoutGrid className="w-4 h-4 text-blue-600" /><span className="flex-1 text-[13px] font-semibold text-slate-900 dark:text-white">{d?.label} Dashboard</span>
             <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${dashOpen ? "rotate-180" : ""}`} /></button>
-          {dashOpen && <div className="flex sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-2 px-3 pb-3 overflow-x-auto no-scrollbar">
+          {dashOpen && <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 px-3 pb-3">
             {dash.tiles.map((x: any) => (
               <button key={x.id} onClick={() => { setTile(tile === x.id ? "" : x.id); setStage(""); }} title={x.hint || `Show these ${x.records} records`}
-                className={`flex-shrink-0 w-[36%] sm:w-auto text-left rounded-xl px-3 py-2 border transition ${tile === x.id ? "border-blue-600 bg-blue-50 dark:bg-blue-950/40" : "border-slate-200 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 hover:border-blue-400"}`}>
+                className={`min-w-0 text-left rounded-xl px-3 py-2 border transition ${tile === x.id ? "border-blue-600 bg-blue-50 dark:bg-blue-950/40" : "border-slate-200 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 hover:border-blue-400"}`}>
                 <div className="text-[11px] leading-tight text-slate-500 dark:text-gray-400 line-clamp-2 min-h-[2.2em]">{String(x.label).replace(/\s*\(₹ Cr\)/, "")}</div>
                 <div className={`text-[16px] sm:text-[18px] font-bold mt-0.5 whitespace-nowrap ${x.id === "overdue" && x.value ? "text-red-600" : "text-slate-900 dark:text-white"}`}>{x.kind === "cr" ? cr(x.value) : x.value}</div>
               </button>))}
@@ -211,7 +211,7 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
                           : <div className="text-slate-500 whitespace-nowrap">None approved yet</div>}
                         <div className="text-slate-500">{Number(inv.rejected) > 0 && <span className="text-red-600 dark:text-red-400">✗ {inv.rejected} rejected · </span>}{inv.total} pitched</div></>}</td>
                       <td className={`px-3 py-2.5 max-w-[220px] ${late ? "text-red-600" : "text-slate-600 dark:text-gray-300"}`}><div className="text-slate-800 dark:text-gray-200 truncate">{r.owner_name || "—"}</div>
-                        <div className="truncate text-[12px]">{r.next_action || (r.won || r.lost ? "—" : <span className="text-amber-600">No next action</span>)}{r.next_action_date ? ` · ${fmtDate(r.next_action_date)}` : ""}</div></td>
+                        <div className="truncate text-[12px]">{r.next_action || (r.next_action_date ? "Follow-up" : r.won || r.lost ? "—" : <span className="text-amber-600">No next action</span>)}{r.next_action_date ? ` · ${fmtDate(r.next_action_date)}` : ""}</div></td>
                       <td className="px-3 py-2.5"><UpdatedCell at={r.updated_at} by={r.updated_by_name} /></td>
                     </tr>);
                 })}</tbody>

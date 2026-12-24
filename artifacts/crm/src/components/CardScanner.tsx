@@ -352,7 +352,7 @@ export default function CardScanner({ open, defaults, onClose }: { open: boolean
               </div>
             )}
             {imgs.length > 0 && (
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="flex flex-wrap gap-2 pb-1">
                 {imgs.map((im, i) => (
                   <div key={i} className="relative flex-shrink-0">
                     <img src={im} alt={PHOTO_LABEL(i)} className="h-16 w-24 object-cover rounded-lg border border-gray-200 dark:border-gray-800" />
@@ -397,7 +397,7 @@ export default function CardScanner({ open, defaults, onClose }: { open: boolean
           {(step === "review" || step === "saving") && (<>
             {front && (imgs.length === 1
               ? <img src={front} alt="Card" className="w-full max-h-40 object-contain rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900" />
-              : <div className="flex gap-2 overflow-x-auto pb-1">{imgs.map((im, i) => (
+              : <div className="flex flex-wrap gap-2 pb-1">{imgs.map((im, i) => (
                   <div key={i} className="relative flex-shrink-0"><img src={im} alt={PHOTO_LABEL(i)} className="h-24 w-36 object-cover rounded-lg border border-gray-200 dark:border-gray-800" />
                     <span className="absolute bottom-0.5 left-0.5 text-[10px] px-1 rounded bg-black/60 text-white">{PHOTO_LABEL(i)}</span></div>))}</div>)}
             {readBy && (

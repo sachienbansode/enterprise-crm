@@ -83,10 +83,10 @@ export function StagePath({ stages, current, path, busy, onMove, compact, readOn
           {edge.r && <button type="button" onClick={() => nudge(1)} aria-label="Later stages" className="absolute right-1 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-white/95 dark:bg-gray-800/95 shadow-md border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 flex items-center justify-center hover:scale-110 transition-transform animate-in fade-in zoom-in-90 duration-150"><ChevronRight className="w-4 h-4" /></button>}
           <div ref={boxRef} onScroll={measure} onPointerDown={onPD} onPointerMove={onPM} onPointerUp={onPU} onPointerLeave={onPU}
             onClickCapture={e => { if (dragRef.current?.moved) { e.stopPropagation(); e.preventDefault(); } }}
-            className={`overflow-x-auto overscroll-x-contain rounded-full select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${edge.l || edge.r ? "cursor-grab active:cursor-grabbing" : ""} ${isLost ? "opacity-60" : ""}`}
+            className={`overflow-hidden rounded-[20px] select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${edge.l || edge.r ? "cursor-grab active:cursor-grabbing" : ""} ${isLost ? "opacity-60" : ""}`}
             style={{ WebkitMaskImage: edge.l || edge.r ? `linear-gradient(to right, ${edge.l ? "transparent 0, #000 36px" : "#000 0"}, ${edge.r ? "#000 calc(100% - 36px), transparent 100%" : "#000 100%"})` : undefined,
                      maskImage: edge.l || edge.r ? `linear-gradient(to right, ${edge.l ? "transparent 0, #000 36px" : "#000 0"}, ${edge.r ? "#000 calc(100% - 36px), transparent 100%" : "#000 100%"})` : undefined }}>
-          <div className="flex min-w-full w-max" role="list" aria-label="Stages">
+          <div className="flex flex-wrap gap-y-1 w-full" role="list" aria-label="Stages">
           {flow.map((s, i) => {
             const st = state(s, i);
             const selected = s.id === sel && sel !== current;

@@ -296,6 +296,7 @@ export default function CalendarPage({ t, isDark, loggedUser }: { t: any; isDark
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [view, setView] = useState<"week" | "month">("week");
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
@@ -324,7 +325,7 @@ export default function CalendarPage({ t, isDark, loggedUser }: { t: any; isDark
       );
       const d = await r.json();
       if (!r.ok) { setError(d.error || "Failed to load calendar"); setEvents([]); }
-      else setEvents(d.events || []);
+      else { setEvents(d.events || []); setNotice(d.configured === false ? d.notice || "" : ""); }
     } catch (e: any) { setError(e.message); }
     setLoading(false);
   }, [userEmail, getRange]);
@@ -410,6 +411,7 @@ export default function CalendarPage({ t, isDark, loggedUser }: { t: any; isDark
       </div>
 
       {/* Error */}
+      {notice && !error && <div className="mx-5 mt-3 rounded-xl p-3 border text-xs border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-200">{notice}</div>}
       {error && (
         <div className="mx-5 mt-3 flex items-start gap-2 rounded-xl p-3 border text-xs bg-red-900/30 border-red-700/40 text-red-400">
           <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />

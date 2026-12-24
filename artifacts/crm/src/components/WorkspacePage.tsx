@@ -97,7 +97,7 @@ export default function WorkspacePage({ t, loggedUser }: { t: any; isDark?: bool
             </button>
           ))}
         </div>
-        <div className="px-4 flex gap-1 border-b border-gray-200 dark:border-gray-800 overflow-x-auto">
+        <div className="px-4 flex flex-wrap gap-x-1 border-b border-gray-200 dark:border-gray-800">
           {([["todo", "To-do", ClipboardList], ["opps", `Opportunities${opps ? ` (${opps.length})` : ""}`, Briefcase], ["updates", "Updates", History], ["history", "Task history", CheckCircle2]] as const).map(([k, l, I]) => (
             <button key={k} onClick={() => setTab(k)} className={`px-3 py-2 text-xs font-medium border-b-2 -mb-px flex items-center gap-1.5 whitespace-nowrap ${tab === k ? "border-blue-600 text-blue-600 dark:text-blue-400" : `border-transparent ${t.textMuted}`}`}><I className="w-3.5 h-3.5" />{l}</button>
           ))}
@@ -193,7 +193,7 @@ function TodoTab({ t, q, rev, onChanged, onUpdate }: { t: any; q: string; rev: n
 
   return (
     <div className="p-4 space-y-3">
-      <div className="flex gap-1 sm:flex-wrap items-center overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-0.5">
+      <div className="flex flex-wrap gap-1 items-center pb-0.5">
         {PRESETS.map(([k, l]) => <button key={k} onClick={() => { setPreset(k); if (k === "overdue") setStatus("open"); }} className={chip(preset === k)}>{l}</button>)}
         {preset === "custom" && <span className="flex items-center gap-1 ml-1">
           <input type="date" value={from} onChange={e => setFrom(e.target.value)} className={`text-xs px-2 py-1 rounded-lg border ${t.border} ${t.inputBg}`} />

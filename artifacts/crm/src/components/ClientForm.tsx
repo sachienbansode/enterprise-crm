@@ -280,7 +280,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
         </div>
 
         {/* Section Tabs */}
-        <div className="flex gap-1 px-6 py-2 border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/50 overflow-x-auto">
+        <div className="flex flex-wrap gap-1 px-4 sm:px-6 py-2 border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/50">
           {SECTIONS.map(s => (
             <button
               key={s.id}
@@ -332,7 +332,7 @@ export default function ClientForm({ open, onClose, onSaved, editClient, current
                 </F>
               )}
               <F label="Primary Mobile" half>
-                <input value={form.mobile} onChange={e => set("mobile", e.target.value)} className={inputCls} placeholder="+91 9XXXXXXXXX" />
+                <input type="tel" inputMode="tel" autoComplete="tel" value={form.mobile} onChange={e => set("mobile", e.target.value)} className={inputCls} placeholder="+91 9XXXXXXXXX" />
               </F>
               <F label="Primary Email" half>
                 <input type="email" value={form.email} onChange={e => set("email", e.target.value)} className={inputCls} placeholder="client@example.com" />

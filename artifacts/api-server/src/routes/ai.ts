@@ -37,7 +37,7 @@ function maskPiiInText(text: string, fields?: PiiField[]): string {
 
 // ─── GET /api/ai/config ───────────────────────────────────────────────────────
 // Returns all fields except the raw api_key. Adds `has_api_key` boolean.
-router.get("/config", async (_req, res) => {
+router.get("/config", async (req, res) => {
   try {
     const result = await query(
       `SELECT id, provider, model, endpoint_url, temperature, max_tokens,
@@ -49,6 +49,8 @@ router.get("/config", async (_req, res) => {
        FROM ai_config LIMIT 1`,
     );
     if (!result.rows.length) return res.status(404).json({ error: "No AI config found" });
+    // only admins see the set-up (model, endpoints, table access, prompts); everyone else just whether NI is on
+    if (!/admin/i.test((req as any).user?.role || "")) { const c = result.rows[0]; return res.json({ enabled: c.enabled, has_api_key: c.has_api_key, pii_masking_enabled: c.pii_masking_enabled }); }
     res.json(result.rows[0]);
   } catch (err: any) {
     res.status(500).json({ error: err.message });

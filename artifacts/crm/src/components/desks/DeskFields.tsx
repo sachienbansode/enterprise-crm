@@ -80,7 +80,7 @@ export function LendersEditor({ value, onChange }: { value: any[]; onChange: (v:
             <input value={l.name} onChange={e => onChange(list.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} className={`${inputCls} h-10`} aria-label="Lender" />
             <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} aria-label="Remove lender" className="w-10 h-10 flex-shrink-0 rounded-xl text-red-500 hover:bg-red-500/10 flex items-center justify-center"><Trash2 className="w-4 h-4" /></button>
           </div>
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-0.5 px-0.5">
+          <div className="flex flex-wrap gap-1.5">
             {LENDER_STATUS.map(s => <button type="button" key={s} onClick={() => onChange(list.map((x, j) => j === i ? { ...x, status: s } : x))}
               className={`flex-shrink-0 text-xs px-2.5 py-1.5 rounded-full border ${l.status === s ? (s === "Declined" ? "bg-red-600 border-red-600 text-white" : "bg-blue-600 border-blue-600 text-white") : "border-slate-200 dark:border-gray-700 text-slate-600 dark:text-gray-300"}`}>{s}</button>)}
           </div>
@@ -150,7 +150,7 @@ export function FieldInput({ f, value, onChange, team }: { f: DeskField; value: 
   if (f.kind === "date") return (
     <div className="space-y-1.5">
       <input type="date" value={value || ""} {...dateBounds(f.k)} onChange={e => onChange(e.target.value || null)} className={inputCls} />
-      {f.core === "next_action_date" && <div className="flex gap-1.5 overflow-x-auto no-scrollbar">{[["Tomorrow", 1], ["+3 Days", 3], ["+1 Week", 7], ["+2 Weeks", 14], ["+1 Month", 30]].map(([l, d]) => (
+      {f.core === "next_action_date" && <div className="flex flex-wrap gap-1.5">{[["Tomorrow", 1], ["+3 Days", 3], ["+1 Week", 7], ["+2 Weeks", 14], ["+1 Month", 30]].map(([l, d]) => (
         <button type="button" key={l} onClick={() => onChange(new Date(Date.now() + Number(d) * 864e5).toISOString().slice(0, 10))} className="flex-shrink-0 text-xs px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-gray-800 text-slate-600 dark:text-gray-300">{l}</button>))}</div>}
     </div>
   );

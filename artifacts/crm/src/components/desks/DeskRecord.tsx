@@ -169,7 +169,7 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
           {rec.mandate && <div className="mt-2 text-[13px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5"><Briefcase className="w-4 h-4" /> Mandate {rec.mandate.deal_code}</div>}
         </div>
         {/* actions */}
-        {rec.can_edit && <div className="flex gap-2 overflow-x-auto no-scrollbar">
+        {rec.can_edit && <div className="flex flex-wrap gap-2">
           <Act icon={ArrowRightLeft} label="Stage" onClick={() => setMove(true)} tone="bg-blue-600 text-white" />
           <Act icon={MessageSquarePlus} label="Log" onClick={() => window.dispatchEvent(new CustomEvent("quicklog:open", { detail: { client_id: rec.client_id, client_name: rec.company, lead_id: rec.id } }))} />
           <Act icon={ListTodo} label="Task" onClick={() => setTask(true)} />
@@ -177,7 +177,7 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
           {rec.can_convert && <Act icon={Briefcase} label="Mandate" onClick={convert} tone="bg-emerald-600 text-white" />}
         </div>}
         {(f.contact_mobile || f.contact_email || f.website) && (
-          <div className="flex gap-2 overflow-x-auto no-scrollbar">
+          <div className="flex flex-wrap gap-2">
             {f.contact_mobile && <a href={`tel:${f.contact_mobile}`} className="flex-shrink-0 h-10 px-3.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-1.5"><Phone className="w-4 h-4" />{f.contact_name || "Call"}</a>}
             {f.contact_email && <button onClick={() => composeEmail({ to: f.contact_email, to_name: f.contact_name, client_id: rec.client_id, client_name: rec.company, lead_id: rec.id, subject: rec.name || rec.company })} className="flex-shrink-0 h-10 px-3.5 rounded-full bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 text-sm flex items-center gap-1.5"><Mail className="w-4 h-4" />E-Mail</button>}
             {f.website && <a href={/^https?:/.test(f.website) ? f.website : `https://${f.website}`} target="_blank" rel="noreferrer" className="flex-shrink-0 h-10 px-3.5 rounded-full bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-200 text-sm flex items-center gap-1.5"><Globe className="w-4 h-4" />Website</a>}

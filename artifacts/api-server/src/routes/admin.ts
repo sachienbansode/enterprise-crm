@@ -3,6 +3,7 @@ import { Router } from "express";
 import { createHash } from "crypto";
 import { query } from "../lib/db";
 import { logAudit } from "../lib/audit";
+import { rejectContact } from "../lib/fieldRules";
 import { lastEditorSql } from "../lib/updatedBy";
 import { encrypt, decrypt } from "../lib/crypto";
 import { invalidateVisibility, MODULES } from "../lib/visibility";
@@ -292,6 +293,8 @@ router.get("/users", async (req, res) => {
     if (status) { params.push(status); sql += ` AND status=$${params.length}`; }
     sql += " ORDER BY updated_at DESC NULLS LAST, name";
     const r = await query(sql, params);
+    // non-admins only need names for pickers — no e-mail, mobile, location or sign-in details
+    if (!/admin/i.test((req as any).user?.role || "")) return res.json(r.rows.map((u: any) => ({ id: u.id, name: u.name, role: u.role, vertical: u.vertical, status: u.status })));
     res.json(r.rows);
   } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
@@ -302,6 +305,7 @@ const pwHash = (pw: string) => createHash("sha256").update(pw).digest("hex");
 
 router.put("/users/:id", async (req, res) => {
   try {
+    if (rejectContact(res, { mobile: req.body?.mobile })) return;
     const { name, role, vertical, status, auth_type, mfa_enabled, mobile, location } = req.body;
     const password = String(req.body.password || "");
     if (password) {
@@ -323,6 +327,7 @@ router.put("/users/:id", async (req, res) => {
 
 router.post("/users", async (req, res) => {
   try {
+    if (rejectContact(res, { mobile: req.body?.mobile, email: req.body?.email })) return;
     const { name, email, role, vertical, auth_type, mfa_enabled, mobile, location } = req.body;
     if (!name || !email) return res.status(400).json({ error: "name and email are required" });
     const password = String(req.body.password || "");

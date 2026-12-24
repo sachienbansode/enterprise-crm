@@ -44,7 +44,7 @@ export function dateBounds(k: string): { min?: string; max?: string } {
  */
 export function checkValues(values: Record<string, any>, fields: FieldDef[], before: Record<string, any> = {}): RuleError[] {
   const errs: RuleError[] = []; const t = todayIST();
-  const label = (k: string) => fields.find(f => f.k === k)?.label || k.replace(/_/g, " ");
+  const label = (k: string) => fields.find(f => f.k === k)?.label || (k.replace(/^p_/, "promoter ").replace(/_/g, " ").replace(/\bemail\b/i, "e-mail").replace(/^./, c => c.toUpperCase()));
   const kindOf = (k: string) => fields.find(f => f.k === k)?.kind || (/_on$|_date$|^date_|_at$|_until$|^(lead_received|first_interaction|last_meeting|first_contacted|last_interaction)$/.test(k) ? "date" : /_cr$/.test(k) ? "money" : /_pct$|^probability$/.test(k) ? "pct" : "");
   for (const [k, raw] of Object.entries(values)) {
     if (raw == null || raw === "") continue;
@@ -70,6 +70,19 @@ export function checkValues(values: Record<string, any>, fields: FieldDef[], bef
       else if (PCT_MAX[k] && n > PCT_MAX[k]) errs.push({ k, message: `${label(k)} above ${PCT_MAX[k]}% looks wrong` });
     }
   }
+  // contact details: e-mail, Indian mobile (10 digits from 6–9, +91 / 0 allowed) or an international +number, PAN, CIN, website
+  for (const [k, raw] of Object.entries(values)) {
+    if (raw == null || raw === "" || typeof raw === "object") continue;
+    const v = String(raw).trim(); if (!v) continue;
+    if (/(^|_)e?mail$/.test(k) && !/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(v)) errs.push({ k, message: `${label(k)}: enter a valid e-mail, e.g. name@company.com` });
+    else if (/(^|_)(mobile|phone)$/.test(k)) {
+      const d = v.replace(/[\s()-]/g, "");
+      const ok = /^(\+91|0091|91|0)?[6-9]\d{9}$/.test(d) || (/^\+\d{8,15}$/.test(d) && !d.startsWith("+91"));
+      if (!ok) errs.push({ k, message: `${label(k)}: enter a 10-digit mobile number (or +country code for abroad)` });
+    } else if (/(^|_)pan$/.test(k) && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v.toUpperCase())) errs.push({ k, message: `${label(k)}: PAN must be 10 characters, e.g. ABCDE1234F` });
+    else if (/(^|_)cin$/.test(k) && !/^[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/.test(v.toUpperCase().replace(/\s+/g, ""))) errs.push({ k, message: `${label(k)}: CIN must be 21 characters, e.g. L17110MH1973PLC019786` });
+    else if (/(^|_)website$/.test(k) && !/^(https?:\/\/)?[\w-]+(\.[\w-]+)+([\/?#].*)?$/i.test(v)) errs.push({ k, message: `${label(k)}: enter a web address, e.g. www.company.com` });
+  }
   const val = (k: string) => (k in values ? values[k] : before[k]);
   for (const [a, b, msg] of ORDER) { const x = iso(val(a)), y = iso(val(b)); if (x && y && x < y && (a in values || b in values)) errs.push({ k: a, message: msg }); }
   for (const [a, cap, msg] of CAPS) { const x = Number(val(a)), c = Number(val(cap)); if (val(a) != null && val(a) !== "" && val(cap) != null && val(cap) !== "" && x > c && (a in values || cap in values)) errs.push({ k: a, message: `${msg} (${c})` }); }
@@ -80,6 +93,16 @@ export function checkValues(values: Record<string, any>, fields: FieldDef[], bef
 export function rejectInvalid(res: any, values: Record<string, any>, fields: FieldDef[], before: Record<string, any> = {}): boolean {
   const vals: Record<string, any> = {}; for (const f of fields) if (values[f.k] !== undefined) vals[f.k] = values[f.k];
   const e = checkValues(vals, fields, before);
+  if (e.length) { res.status(400).json({ error: e[0].message, errors: e }); return true; }
+  return false;
+}
+
+/** E-mail / mobile / PAN / CIN / website checks on whatever contact keys the payload has (also each person in a people[] list). */
+export const CONTACT_KEY = /(^|_)(e?mail|mobile|phone|pan|cin|website)$/;
+export function rejectContact(res: any, values: Record<string, any>): boolean {
+  const pick = (o: any) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => CONTACT_KEY.test(k)));
+  let e = checkValues(pick(values), []);
+  if (!e.length && Array.isArray(values?.people)) for (const [i, p] of values.people.entries()) { e = checkValues(pick(p), []).map(x => ({ ...x, message: `Person ${i + 1}: ${x.message}` })); if (e.length) break; }
   if (e.length) { res.status(400).json({ error: e[0].message, errors: e }); return true; }
   return false;
 }

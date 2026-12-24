@@ -1,4 +1,4 @@
-import UpdatedCell from "../UpdatedCell";
+import UpdatedCell, { RecordStamp } from "../UpdatedCell";
 import NotesTrail from "../NotesTrail";
 import { useFullForm, ExpandToggle } from "../FormLayout";
 import { BulkImportButton } from "../BulkImport";
@@ -53,7 +53,7 @@ export default function InvestorsPage({ t }: { t: any; isDark?: boolean }) {
         </div>
         <select value={type} onChange={e => setType(e.target.value)} className={`text-xs px-2 py-1.5 rounded-lg border ${t.border} ${t.inputBg}`} aria-label="Investor type"><option value="">All Types</option>{opts.types.map(x => <option key={x}>{x}</option>)}</select>
         <select value={dealType} onChange={e => setDealType(e.target.value)} className={`text-xs px-2 py-1.5 rounded-lg border ${t.border} ${t.inputBg}`} aria-label="Deal type"><option value="">All Deal Types</option>{opts.deal_types.map(x => <option key={x}>{x}</option>)}</select>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
           <button onClick={load} aria-label="Refresh" className={`text-xs px-3 py-1.5 rounded-lg border ${t.border} ${t.textMuted}`}><RefreshCw className="w-3.5 h-3.5" /></button>
           <ExportCsvButton screen="ib-investors" params={{ search, type, deal_type: dealType }} label="CSV" />
           <BulkImportButton type="investors" />
@@ -191,6 +191,7 @@ function InvestorView({ inv, onClose, onEdit }: { inv: any; onClose: () => void;
           <div><div className="text-xs font-semibold text-gray-700 dark:text-gray-200 mb-1.5">Notes</div><NotesTrail type="investor" id={inv.id} canAdd compact /></div>
           <InvestorLinks mode="investor" investorId={inv.id} />
           <InvestorActivity inv={inv} />
+          <RecordStamp className="text-center pt-1" createdAt={inv.created_at} createdBy={inv.created_by_name} updatedAt={inv.updated_at} updatedBy={inv.updated_by_name} />
           <div>
             <div className="text-xs font-semibold text-gray-700 dark:text-gray-200 mb-1.5">Roadshow history ({(inv.meetings || []).length})</div>
             {(inv.meetings || []).length === 0 && <div className="text-xs text-gray-500">No meetings yet.</div>}

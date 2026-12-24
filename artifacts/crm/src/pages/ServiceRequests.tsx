@@ -618,6 +618,7 @@ function SrDetailPanel({ sr: initialSr, t, isDark, onClose, onUpdate, loggedUser
                   { label: "Created By",  val: sr.created_by_name || "—", field: null },
                   { label: "Created At",  val: fmtTs(sr.created_at), field: null },
                   { label: "Updated At",  val: fmtTs(sr.updated_at), field: null },
+                  { label: "Updated By",  val: sr.updated_by_name || sr.created_by_name || "—", field: null },
                   { label: "Resolved At", val: sr.resolved_at ? fmtTs(sr.resolved_at) : "—", field: null },
                 ].map(row => (
                   <div key={row.label} className="flex items-center px-4 py-2.5 gap-3">
@@ -923,18 +924,18 @@ export function ServiceRequestModule({ t, isDark, loggedUser }: { t: any; isDark
       <div className={`flex flex-col flex-1 min-w-0 overflow-hidden ${selectedSr ? "md:max-w-[55%]" : ""}`}>
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {/* Header */}
-          <div className="flex items-center justify-between flex-shrink-0 gap-2">
+          <div className="flex flex-wrap items-center justify-between flex-shrink-0 gap-2">
             <div className="min-w-0">
               <h1 className={`hidden md:block text-lg font-bold ${t.text}`}>Service Requests</h1>
-              <p className={`text-xs ${t.textMuted}`}>{totalCount.toLocaleString("en-IN")} total · {SR_SORT_OPTIONS.find(o => o.value === sortBy)?.label || "Newest First"}</p>
+              <p className={`text-xs ${t.textMuted} truncate`}>{totalCount.toLocaleString("en-IN")} total · {SR_SORT_OPTIONS.find(o => o.value === sortBy)?.label || "Newest First"}</p>
             </div>
             <div className="flex items-center gap-2">
               <ExportCsvButton url={`/api/service-requests/export.csv?${new URLSearchParams(Object.entries({ status: statusFilter[0], priority: priorityFilter[0], category: categoryFilter[0], search }).filter(([, v]) => v) as [string, string][])}`} label="Export CSV" />
               <button onClick={() => { load(); loadStats(); }} className={`p-2 rounded-xl border ${t.border} ${t.textMuted} hover:text-blue-400 transition-all`}>
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
-              <button onClick={() => setShowCreate(true)} className="flex items-center gap-1.5 text-xs px-4 py-2 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 transition-all">
-                <Plus className="w-3.5 h-3.5" /> New SR
+              <button onClick={() => setShowCreate(true)} className="flex items-center gap-1.5 text-xs px-3 sm:px-4 py-2 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 transition-all whitespace-nowrap">
+                <Plus className="w-3.5 h-3.5" /> New<span className="hidden sm:inline"> SR</span>
               </button>
             </div>
           </div>
