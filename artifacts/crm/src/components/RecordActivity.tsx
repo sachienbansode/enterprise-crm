@@ -12,7 +12,8 @@ type Item =
   | { kind: "comment"; at: string; by: string; body: string; id: string }
   | { kind: "document"; at: string; by: string; name: string; id: string }
   | { kind: "interaction"; at: string; by: string; type: string; title?: string; body?: string; source?: string; id: string; meeting_id?: string }
-  | { kind: "task"; at: string; by: string; title: string; status: string; due?: string; owner?: string; id: string };
+  | { kind: "task"; at: string; by: string; title: string; status: string; due?: string; owner?: string; id: string }
+  | { kind: "task_event"; at: string; by: string; action: string; verb: string; title: string; comment?: string; from?: string; to?: string; task_id: string };
 
 const ago = (iso: string) => {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -47,7 +48,7 @@ export function RecordActivity({ type, id, t, refreshKey = 0 }: { type: "lead" |
 
   const icon = (k: Item["kind"]) => k === "comment" ? <MessageSquare className="w-3 h-3" /> : k === "edited" ? <Pencil className="w-3 h-3" />
     : k === "created" ? <PlusCircle className="w-3 h-3" /> : k === "deleted" ? <Trash2 className="w-3 h-3" />
-    : k === "interaction" ? <Phone className="w-3 h-3" /> : k === "task" ? <CheckSquare className="w-3 h-3" /> : <FileText className="w-3 h-3" />;
+    : k === "interaction" ? <Phone className="w-3 h-3" /> : k === "task" || k === "task_event" ? <CheckSquare className="w-3 h-3" /> : <FileText className="w-3 h-3" />;
 
   return (
     <div className="space-y-3">
@@ -70,13 +71,13 @@ export function RecordActivity({ type, id, t, refreshKey = 0 }: { type: "lead" |
         <ol className="space-y-3">
           {items.map((it, i) => (
             <li key={i} className="flex gap-2.5">
-              <div className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 ${it.kind === "comment" ? "bg-blue-500/15 text-blue-500" : it.kind === "document" ? "bg-emerald-500/15 text-emerald-500" : it.kind === "interaction" ? "bg-violet-500/15 text-violet-500" : it.kind === "task" ? "bg-amber-500/15 text-amber-500" : `${t.bgCard2} ${t.textMuted}`}`}>{icon(it.kind)}</div>
+              <div className={`mt-0.5 w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 ${it.kind === "comment" ? "bg-blue-500/15 text-blue-500" : it.kind === "document" ? "bg-emerald-500/15 text-emerald-500" : it.kind === "interaction" ? "bg-violet-500/15 text-violet-500" : it.kind === "task" || it.kind === "task_event" ? "bg-amber-500/15 text-amber-500" : `${t.bgCard2} ${t.textMuted}`}`}>{icon(it.kind)}</div>
               <div className="min-w-0 flex-1">
                 <div className="text-[11px]">
                   <span className={`font-semibold ${t.text}`}>{it.by || "System"}</span>{" "}
                   <span className={t.textMuted}>{it.kind === "comment" ? "commented" : it.kind === "edited" ? "made changes" : it.kind === "created" ? "created this record" : it.kind === "deleted" ? "deleted this record"
                     : it.kind === "interaction" ? `logged a ${String(it.type || "note").toLowerCase()}${it.source === "fireflies" ? " (Fireflies)" : it.source === "voice" ? " (voice)" : it.source === "recording" ? " (recorded)" : it.source === "teams" ? " (Teams)" : ""}`
-                    : it.kind === "task" ? (it.status === "Done" ? "completed a task" : "added a task") : "uploaded a document"}</span>
+                    : it.kind === "task" ? (it.status === "Done" ? "completed a task" : "added a task") : it.kind === "task_event" ? `${it.verb} a task` : "uploaded a document"}</span>
                   <span className={`${t.textMuted} ml-1`} title={full(it.at)}>· {ago(it.at)}</span>
                 </div>
                 {it.kind === "comment" && <div className={`mt-1 text-xs whitespace-pre-wrap break-words rounded-lg px-2.5 py-1.5 ${t.bgCard2} ${t.text}`}>{it.body}</div>}
@@ -86,6 +87,13 @@ export function RecordActivity({ type, id, t, refreshKey = 0 }: { type: "lead" |
                     {it.title && <div className="font-semibold">{it.title}</div>}
                     {it.body && <div className={`whitespace-pre-wrap break-words ${t.textSub}`}>{it.body}</div>}
                     {it.meeting_id && <button onClick={() => window.dispatchEvent(new CustomEvent("meeting:open", { detail: { id: it.meeting_id } }))} className="mt-1 text-[11px] text-violet-500 hover:underline">Open transcript →</button>}
+                  </div>
+                )}
+                {it.kind === "task_event" && (
+                  <div className={`mt-0.5 text-xs ${t.text}`}>
+                    <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("task:open", { detail: { id: it.task_id } }))} className="text-left hover:text-blue-500">{it.title}</button>
+                    {(it.action === "rescheduled" || it.action === "reassigned") && (it.from || it.to) && <span className={t.textMuted}> · {it.from ? `${String(it.from).slice(0, 10)} → ` : ""}{String(it.to || "—").slice(0, 10)}</span>}
+                    {it.comment && <div className={`mt-1 whitespace-pre-wrap break-words rounded-lg px-2.5 py-1.5 ${t.bgCard2}`}>“{it.comment}”</div>}
                   </div>
                 )}
                 {it.kind === "task" && (

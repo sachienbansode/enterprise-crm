@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { query } from "../lib/db";
+import { taskTrail, taskListWithTrail, TASK_VERB } from "../lib/taskEvents";
 import { logAudit } from "../lib/audit";
 
 // Activity timeline for a record: field edits (from the audit log), comments and document uploads,
@@ -66,9 +67,19 @@ router.get("/:type/:id", async (req, res) => {
     docs.rows.forEach(d => items.push({ kind: "document", at: d.created_at, by: d.user_name || "—", name: d.name, id: d.id }));
     inter.rows.forEach(i => items.push({ kind: "interaction", at: i.occurred_at, by: i.created_by_name || "—", type: i.type, title: i.title, body: i.summary, source: i.source, id: i.id, meeting_id: i.meeting_id }));
     tasks.rows.forEach(t => items.push({ kind: "task", at: t.completed_at || t.created_at, by: t.status === "Done" ? (t.owner_name || "—") : (t.created_by_name || "—"), title: t.title, status: t.status, due: t.due_date, owner: t.owner_name, id: t.id }));
+    // task trail: completed with a comment, rescheduled, reassigned, reopened, comments (added = the task item above)
+    for (const e of await taskTrail(col as any, id)) if (e.action !== "created")
+      items.push({ kind: "task_event", at: e.at, by: e.by_name || "—", action: e.action, verb: TASK_VERB[e.action] || e.action, title: e.title, comment: e.comment, from: e.from_value, to: e.to_value, task_id: e.task_id });
     items.sort((x, y) => new Date(y.at).getTime() - new Date(x.at).getTime());
     return res.json({ items });
   } catch (err: any) { return res.status(500).json({ error: err.message }); }
+});
+
+// Tasks of the record with each task's history (created, rescheduled, reassigned, completed with comment, reopened, comments)
+router.get("/:type/:id/tasks", async (req, res) => {
+  const { type, id } = req.params;
+  if (!TYPES.has(type) || !UUID.test(id)) return res.status(400).json({ error: "Invalid record" });
+  try { res.json({ data: await taskListWithTrail(type === "lead" ? "lead_id" : "deal_id", id) }); } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
 router.post("/:type/:id/comments", async (req, res) => {

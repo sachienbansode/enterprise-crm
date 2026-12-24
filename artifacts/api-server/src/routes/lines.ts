@@ -3,6 +3,7 @@ import { checkValues, todayIST } from "../lib/fieldRules";
 import { recordNoteChange } from "./notes";
 import { Router } from "express";
 import { query } from "../lib/db";
+import { taskTrail, taskListWithTrail, TASK_VERB } from "../lib/taskEvents";
 import { titleCase, NAME_FIELD } from "../lib/titleCase";
 import { logAudit } from "../lib/audit";
 import { userDesks, visibleNames, ownRecordsUserId } from "../lib/visibility";
@@ -200,6 +201,13 @@ async function deskRows(req: any, line: BusinessLine): Promise<any[]> {
             (SELECT row_to_json(x) FROM (SELECT d.id, d.deal_code FROM deals d WHERE d.lead_id=l.id AND d.stage <> 'deleted' ORDER BY d.created_at LIMIT 1) x) AS mandate
        FROM leads l LEFT JOIN clients c ON c.id=l.client_id LEFT JOIN users u ON u.id=l.assigned_rm_id WHERE ${w}`, p)).rows.map((r: any) => row(line, r));
 }
+/** Search words: the text itself, plus a short code expanded to the desk series ("ECM-77" / "ecm 77" → "ecm-1077"). */
+function searchTerms(raw: string): string[] {
+  const s = raw.trim().toLowerCase(); const out = [s];
+  const m = s.match(/^([a-z]{2,4})[\s-]?(\d{1,4})$/);
+  if (m) { const n = Number(m[2]); out.push(`${m[1]}-${m[2]}`); if (n < 1000) out.push(`${m[1]}-${1000 + n}`); }
+  return [...new Set(out)];
+}
 function inView(line: BusinessLine, r: any, f: Record<string, any>) {
   const st = stageOf(line, r.stage);
   const open = !st?.won && !st?.lost && !st?.hold;
@@ -226,7 +234,9 @@ router.get("/:line/records", async (req, res) => {
     const views = line.views.map(v => ({ id: v.id, label: v.label, count: all.filter(r => inView(line, r, v.filter)).length }));
     const view = line.views.find(v => v.id === q.view) || line.views[0];
     const tile = q.tile ? (line.tiles || []).find(x => x.id === q.tile) : undefined;   // tapped on the desk dashboard
-    let rows = all.filter(r => inView(line, r, tile ? tile.filter : view.filter));
+    // a search looks through every record of the desk (open, on hold, closed, lost), not just the current tab
+    const searching = !!q.q?.trim();
+    let rows = searching ? all.slice() : all.filter(r => inView(line, r, tile ? tile.filter : view.filter));
     const stages = line.stages.map(s => ({ id: s.id, label: s.label, color: s.color, count: rows.filter(r => r.stage === s.id).length })).filter(s => s.count);
     if (q.stage) rows = rows.filter(r => r.stage === q.stage);
     if (q.owner) rows = rows.filter(r => (q.owner === "me" ? r.owner_id === req.user?.id : r.owner_id === q.owner));
@@ -236,10 +246,18 @@ router.get("/:line/records", async (req, res) => {
     if (q.due === "week") rows = rows.filter(r => r.next_action_date && r.next_action_date <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10));
     if (q.due === "next7") rows = rows.filter(r => r.next_action_date && r.next_action_date >= new Date().toISOString().slice(0, 10) && r.next_action_date <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10));
     if (q.due === "none") rows = rows.filter(r => !r.next_action_date && !r.won && !r.lost);
-    if (q.q?.trim()) {
-      const s = q.q.trim().toLowerCase();
-      rows = rows.filter(r => [r.code, r.name, r.company, r.owner_name, r.next_action, ...Object.values(r.fields).map(v => (typeof v === "object" ? JSON.stringify(v) : v))]
+    let elsewhere: any[] = [];
+    if (searching) {
+      const terms = searchTerms(q.q);
+      const hit = (r: any) => terms.some(s => [r.code, r.name, r.company, r.owner_name, r.next_action, ...Object.values(r.fields).map(v => (typeof v === "object" ? JSON.stringify(v) : v))]
         .some(x => x != null && String(x).toLowerCase().includes(s)));
+      rows = rows.filter(hit);
+      // the same search on the user's other desks: "ECM-1003 is on the ECM desk"
+      for (const other of (await myLines(req.user)).filter(l => l.id !== line.id && l.vertical === line.vertical)) {
+        const found = (await deskRows(req, other)).filter(r => terms.some(s => [r.code, r.name, r.company].some(x => x != null && String(x).toLowerCase().includes(s))));
+        elsewhere.push(...found.slice(0, 5).map(r => ({ id: r.id, code: r.code, name: r.name || r.company, stage: r.stage_label, desk: other.id, desk_label: other.label })));
+      }
+      elsewhere = elsewhere.slice(0, 8);
     }
     const sort = q.sort || "updated";   // latest updated first
     const by: Record<string, (a: any, b: any) => number> = {
@@ -255,7 +273,8 @@ router.get("/:line/records", async (req, res) => {
       fee_cr: Math.round(rows.reduce((a, r) => a + (r.expected_fee || 0), 0) / 1e5) / 100,
       disbursed_cr: Math.round(rows.reduce((a, r) => a + (num(r.fields.disbursed_cr) || 0), 0) * 100) / 100 };
     const page = Math.max(1, parseInt(q.page || "1", 10) || 1);
-    res.json({ view: tile ? "" : view.id, tile: tile?.id || null, views, stages, totals, total: rows.length, page, rows: rows.slice((page - 1) * 50, page * 50) });
+    res.json({ view: tile ? "" : view.id, tile: tile?.id || null, views, stages, totals, total: rows.length, page, rows: rows.slice((page - 1) * 50, page * 50),
+      searching, elsewhere });
   } catch (e) { fail(res, e); }
 });
 
@@ -327,6 +346,10 @@ function deskErrors(line: BusinessLine, input: Record<string, any>, before: Reco
   const vals: Record<string, any> = {};
   for (const f of line.fields) if (f.k in input && !f.computed && !["company", "lenders", "tranches", "user", "select", "multi"].includes(f.kind)) vals[f.k] = input[f.k];
   const errs = checkValues(vals, defs, before);
+  // a field that appears for a choice (e.g. Pending item = Other → please specify) must then be filled
+  const merged = { ...before, ...input }; const blank = (x: any) => x == null || String(x).trim() === "";
+  for (const f of line.fields) if (f.showIf && f.requiredIf && f.showIf.in.includes(String(merged[f.showIf.k] ?? "")) && blank(merged[f.k]) && (f.k in input || f.showIf.k in input))
+    errs.push({ k: f.k, message: `${f.label.replace(/ — please specify$/i, "")}: please specify` });
   const tr = line.fields.find(f => f.kind === "tranches");
   if (tr && Array.isArray(input[tr.k])) {
     const t = todayIST(); let total = 0;
@@ -425,9 +448,16 @@ router.get("/records/:id", async (req, res) => {
     const { r, line } = await loadRecord(req, req.params.id);
     const events = (await query("SELECT action, field, field_label, from_value, to_value, comment, by_name, at FROM lead_events WHERE lead_id=$1 ORDER BY at DESC LIMIT 300", [r.id])).rows;
     if (!events.some((e: any) => e.action === "created")) events.push({ action: "created", to_value: stageOf(line, r.stage)?.label, by_name: r.created_by_name, at: r.created_at });
+    // tasks on this opportunity: the list (Tasks panel) and every change to them in the History
+    const trail = await taskTrail("lead_id", r.id);
+    const fmtV = (x: any) => (x && /^\d{4}-\d{2}-\d{2}/.test(x) ? String(x).slice(0, 10) : x);
+    for (const e of trail) events.push({ action: "task", field_label: `Task “${e.title}” ${TASK_VERB[e.action] || e.action}`, from_value: e.action === "rescheduled" || e.action === "reassigned" ? fmtV(e.from_value) : null,
+      to_value: e.action === "rescheduled" || e.action === "reassigned" ? fmtV(e.to_value) : null, comment: e.comment, by_name: e.by_name, at: e.at, task_id: e.task_id });
+    events.sort((a: any, b: any) => new Date(b.at).getTime() - new Date(a.at).getTime());
+    const taskList = await taskListWithTrail("lead_id", r.id);
     const tasks = (await query("SELECT COUNT(*) FILTER (WHERE status='Open')::int AS open FROM tasks WHERE lead_id=$1", [r.id])).rows[0];
     const editable = !ownRecordsUserId() || r.assigned_rm_id === req.user?.id || r.created_by === req.user?.id;
-    res.json({ line: line.id, ...row(line, r), events, open_tasks: tasks?.open || 0, can_edit: editable,
+    res.json({ line: line.id, ...row(line, r), events, tasks: taskList, open_tasks: tasks?.open || 0, can_edit: editable,
       can_convert: line.convertTo === "mandate" && !r.mandate && stageIdx(line, r.stage) >= stageIdx(line, "mandate") });
   } catch (e) { fail(res, e); }
 });

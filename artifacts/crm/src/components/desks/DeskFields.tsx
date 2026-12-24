@@ -7,7 +7,10 @@ import { createPortal } from "react-dom";
 import { Plus, Trash2, Search, Building2, Check, X } from "lucide-react";
 
 // Field controls for business-line desks. Phone-first: 16px inputs (no iOS zoom), 44px targets, pills for short option lists.
-export type DeskField = { k: string; label: string; kind: string; options?: string[]; section: string; core?: string; required?: boolean; help?: string; list?: boolean; card?: boolean; computed?: boolean; placeholder?: string };
+/** Conditional field (showIf): shown when the other field has one of the values, or when it already holds something. */
+export const fieldVisible = (f: { k: string; showIf?: { k: string; in: string[] } }, vals: Record<string, any>) =>
+  !f.showIf || f.showIf.in.includes(String(vals?.[f.showIf.k] ?? "")) || (vals?.[f.k] != null && String(vals[f.k]).trim() !== "");
+export type DeskField = { k: string; label: string; kind: string; options?: string[]; section: string; core?: string; required?: boolean; help?: string; list?: boolean; card?: boolean; computed?: boolean; placeholder?: string; showIf?: { k: string; in: string[] }; requiredIf?: boolean; };
 
 export const inputCls = "w-full h-11 px-3 text-base sm:text-sm rounded-xl border border-slate-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-slate-900 dark:text-gray-100 placeholder:text-slate-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500";
 export const areaCls = inputCls.replace("h-11", "min-h-[88px] py-2.5");
@@ -178,7 +181,7 @@ export function Sheet({ title, sub, onClose, children, footer, wide, form, nav, 
     window.addEventListener("keydown", h); openSheets++; document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", h); if (--openSheets <= 0) { openSheets = 0; document.body.style.overflow = ""; } };
   }, [onClose]);
-  const box = form ? formBox(full) : `w-full h-full sm:h-auto sm:max-h-[92vh] ${wide ? "sm:max-w-3xl" : "sm:max-w-xl"} sm:rounded-2xl`;
+  const box = form ? formBox(full) : `w-full h-full sm:h-auto sm:max-h-[92vh] ${wide ? "sm:max-w-3xl lg:max-w-5xl xl:max-w-6xl" : "sm:max-w-xl"} sm:rounded-2xl`;
   return createPortal(
     <div className={`fixed inset-0 z-[70] bg-black/50 flex sm:items-center justify-center ${form && full ? "" : "sm:p-4"}`} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={`${box} bg-slate-50 dark:bg-gray-950 shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-4 duration-200`}>

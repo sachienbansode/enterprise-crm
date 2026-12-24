@@ -5,7 +5,8 @@ import { Maximize2, Minimize2 } from "lucide-react";
 // a section rail on the left (jump + filled counts + scroll-spy), and sections as cards in a 2–3 column grid.
 const KEY = "niytri_form_full";
 export function useFullForm(): [boolean, () => void] {
-  const [full, setFull] = useState(() => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } });
+  // remembered choice; first time: full screen on laptop-size screens (≤ 1600 px wide), large window on bigger monitors
+  const [full, setFull] = useState(() => { try { const v = localStorage.getItem(KEY); return v ? v === "1" : window.innerWidth <= 1600; } catch { return false; } });
   const toggle = () => setFull(f => { try { localStorage.setItem(KEY, f ? "0" : "1"); } catch { /* */ } return !f; });
   return [full, toggle];
 }
@@ -14,7 +15,7 @@ export function ExpandToggle({ full, onToggle, className = "" }: { full: boolean
     className={`hidden sm:inline-flex w-10 h-10 rounded-xl items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800 flex-shrink-0 ${className}`}>{full ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}</button>;
 }
 /** Container classes for a form card: wide on computers, full screen when asked; always full screen on phones. */
-export const formBox = (full: boolean) => full ? "w-full h-full sm:rounded-none" : "w-full h-full sm:h-[92vh] sm:max-w-5xl xl:max-w-6xl sm:rounded-2xl";
+export const formBox = (full: boolean) => full ? "w-full h-full sm:rounded-none" : "w-full h-full sm:h-[94vh] sm:max-w-6xl xl:max-w-7xl sm:rounded-2xl";
 
 export type NavItem = { id: string; label: string; filled?: number; total?: number; required?: boolean; error?: boolean };
 /** Left rail: section names with "3/7", click to jump, highlights the section in view. Hidden on phones. */

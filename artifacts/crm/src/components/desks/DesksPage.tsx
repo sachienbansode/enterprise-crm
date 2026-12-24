@@ -138,6 +138,12 @@ export default function DesksPage({ t, vertical = "ib" }: { t: any; vertical?: s
             <SlidersHorizontal className="w-4 h-4" /><span className="hidden sm:inline">Filters</span>{filterCount > 0 && <span className="text-[11px] font-bold">{filterCount}</span>}
           </button>
         </div>
+        {data?.searching && <div className="text-[12.5px] text-slate-500" data-search-note>
+          Searching all {cfg?.label || ""} records — open, on hold, closed and lost{data.total ? ` · ${data.total} found` : " · none found here"}.
+          {(data.elsewhere || []).length > 0 && <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><span>Also on other desks:</span>
+            {data.elsewhere.map((e: any) => <button key={e.id} onClick={() => { setDesk(e.desk); setOpenId(e.id); }} className="h-7 px-2.5 rounded-full border border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-[12px] hover:bg-blue-50 dark:hover:bg-blue-950/40">
+              <span className="font-mono">{e.code}</span> {e.name} · {e.desk_label} →</button>)}</div>}
+        </div>}
         {/* stage chips + totals */}
         {data?.stages?.length > 1 && <div className="flex flex-wrap gap-1.5">
           {data.stages.map((s: any) => (

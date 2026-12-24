@@ -6,6 +6,7 @@ import { join } from "path";
 import { query } from "../lib/db";
 import { encrypt, decrypt } from "../lib/crypto";
 import { requireAdmin } from "../lib/session";
+import { isReadOnlyRole } from "../lib/visibility";
 import { logAudit } from "../lib/audit";
 import { aiComplete, aiTranscribe } from "./ai";
 import { saveInteraction } from "./interactions";
@@ -281,7 +282,8 @@ async function publish(id: string) {
   const m = (await query("SELECT * FROM meetings WHERE id=$1", [id])).rows[0];
   if (!m) return;
   const segs: Seg[] = m.segments || [];
-  const sum = await summarize(m, segs, m.speakers || {});
+  // a summary edited by hand stays as written — re-summaries (e.g. after correcting speakers) don't overwrite it
+  const sum = m.summary?.edited ? m.summary : await summarize(m, segs, m.speakers || {});
   const people = Object.values<any>(m.speakers || {}).map(s => s.name);
   const owner = m.organizer_id ? (await query("SELECT id, name, role FROM users WHERE id=$1", [m.organizer_id])).rows[0] : null;
   const user = owner ? { id: owner.id, name: owner.name, role: owner.role } : { id: m.created_by, name: m.created_by_name || "System" };
@@ -297,7 +299,8 @@ async function publish(id: string) {
     interactionId = it?.id || null;
     if (interactionId) await query("UPDATE interactions SET meeting_id=$1 WHERE id=$2", [m.id, interactionId]);
   } else {
-    await query("UPDATE interactions SET title=COALESCE($1,title), summary=COALESCE($2,summary), attendees=$3::jsonb WHERE id=$4",
+    if (m.summary?.edited) await query("UPDATE interactions SET attendees=$1::jsonb WHERE id=$2", [JSON.stringify(people.map(n => ({ name: n }))), interactionId]);
+    else await query("UPDATE interactions SET title=COALESCE($1,title), summary=COALESCE($2,summary), attendees=$3::jsonb WHERE id=$4",
       [sum?.title, sum?.summary, JSON.stringify(people.map(n => ({ name: n }))), interactionId]);
   }
   await query("UPDATE meetings SET summary=$1::jsonb, interaction_id=$2, status='transcribed', error=NULL, updated_at=NOW() WHERE id=$3", [JSON.stringify(sum), interactionId, id]);
@@ -467,6 +470,13 @@ const canSee = async (req: any, id: string) => {
   return null;
 };
 
+/** Change a meeting (title, links, speakers, summary): someone who can see it and isn't on a view-only role. Business Head is view-only. */
+const canEdit = async (req: any, id: string) => {
+  const m = await canSee(req, id); if (!m) return { m: null, err: 404 };
+  if (isReadOnlyRole(req.user?.role) || /business head/i.test(req.user?.role || "")) return { m: null, err: 403 };
+  return { m, err: 0 };
+};
+
 // Start an in-person recording
 meetingsRouter.post("/", async (req, res) => {
   const b = req.body || {};
@@ -599,13 +609,13 @@ meetingsRouter.get("/:id", async (req, res) => {
   if (!m) return res.status(404).json({ error: "Not found" });
   const c = m.client_id ? (await query("SELECT name FROM clients WHERE id=$1", [m.client_id])).rows[0] : null;
   const { audio_path, ...rest } = m;
-  res.json({ ...rest, company: c?.name || null, has_audio: !!(audio_path && existsSync(audio_path)) || !!m.recording_id });
+  res.json({ ...rest, company: c?.name || null, has_audio: !!(audio_path && existsSync(audio_path)) || !!m.recording_id, can_edit: !isReadOnlyRole(req.user?.role) && !/business head/i.test(req.user?.role || "") });
 });
 
 // Correct who-is-who; the transcript, summary and timeline entry update
 meetingsRouter.patch("/:id/speakers", async (req, res) => {
-  const m = await canSee(req, req.params.id);
-  if (!m) return res.status(404).json({ error: "Not found" });
+  const { m, err } = await canEdit(req, req.params.id);
+  if (!m) return res.status(err).json({ error: err === 403 ? "Your role is view-only" : "Not found" });
   const map = req.body?.speakers || {};
   const speakers = { ...(m.speakers || {}) };
   for (const [k, v] of Object.entries<any>(map)) {
@@ -619,8 +629,30 @@ meetingsRouter.patch("/:id/speakers", async (req, res) => {
   res.json({ ok: true, speakers });
 });
 
+// Edit the AI summary by hand: summary, key points, action items. Marked as edited, so a later re-summary (speaker change) keeps it;
+// the meeting note on the company / opportunity timeline gets the same text.
+meetingsRouter.patch("/:id/summary", async (req, res) => {
+  const { m, err } = await canEdit(req, req.params.id);
+  if (!m) return res.status(err).json({ error: err === 403 ? "Your role is view-only" : "Not found" });
+  const b = req.body || {}; const txt = (x: any, n: number) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const summary = txt(b.summary, 4000);
+  if (summary.length < 3) return res.status(400).json({ error: "The summary can't be empty" });
+  const key_points = (Array.isArray(b.key_points) ? b.key_points : []).map((x: any) => txt(x, 500)).filter(Boolean).slice(0, 30);
+  const action_items = (Array.isArray(b.action_items) ? b.action_items : []).map((a: any) => ({ title: txt(a?.title, 300), owner: txt(a?.owner, 120) || null,
+    due_date: /^\d{4}-\d{2}-\d{2}$/.test(String(a?.due_date || "")) ? a.due_date : null })).filter((a: any) => a.title).slice(0, 30);
+  const before = m.summary || {};
+  const next = { ...before, summary, key_points, action_items, edited: { by: req.user?.name || null, at: new Date().toISOString() } };
+  await query("UPDATE meetings SET summary=$1::jsonb, updated_at=NOW() WHERE id=$2", [JSON.stringify(next), m.id]);
+  if (m.interaction_id) await query("UPDATE interactions SET summary=$1, key_points=$2::jsonb WHERE id=$3", [summary, JSON.stringify(key_points), m.interaction_id]).catch(() => {});
+  await logAudit({ entityType: "meeting", entityId: m.id, action: "UPDATE", userId: req.user?.id, userName: req.user?.name, userRole: req.user?.role,
+    before: { summary: before.summary, key_points: before.key_points, action_items: before.action_items }, after: { summary, key_points, action_items }, recordDisplay: m.title || "Meeting summary" } as any);
+  res.json({ ok: true, summary: next });
+});
+
 meetingsRouter.patch("/:id", async (req, res) => {
   const b = req.body || {};
+  const { m: own, err } = await canEdit(req, req.params.id);
+  if (!own) return res.status(err).json({ error: err === 403 ? "Your role is view-only" : "Not found" });
   try {
     const r = await query("UPDATE meetings SET title=COALESCE($1,title), client_id=COALESCE($2,client_id), lead_id=COALESCE($3,lead_id), updated_at=NOW() WHERE id=$4 RETURNING id",
       [clean(b.title), UUID.test(b.client_id || "") ? b.client_id : null, UUID.test(b.lead_id || "") ? b.lead_id : null, req.params.id]);

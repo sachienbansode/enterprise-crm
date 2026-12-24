@@ -41,7 +41,8 @@ import { useVoiceFormRequest } from "./lib/voice";
 import AboutPage from "./components/AboutPage";
 import UpdateBanner from "./components/UpdateBanner";
 import { versionLabel, APP_VERSION } from "./lib/version";
-import { useOpenRequest } from "./lib/openRecord";
+import { useOpenRequest, openRecord } from "./lib/openRecord";
+import { TaskDetail } from "./components/TaskDialogs";
 import { useAppSettings, saveAppSettings, getAppSettings, loadAppSettings } from "./lib/appSettings";
 import { parseINR, fmtINR, fmtINRStr, getUnit, setUnit, type CurrUnit } from "./lib/money";
 // NC-26: opportunity vs linked deal value — "differs" when both are amounts and they are more than 0.5% apart
@@ -890,6 +891,24 @@ function NotificationBell({ loggedUser, t }: { loggedUser: any; t: ReturnType<ty
     setUnreadCount(c => Math.max(0, c - 1));
   };
 
+  // Click a notification → open what it is about (the opportunity, task, SR, client, meeting…), not just mark it read
+  const openNotif = async (n: any) => {
+    if (!n.read) markRead(n.id);
+    setOpen(false);
+    const et = String(n.entity_type || ""), id = n.entity_id;
+    if (et === "task" && id) { window.dispatchEvent(new CustomEvent("task:open", { detail: { id } })); return; }
+    if (et === "meeting" && id) { window.dispatchEvent(new CustomEvent("meeting:open", { detail: { id } })); return; }
+    if (et === "ai_lesson") { window.location.hash = "#/admin/admin-ai-learning"; return; }
+    if (["lead", "deal", "client", "service_request", "interaction"].includes(et) && id) {
+      const r = await fetch(`${API_BASE}/api/search/record?type=${et}&id=${id}`).catch(() => null);
+      if (!r?.ok) { appToast(r?.status === 404 ? "That record isn't available to you any more (or was removed)" : "Couldn't open it", "error"); return; }
+      const d = await r.json();
+      if (d.kind === "callaudit") { window.location.hash = d.vertical === "AMC" ? "#/amc/callaudits" : "#/main/callaudits"; return; }
+      openRecord(d.kind, d); return;
+    }
+    if (n.type === "meeting") { window.location.hash = "#/main/calendar"; return; }
+  };
+
   const markAllRead = async () => {
     await fetch(`${API_BASE}/api/notifications/read-all`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: loggedUser?.id }) }).catch(() => {});
     setNotifs(n => n.map(x => ({ ...x, read: true })));
@@ -946,7 +965,7 @@ function NotificationBell({ loggedUser, t }: { loggedUser: any; t: ReturnType<ty
             {notifs.length === 0 ? (
               <div className={`text-xs ${t.textMuted} text-center py-6`}>No notifications</div>
             ) : notifs.map(n => (
-              <div key={n.id} onClick={() => markRead(n.id)}
+              <div key={n.id} onClick={() => openNotif(n)} title="Open"
                 className={`flex items-start gap-2.5 px-3 py-2.5 cursor-pointer border-b last:border-0 ${t.border} ${n.read ? "" : (isDark ? "bg-blue-950/20" : "bg-blue-50")} ${t.rowHover}`}>
                 <div className="mt-0.5 flex-shrink-0">{iconForType(n.type)}</div>
                 <div className="flex-1 min-w-0">
@@ -8617,6 +8636,8 @@ export function CRMApp() {
   const [quickLogDefaults, setQuickLogDefaults] = useState<any | null>(null);
   const [recorderDefaults, setRecorderDefaults] = useState<any | null>(null);
   const [openMeetingId, setOpenMeetingId] = useState<string | null>(null);
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  useEffect(() => { const h = (e: any) => e.detail?.id && setOpenTaskId(e.detail.id); window.addEventListener("task:open", h); return () => window.removeEventListener("task:open", h); }, []);
   useEffect(() => {
     const r = (e: any) => setRecorderDefaults(e.detail || {});
     const m = (e: any) => e.detail?.id && setOpenMeetingId(e.detail.id);
@@ -8823,6 +8844,7 @@ export function CRMApp() {
     <div className={`flex h-screen w-screen ${t.bg} overflow-hidden relative`}>
       <MeetingRecorder open={!!recorderDefaults} defaults={recorderDefaults || undefined} currentUser={loggedUser} onClose={() => setRecorderDefaults(null)} />
       {openMeetingId && <MeetingView id={openMeetingId} onClose={() => setOpenMeetingId(null)} />}
+      {openTaskId && <TaskDetail id={openTaskId} onClose={() => setOpenTaskId(null)} onChanged={() => window.dispatchEvent(new CustomEvent("quicklog:saved"))} />}
       {openPersonId && <PersonView id={openPersonId} onClose={() => setOpenPersonId(null)} />}
       <EmailComposer />
       <DialogHost />

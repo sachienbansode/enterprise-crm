@@ -5,9 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Pencil, ArrowRightLeft, MessageSquarePlus, ListTodo, Briefcase, Phone, Mail, ChevronRight, RefreshCw, History, PauseCircle, XCircle, CheckCircle2, Circle, Globe, CalendarClock, UserCheck, PlusCircle, MessageSquare, FileText, Activity, Info } from "lucide-react";
 import { appToast } from "../../lib/dialog";
 import { RecordActivity, RecordDocuments } from "../RecordActivity";
+import { TaskHistory } from "../TaskHistory";
 import { DeskForm, deskVoiceFields } from "./DeskForm";
 import { useVoiceTarget, type VoiceResult } from "../../lib/voice";
-import { Sheet, inputCls, areaCls, showValue, cr, fmtDate, type DeskField } from "./DeskFields";
+import { Sheet, inputCls, areaCls, showValue, cr, fmtDate, fieldVisible, type DeskField } from "./DeskFields";
 
 const stamp = (s?: string) => (s ? new Date(s).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 const EV: Record<string, { icon: any; tone: string; label: string }> = {
@@ -15,6 +16,7 @@ const EV: Record<string, { icon: any; tone: string; label: string }> = {
   edited: { icon: Pencil, tone: "text-slate-500", label: "Updated" }, rescheduled: { icon: CalendarClock, tone: "text-amber-500", label: "Follow-Up Moved" },
   reassigned: { icon: UserCheck, tone: "text-indigo-500", label: "Reassigned" }, comment: { icon: MessageSquare, tone: "text-sky-500", label: "Comment" },
   mandate: { icon: Briefcase, tone: "text-emerald-600", label: "Mandate Created" },
+  task: { icon: ListTodo, tone: "text-teal-500", label: "Task" },
 };
 
 /** Move the stage: next stage first, reasons for On hold / Dropped / Lost, optional comment. */
@@ -104,7 +106,7 @@ function TaskSheet({ rec, cfg, onClose }: { rec: any; cfg: any; onClose: () => v
 
 export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg: any; t: any; onClose: () => void; onChanged: () => void }) {
   const [rec, setRec] = useState<any>(null); const [err, setErr] = useState("");
-  const [tab, setTab] = useState<"details" | "history" | "activity" | "docs">("details");
+  const [tab, setTab] = useState<"details" | "history" | "tasks" | "activity" | "docs">("details");
   const [edit, setEdit] = useState(false); const [move, setMove] = useState(false); const [task, setTask] = useState(false);
   const [note, setNote] = useState(""); const [showEmpty, setShowEmpty] = useState(false); const [rk, setRk] = useState(0);
   const load = useCallback(() => fetch(`/api/lines/records/${id}`).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); setRec(d); }).catch(e => setErr(e.message)), [id]);
@@ -184,17 +186,18 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
           </div>
         )}
         {/* tabs */}
-        <div className="flex bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-2xl p-1">
-          {([["details", "Details", Info], ["history", "History", History], ["activity", "Activity", Activity], ["docs", "Files", FileText]] as const).map(([k, l, I]) => (
-            <button key={k} onClick={() => setTab(k)} className={`flex-1 h-10 rounded-xl text-[13px] font-medium flex items-center justify-center gap-1.5 ${tab === k ? "bg-blue-600 text-white" : "text-slate-600 dark:text-gray-300"}`}><I className="w-4 h-4" />{l}</button>
+        <div className="flex flex-wrap bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-2xl p-1">
+          {([["details", "Details", Info], ["history", "History", History], ["tasks", `Tasks${rec.tasks?.length ? ` (${rec.tasks.length})` : ""}`, ListTodo], ["activity", "Activity", Activity], ["docs", "Files", FileText]] as const).map(([k, l, I]) => (
+            <button key={k} onClick={() => setTab(k as any)} className={`flex-1 min-w-[4.5rem] h-10 rounded-xl text-[13px] font-medium flex items-center justify-center gap-1.5 ${tab === k ? "bg-blue-600 text-white" : "text-slate-600 dark:text-gray-300"}`}><I className="w-4 h-4" />{l}</button>
           ))}
         </div>
         {tab === "details" && <>
+          <div className="grid lg:grid-cols-2 gap-3 items-start">
           {cfg.sections.map((sec: string) => {
-            const fs = fields.filter(x => x.section === sec && (x.core === "notes" || showEmpty || showValue(x, f[x.k], cfg.team) !== "—" || x.kind === "lenders" && (f.lenders || []).length));
+            const fs = fields.filter(x => x.section === sec && fieldVisible(x, f) && (x.core === "notes" || showEmpty || showValue(x, f[x.k], cfg.team) !== "—" || x.kind === "lenders" && (f.lenders || []).length));
             if (!fs.length) return null;
             return (
-              <div key={sec} className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5">
+              <div key={sec} className={`rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5 ${fs.some(x => x.core === "notes" || ["lenders", "tranches", "textarea"].includes(x.kind)) ? "lg:col-span-2" : ""}`}>
                 <div className="text-[13px] font-semibold text-slate-500 uppercase tracking-wide mb-2">{sec}</div>
                 <div className="space-y-2.5">{fs.map(x => x.core === "notes" ? (
                   <div key={x.k}><div className="text-[13px] text-slate-500 mb-1.5">{x.label}</div><NotesTrail type="lead" id={rec.id} canAdd refreshKey={rk} /></div>
@@ -215,6 +218,7 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
               </div>
             );
           })}
+          </div>
           {rec.client_id && <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3.5"><InvestorLinks mode="lead" leadId={rec.id} companyId={rec.client_id} /></div>}
           <button onClick={() => setShowEmpty(s => !s)} className="w-full h-10 text-sm text-blue-600 dark:text-blue-400">{showEmpty ? "Hide Empty Fields" : "Show All Fields"}</button>
           <div className="text-[12px] text-slate-400 text-center pb-2">{(() => {
@@ -240,6 +244,7 @@ export function DeskRecord({ id, cfg, t, onClose, onChanged }: { id: string; cfg
             </ol>
           </div>
         )}
+        {tab === "tasks" && <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3"><TaskHistory tasks={rec.tasks || []} empty="No tasks yet — use Task above to add one." /></div>}
         {tab === "activity" && <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3"><RecordActivity type="lead" id={rec.id} t={t} refreshKey={rk} /></div>}
         {tab === "docs" && <div className="rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-3"><RecordDocuments type="lead" id={rec.id} vertical="Investment Banking" clientId={rec.client_id} t={t} /></div>}
       </div>

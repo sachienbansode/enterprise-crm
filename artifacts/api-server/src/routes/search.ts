@@ -62,9 +62,27 @@ searchRouter.get("/", async (req, res) => {
 
 // ─── GET /api/search/code?c=SR-1011 — open a record from its code (links in NI answers, notes) ───
 // Same access rules as the lists: a code the user may not see answers 404.
-searchRouter.get("/code", async (req, res) => {
+// GET /api/search/record?type=lead|deal|client|service_request|interaction&id=… — the same, from a record id (notifications)
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+searchRouter.get("/record", async (req, res) => {
   try {
-    const c = String(req.query.c || "").trim().toUpperCase();
+    const type = String(req.query.type || ""), id = String(req.query.id || "");
+    if (!UUID_RE.test(id)) return res.status(400).json({ error: "Invalid id" });
+    let code: string | null = null;
+    if (type === "lead") code = (await query("SELECT lead_code FROM leads WHERE id=$1", [id])).rows[0]?.lead_code;
+    else if (type === "deal") code = (await query("SELECT deal_code FROM deals WHERE id=$1", [id])).rows[0]?.deal_code;
+    else if (type === "client") code = (await query("SELECT client_code FROM clients WHERE id=$1", [id])).rows[0]?.client_code;
+    else if (type === "service_request") code = (await query("SELECT sr_code FROM service_requests WHERE id=$1", [id])).rows[0]?.sr_code;
+    else if (type === "interaction") code = (await query(`SELECT COALESCE(l.lead_code, d.deal_code, c.client_code) AS code FROM interactions i LEFT JOIN leads l ON l.id=i.lead_id
+                                                            LEFT JOIN deals d ON d.id=i.deal_id LEFT JOIN clients c ON c.id=i.client_id WHERE i.id=$1`, [id])).rows[0]?.code;
+    if (!code) return res.status(404).json({ error: "Not found" });
+    return resolveCode(req, res, code);
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+searchRouter.get("/code", (req, res) => resolveCode(req, res));
+async function resolveCode(req: any, res: any, code?: string) {
+  try {
+    const c = String(code ?? req.query.c ?? "").trim().toUpperCase();
     if (!/^[A-Z]{2,5}(-[A-Z])?-?[A-Z]?\d{2,}$/.test(c)) return res.status(400).json({ error: "Not a record code" });
     const names = await visibleNames(), ids = await visibleIds();
     if (/^SR-/.test(c)) {
@@ -89,4 +107,4 @@ searchRouter.get("/code", async (req, res) => {
     const r = (await query(`SELECT l.id, l.vertical FROM leads l WHERE upper(l.lead_code)=$1 AND l.stage <> 'deleted' AND l.vertical = ANY($2) AND ${deskSql("l")}`, [c, names])).rows[0];
     return r ? res.json({ kind: "lead", ...r }) : res.status(404).json({ error: "Not found" });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
-});
+}

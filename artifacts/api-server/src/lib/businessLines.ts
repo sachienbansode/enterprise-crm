@@ -10,6 +10,8 @@
 export type LineField = {
   k: string; label: string; kind: string; options?: string[]; section: string; core?: string; required?: boolean;
   help?: string; list?: boolean; card?: boolean; computed?: boolean; placeholder?: string;
+  /** shown only when another field has one of these values (or this field already has a value); requiredIf: then it must be filled */
+  showIf?: { k: string; in: string[] }; requiredIf?: boolean;
 };
 export type LineStage = { id: string; label: string; color: string; won?: boolean; lost?: boolean; hold?: boolean; reasons?: string[] };
 export type LineView = { id: string; label: string; filter: Record<string, any> };
@@ -49,6 +51,7 @@ const followUp = (section = "Next step"): LineField[] => [
   { k: "pending_on", label: "Presently pending on (person)", kind: "text", section, placeholder: "Name of the person the next action is waiting on" },
   { k: "pending_item", label: "Pending item", kind: "text", section, placeholder: "Pitch deck, financials, valuation…" },
 ];
+export const NO_WORK_REASONS = ["No current requirement", "Timing not right", "Valuation mismatch", "No response", "Not a strategic fit", "Internal / promoter decision", "Mandate given to another advisor", "Other", "Not applicable / not assessed"];
 export const ECM_PENDING_ITEMS = ["PPT", "Report", "Company valuation", "Investor data", "Financial model", "Meeting", "Other"];
 const lenderBlock = (section = "Lenders"): LineField[] => [
   { k: "lenders", label: "Potential lenders", kind: "lenders", section, help: "Each lender approached for this mandate, with where the discussion stands." },
@@ -98,7 +101,8 @@ const RAW_LINES: BusinessLine[] = [
       { k: "coverage_status", label: "Coverage status", kind: "select", options: ["Active Coverage", "Nurture", "Dormant", "Closed"], section: "Coverage", list: true },
       { k: "current_engagement", label: "Current engagement", kind: "select", options: ["Initial Meeting", "Follow-up", "Information Awaited", "Opportunity Identified", "Mandate Discussion", "No Active Discussion"], section: "Coverage", list: true },
       { k: "work_status", label: "Work status", kind: "select", options: ["No Current Work", "Potential Opportunity", "Pitching", "Active Mandate", "Completed", "Lost"], section: "Coverage", list: true, card: true },
-      { k: "no_work_reason", label: "Why no current work (comments)", kind: "select", options: ["No current requirement", "Timing not right", "Valuation mismatch", "No response", "Not a strategic fit", "Internal / promoter decision", "Mandate given to another advisor", "Other", "Not applicable / not assessed"], section: "Coverage" },
+      { k: "no_work_reason", label: "Why no current work", kind: "select", options: NO_WORK_REASONS, section: "Coverage" },
+      { k: "no_work_comment", label: "Why no current work (comments)", kind: "textarea", section: "Coverage", placeholder: "Context — what the client said, when to revisit" },
       { k: "transaction_type", label: "Transaction type", kind: "select", options: ["Primary Fundraise", "Secondary", "M&A Advisory", "Pre-IPO", "IPO / Capital Markets", "Debt Raise", "Strategic Partnership", "Other", "Not Yet Identified"], section: "Transaction", list: true },
       { k: "potential_raise_cr", label: "Potential raise / deal size (₹ Cr)", kind: "money", core: "value", section: "Transaction", list: true, card: true },
       { k: "priority", label: "Priority", kind: "select", options: ["High", "Medium", "Low"], core: "priority", section: "Transaction", list: true },
@@ -294,13 +298,15 @@ const RAW_LINES: BusinessLine[] = [
       { k: "expected_mandate_date", label: "Expected mandate closure date", kind: "date", core: "close_date", section: "Mandate" },
       { k: "present_status", label: "Present status", kind: "select", options: ["Under Process", "Under Discussion", "Awaiting Management Decision", "Awaiting Client", "Completed"], section: "Mandate" },
       { k: "pipeline_category", label: "Pipeline category", kind: "select", options: ["Live", "Upcoming", "Other Transaction"], section: "Mandate", list: true, card: true },
+      { k: "no_work_reason", label: "Why no current work", kind: "select", options: NO_WORK_REASONS, section: "Mandate" },
+      { k: "no_work_comment", label: "Why no current work (comments)", kind: "textarea", section: "Mandate", placeholder: "Context — what the client said, when to revisit" },
       { k: "priority", label: "Priority", kind: "select", options: ["High", "Medium", "Low"], core: "priority", section: "Mandate", list: true, help: "1 = High, 2 = Medium, 3 = Low" },
       { k: "lead_received", label: "Lead received date", kind: "date", section: "Dates" },
       { k: "first_interaction", label: "First interaction date", kind: "date", section: "Dates" },
       { k: "last_meeting", label: "Last meeting date", kind: "date", section: "Dates" },
       ...followUp().flatMap(f => f.k !== "pending_item" ? [f] : [
         { k: "pending_item", label: "Pending item", kind: "select", options: ECM_PENDING_ITEMS, section: f.section },
-        { k: "pending_note", label: "Pending item details", kind: "text", section: f.section, placeholder: "Anything specific about what is pending" },
+        { k: "pending_note", label: "Other pending item — please specify", kind: "text", section: f.section, placeholder: "What is pending", showIf: { k: "pending_item", in: ["Other"] }, requiredIf: true },
       ]),
       { k: "latest_update", label: "Remarks", kind: "textarea", core: "notes", section: "Notes" },
     ],

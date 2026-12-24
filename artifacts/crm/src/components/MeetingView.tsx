@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X, RefreshCw, Video, Mic, Play, AlertTriangle, CheckCircle2, Search, Sparkles, Download, Trash2 } from "lucide-react";
+import { X, RefreshCw, Video, Mic, Play, AlertTriangle, CheckCircle2, Search, Sparkles, Download, Trash2, Pencil, Plus } from "lucide-react";
 import { appConfirm, appToast } from "../lib/dialog";
 
 // Meeting transcript: who said what (speakers named), summary, action items, and audio/recording playback.
@@ -29,6 +29,20 @@ export function MeetingView({ id, onClose }: { id: string; onClose: () => void }
   const [otherName, setOtherName] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
+  // edit the AI summary by hand (summary, key points, action items) — kept even if the summary is re-made later
+  const [es, setEs] = useState<null | { summary: string; points: string; items: { title: string; owner: string; due_date: string }[] }>(null);
+  const [esBusy, setEsBusy] = useState(false);
+  const startEdit = () => setEs({ summary: m.summary?.summary || "", points: (m.summary?.key_points || []).join("\n"),
+    items: (m.summary?.action_items || []).map((a: any) => ({ title: a.title || "", owner: a.owner || "", due_date: (a.due_date || "").slice(0, 10) })) });
+  const saveEdit = async () => {
+    if (!es) return; if (es.summary.trim().length < 3) { appToast("The summary can't be empty", "error"); return; }
+    setEsBusy(true);
+    const r = await fetch(`/api/meetings/${id}/summary`, { method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ summary: es.summary, key_points: es.points.split("\n").map(x => x.trim()).filter(Boolean), action_items: es.items.filter(a => a.title.trim()) }) });
+    const d = await r.json().catch(() => ({})); setEsBusy(false);
+    if (!r.ok) { appToast(d.error || "Could not save", "error"); return; }
+    appToast("Summary saved", "success"); setEs(null); load(); window.dispatchEvent(new CustomEvent("company:changed"));
+  };
   const [q, setQ] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
   const [audioBusy, setAudioBusy] = useState(false);
@@ -133,7 +147,32 @@ export function MeetingView({ id, onClose }: { id: string; onClose: () => void }
 
               {m.summary && (
                 <div className="space-y-2">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1"><Sparkles size={12} /> Summary</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1"><Sparkles size={12} /> Summary
+                    {m.summary.edited && <span className="normal-case font-normal tracking-normal text-gray-400 ml-1">· edited{m.summary.edited.by ? ` by ${m.summary.edited.by}` : ""}</span>}
+                    {m.can_edit && !es && <button onClick={startEdit} className="ml-auto normal-case tracking-normal font-semibold text-violet-600 dark:text-violet-300 flex items-center gap-1" data-edit-summary><Pencil size={12} /> Edit</button>}</div>
+                  {es ? (
+                    <div className="space-y-2" data-summary-editor>
+                      <textarea value={es.summary} onChange={e => setEs({ ...es, summary: e.target.value })} rows={5} className="w-full text-[13px] rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2.5 py-2" />
+                      <div className="text-[11px] font-semibold text-gray-500">Key points (one per line)</div>
+                      <textarea value={es.points} onChange={e => setEs({ ...es, points: e.target.value })} rows={4} className="w-full text-xs rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2.5 py-2" />
+                      <div className="text-[11px] font-semibold text-gray-500">Action items</div>
+                      {es.items.map((a, i) => (
+                        <div key={i} className="grid grid-cols-[1fr_auto] gap-1.5">
+                          <input value={a.title} onChange={e => setEs({ ...es, items: es.items.map((x, j) => j === i ? { ...x, title: e.target.value } : x) })} placeholder="Action" className="text-xs rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5" />
+                          <button onClick={() => setEs({ ...es, items: es.items.filter((_, j) => j !== i) })} aria-label="Remove action" className="text-gray-400 hover:text-red-500 px-1"><Trash2 size={13} /></button>
+                          <div className="col-span-2 flex flex-wrap gap-1.5">
+                            <input value={a.owner} onChange={e => setEs({ ...es, items: es.items.map((x, j) => j === i ? { ...x, owner: e.target.value } : x) })} placeholder="Owner" className="flex-1 min-w-[120px] text-xs rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5" />
+                            <input type="date" value={a.due_date} onChange={e => setEs({ ...es, items: es.items.map((x, j) => j === i ? { ...x, due_date: e.target.value } : x) })} className="text-xs rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5" />
+                          </div>
+                        </div>))}
+                      <button onClick={() => setEs({ ...es, items: [...es.items, { title: "", owner: "", due_date: "" }] })} className="text-xs text-violet-600 dark:text-violet-300 flex items-center gap-1"><Plus size={12} /> Add action item</button>
+                      <div className="text-[11px] text-gray-400">Tasks already created from this meeting stay as they are — change them in My Workspace.</div>
+                      <div className="flex gap-2">
+                        <button onClick={() => setEs(null)} className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-xs">Cancel</button>
+                        <button onClick={saveEdit} disabled={esBusy} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-semibold flex items-center gap-1.5">{esBusy ? <RefreshCw size={13} className="animate-spin" /> : <CheckCircle2 size={13} />} Save summary</button>
+                      </div>
+                    </div>
+                  ) : <>
                   <p className="text-[13px] text-gray-800 dark:text-gray-200 leading-relaxed">{m.summary.summary}</p>
                   {m.summary.key_points?.length > 0 && <ul className="list-disc pl-4 text-xs text-gray-700 dark:text-gray-300 space-y-0.5">{m.summary.key_points.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
                   {m.summary.action_items?.length > 0 && (
@@ -144,6 +183,7 @@ export function MeetingView({ id, onClose }: { id: string; onClose: () => void }
                       ))}</ul>
                     </div>
                   )}
+                  </>}
                 </div>
               )}
 
@@ -179,7 +219,7 @@ export function MeetingView({ id, onClose }: { id: string; onClose: () => void }
                   })}
                   {Object.keys(edit).length > 0 && (
                     <button onClick={saveSpeakers} disabled={saving} className="w-full py-2 rounded-lg bg-violet-600 text-white text-xs font-medium flex items-center justify-center gap-1.5">
-                      {saving ? <RefreshCw size={13} className="animate-spin" /> : <CheckCircle2 size={13} />} Save speakers & update summary
+                      {saving ? <RefreshCw size={13} className="animate-spin" /> : <CheckCircle2 size={13} />} {m.summary?.edited ? "Save speakers (your edited summary is kept)" : "Save speakers & update summary"}
                     </button>
                   )}
                 </div>

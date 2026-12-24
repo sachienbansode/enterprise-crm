@@ -1,4 +1,6 @@
 import NotesTrail from "./NotesTrail";
+import { TaskHistory } from "./TaskHistory";
+import { ListChecks } from "lucide-react";
 import { useFullForm } from "./FormLayout";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useVoiceTarget, type VoiceResult } from "../lib/voice";
@@ -566,6 +568,7 @@ export function LeadModal({ open, onClose, onSaved, vertical, verticalId, editLe
           {isEdit && <div className="mt-2 space-y-2"><div className="text-[11px] text-gray-400">Earlier notes stay as they are — this adds a new note.</div><NotesTrail type="lead" id={editLead.id} compact /></div>}
         </F>
       </Section>
+      {isEdit && <Section title="Task History" icon={ListChecks}><div className="col-span-full"><TaskHistory type="lead" id={editLead.id} empty="No tasks on this opportunity yet." /></div></Section>}
     </ModalShell>
   );
 }
@@ -816,6 +819,7 @@ export function DealModal({ open, onClose, onSaved, vertical, verticalId, editDe
           {isEdit && <div className="mt-2 space-y-2"><div className="text-[11px] text-gray-400">Earlier notes stay as they are — this adds a new note.</div><NotesTrail type="deal" id={editDeal.id} compact /></div>}
         </F>
       </Section>
+      {isEdit && <Section title="Task History" icon={ListChecks}><div className="col-span-full"><TaskHistory type="deal" id={editDeal.id} empty="No tasks on this deal yet." /></div></Section>}
     </ModalShell>
   );
 }
