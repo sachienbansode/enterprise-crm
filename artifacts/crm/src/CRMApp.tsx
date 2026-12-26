@@ -2717,16 +2717,16 @@ function Header({ sidebarOpen, setSidebarOpen, onMobileMenu, activeV, activePage
       <div className="hidden md:flex items-center gap-1.5 text-xs min-w-0">
         {vInfo ? (
           <>
-            <span className={`${t.textMuted} hidden xl:inline`}>NIYTRI CRM</span>
-            <ChevronRight className={`w-3 h-3 ${t.textMuted} hidden xl:block`} />
+            <span className={`${t.textMuted} hidden 2xl:inline whitespace-nowrap`}>NIYTRI CRM</span>
+            <ChevronRight className={`w-3 h-3 ${t.textMuted} hidden 2xl:block`} />
             <span className={`font-semibold ${verticalAccent(vInfo.id)} truncate uppercase tracking-wide`}>{vInfo.label}</span>
             {activePage !== "dashboard" && <><ChevronRight className={`w-3 h-3 ${t.textMuted}`} /><span className={`${t.textSub} truncate hidden sm:inline`}>{pageLabel}</span></>}
           </>
         ) : (
           <>
-            <span className={`${t.textMuted} hidden xl:inline`}>NIYTRI CRM</span>
-            <ChevronRight className={`w-3 h-3 ${t.textMuted} hidden xl:block`} />
-            <span className={`font-semibold ${t.text} truncate`}>{pageLabel || "Dashboard"}</span>
+            <span className={`${t.textMuted} hidden 2xl:inline whitespace-nowrap`}>NIYTRI CRM</span>
+            <ChevronRight className={`w-3 h-3 ${t.textMuted} hidden 2xl:block`} />
+            <span className={`font-semibold ${t.text} truncate whitespace-nowrap`}>{pageLabel || "Dashboard"}</span>
           </>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { fmtAxisINR } from "../lib/money";
+import { fmtAxisINR, fmtINRShort } from "../lib/money";
 import { useEffect, useRef, useState } from "react";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -87,11 +87,11 @@ export default function ExecutiveDashboard({ t, isDark, onNav, fmt }: {
   const breachPct = k.openSRs ? Math.round((k.breachedSRs / k.openSRs) * 100) : 0;
 
   const kpis = [
-    { label: "Open Pipeline", value: fmt(k.openPipeline), sub: `${k.openLeads} open lead${k.openLeads === 1 ? "" : "s"} · by vertical ↓`, icon: TrendingUp, onClick: toScorecards },
-    { label: "Won Value", value: fmt(k.wonValue), sub: `${k.wonLeads} lead${k.wonLeads === 1 ? "" : "s"} won · by vertical ↓`, icon: Trophy, onClick: toScorecards },
+    { label: "Open Pipeline", value: fmtINRShort(k.openPipeline), full: fmt(k.openPipeline), sub: `${k.openLeads} open lead${k.openLeads === 1 ? "" : "s"} · by vertical ↓`, icon: TrendingUp, onClick: toScorecards },
+    { label: "Won Value", value: fmtINRShort(k.wonValue), full: fmt(k.wonValue), sub: `${k.wonLeads} lead${k.wonLeads === 1 ? "" : "s"} won · by vertical ↓`, icon: Trophy, onClick: toScorecards },
     { label: "Win Rate", value: k.winRate === null ? "—" : `${k.winRate}%`, sub: k.closedLeads ? `of ${k.closedLeads} won/lost lead${k.closedLeads === 1 ? "" : "s"}` : "No won or lost leads yet", icon: Target, onClick: toScorecards },
     { label: "Active Clients", value: String(k.clients.active), sub: `${k.clients.kyc_attention} need KYC attention`, icon: Users, onClick: () => onNav(null, "clients") },
-    { label: "Open Service Requests", value: String(k.openSRs), sub: `${k.totalSRs} total`, icon: MessageSquare, onClick: () => onNav(null, "service") },
+    { label: "Open SRs", value: String(k.openSRs), sub: `${k.totalSRs} total`, icon: MessageSquare, onClick: () => onNav(null, "service") },
     { label: "SLA Breached", value: String(k.breachedSRs), sub: `${breachPct}% of open SRs`, icon: AlertTriangle, alert: k.breachedSRs > 0, onClick: () => onNav(null, "service") },
   ];
 
@@ -116,13 +116,13 @@ export default function ExecutiveDashboard({ t, isDark, onNav, fmt }: {
       </div>
 
       {/* Filters */}
-      <div className={`${card} p-3 flex flex-wrap items-center gap-2 print:hidden`}>
+      <div className={`${card} p-3 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 print:hidden [&>*:first-child]:col-span-2`}>
         <VerticalMultiSelect value={fVerts} onChange={setFVerts} t={t} available={data?.filters?.available} />
-        <select value={fRm} onChange={e => setFRm(e.target.value)} className={`text-xs px-3 py-2 rounded-lg border outline-none ${t.inputBg}`}>
+        <select value={fRm} onChange={e => setFRm(e.target.value)} className={`text-xs px-3 py-2 rounded-lg border outline-none min-w-0 ${t.inputBg}`}>
           <option value="">All RMs</option>
           {(data.rmOptions || []).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
-        <select value={fWeeks} onChange={e => setFWeeks(Number(e.target.value))} className={`text-xs px-3 py-2 rounded-lg border outline-none ${t.inputBg}`}>
+        <select value={fWeeks} onChange={e => setFWeeks(Number(e.target.value))} className={`text-xs px-3 py-2 rounded-lg border outline-none min-w-0 ${t.inputBg}`}>
           {[4, 12, 26, 52].map(w => <option key={w} value={w}>Trend: last {w} weeks</option>)}
         </select>
         {filtered && (
@@ -137,12 +137,13 @@ export default function ExecutiveDashboard({ t, isDark, onNav, fmt }: {
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {kpis.map(x => (
           <button key={x.label} onClick={x.onClick}
-            className={`${card} p-4 text-left hover:border-blue-500/50 active:scale-[0.99] transition`}>
+            className={`${card} p-4 text-left min-w-0 hover:border-blue-500/50 active:scale-[0.99] transition`}>
             <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-medium ${t.textMuted}`}>{x.label}</span>
+              <span className={`text-[11px] font-medium ${t.textMuted} truncate`}>{x.label}</span>
               <x.icon className={`w-4 h-4 ${x.alert ? "text-red-500" : t.textMuted}`} />
             </div>
-            <div className={`text-2xl font-bold mt-2 ${x.alert ? "text-red-500" : t.text}`}>{x.value}</div>
+            {/* font steps down with the length of the figure, so a long amount never gets cut */}
+            <div className={`${String(x.value).length <= 8 ? "text-2xl" : String(x.value).length <= 11 ? "text-xl" : String(x.value).length <= 14 ? "text-lg" : "text-base"} font-bold mt-2 leading-tight tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${x.alert ? "text-red-500" : t.text}`} title={(x as any).full || x.value}>{x.value}</div>
             <div className={`text-[11px] mt-1 ${x.alert ? "text-red-500/90" : t.textMuted}`}>{x.sub}</div>
           </button>
         ))}
@@ -158,9 +159,9 @@ export default function ExecutiveDashboard({ t, isDark, onNav, fmt }: {
               <button key={v.id} onClick={() => onNav(v.id, "leads")} className={`text-[11px] px-2.5 py-1 rounded-full border ${t.border} ${t.textSub} hover:border-blue-500/60`}>{v.name} →</button>
             ))}
           </div>
-          <div className="h-64">
+          <div style={{ height: Math.max(150, pipelineRows.length * 50 + 64) }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={pipelineRows} layout="vertical" margin={{ left: 4, right: 16 }} barGap={2} barCategoryGap="28%"
+              <BarChart data={pipelineRows} layout="vertical" margin={{ left: 4, right: 24 }} barGap={3} barCategoryGap="22%" maxBarSize={22}
                 onClick={(e: any) => openVertical({ name: e?.activeLabel })}>
                 <CartesianGrid horizontal={false} stroke={c.grid} />
                 <XAxis type="number" {...axisProps} tickFormatter={moneyTick} />
@@ -174,10 +175,10 @@ export default function ExecutiveDashboard({ t, isDark, onNav, fmt }: {
             </ResponsiveContainer>
           </div>
         </div>
-        <div className={`${card} p-4 xl:col-span-2`}>
+        <div className={`${card} p-4 xl:col-span-2 flex flex-col`}>
           <div className={`text-sm font-semibold ${t.text}`}>New leads per week</div>
           <div className={`text-[11px] ${t.textMuted} mb-3`}>Last {fWeeks} weeks · {(data?.filters?.verticals || []).length && fVerts.length ? (data!.filters!.verticals as string[]).map(v => VID_SHORT[ALL_VERTICALS.find(x => x.name === v)?.id || ""] || v).join(", ") : "all verticals"}</div>
-          <div className="h-64">
+          <div className="h-64 xl:h-auto xl:flex-1 xl:min-h-[16rem]">
             <ResponsiveContainer width="100%" height="100%">
               {/* weekly counts → bars (a smoothed curve put peaks between weeks and misread) */}
               <BarChart data={weekly} margin={{ left: -16, right: 8, top: 16 }}>

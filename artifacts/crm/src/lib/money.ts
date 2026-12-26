@@ -81,9 +81,19 @@ export function fmtAxisINR(n: number, u: CurrUnit = unit): string {
   n = Number(n);
   if (!isFinite(n)) return "";
   if (n === 0) return "₹0";
+  // axis ticks stay short: in the full-rupee view big values switch to L / Cr
+  if (u === "rupee" && Math.abs(n) >= 1e5) u = Math.abs(n) >= 1e7 ? "crore" : "lakh";
   const v = Math.abs(n) / MULT[u];
   const s = n < 0 ? "-" : "";
   return `${s}₹${v.toLocaleString(u === "million" ? "en-US" : "en-IN", { maximumFractionDigits: v >= 10 ? 0 : 1 })}${SUFFIX[u]}`;
+}
+
+/** For tiles and headlines: the chosen unit, but never a 15-digit rupee figure — big amounts in the ₹ view switch to L / Cr. */
+export function fmtINRShort(amount: number | string | null | undefined, u: CurrUnit = unit): string {
+  const n = typeof amount === "string" ? parseINR(amount) : amount;
+  if (u === "rupee" && n != null && isFinite(n as number) && Math.abs(n as number) >= 1e7) return fmtINR(n, "crore");
+  if (u === "rupee" && n != null && isFinite(n as number) && Math.abs(n as number) >= 1e5) return fmtINR(n, "lakh");
+  return fmtINR(n, u);
 }
 
 export const UNIT_SHORT: Record<CurrUnit, string> = { rupee: "₹", lakh: "L", million: "M", crore: "Cr" };
